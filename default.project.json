@@ -1,0 +1,36 @@
+{
+  "name": "OutpostTurretDefense",
+  "tree": {
+    "$className": "DataModel",
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "OutpostDefense": {
+        "$path": "src/server/OutpostDefense.server.luau"
+      },
+      "OutpostGunnery": {
+        "$path": "src/server/OutpostGunnery.server.luau"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "OutpostUI": {
+          "$path": "src/client/OutpostUI.client.luau"
+        },
+        "GunClient": {
+          "$path": "src/client/GunClient.client.luau"
+        }
+      }
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "GunneryConfig": {
+        "$path": "src/shared/GunneryConfig.luau"
+      },
+      "UIHelpers": {
+        "$path": "src/shared/UIHelpers.luau"
+      }
+    }
+  }
+}

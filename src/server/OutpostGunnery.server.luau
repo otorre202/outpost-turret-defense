@@ -11,7 +11,6 @@ local Workspace = game:GetService("Workspace")
 
 local GunneryConfig = require(ReplicatedStorage:WaitForChild("GunneryConfig"))
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
-local state = ReplicatedStorage:WaitForChild("GameState")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local FireGun = remotes:WaitForChild("FireGun") :: RemoteEvent
 local ReloadGun = remotes:WaitForChild("ReloadGun") :: RemoteEvent
@@ -167,7 +166,7 @@ FireGun.OnServerEvent:Connect(function(player: Player, direction: any)
 	local s = gunState(player)
 	if s.reloading then return end
 	local now = time()
-	if now - s.lastFireTime < GunneryConfig.GetFireCooldown(state:GetAttribute("FireRateLevel") or 0) then return end
+	if now - s.lastFireTime < GunneryConfig.GetFireCooldown(player:GetAttribute("FireRateLevel") or 0) then return end
 	local ammo = player:GetAttribute("CurrentAmmo") or 0
 	if ammo <= 0 then return end
 	local head = character:FindFirstChild("Head")
@@ -180,7 +179,7 @@ FireGun.OnServerEvent:Connect(function(player: Player, direction: any)
 	local velocity = (direction :: Vector3).Unit * PROJECTILE_SPEED
 	TracerShot:FireAllClients(player, origin, velocity, PROJECTILE_GRAVITY)
 
-	local damage = GunneryConfig.GetDamage(state:GetAttribute("DamageLevel") or 0)
+	local damage = GunneryConfig.GetDamage(player:GetAttribute("DamageLevel") or 0)
 	task.spawn(function()
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
@@ -233,7 +232,7 @@ ReloadGun.OnServerEvent:Connect(function(player: Player, action: any)
 	s.reloadToken += 1
 	local token = s.reloadToken
 	s.reloadStartedAt = time()
-	s.reloadDuration = GunneryConfig.GetReloadTime(state:GetAttribute("ReloadLevel") or 0)
+	s.reloadDuration = GunneryConfig.GetReloadTime(player:GetAttribute("ReloadLevel") or 0)
 	player:SetAttribute("Reloading", true)
 	task.delay(s.reloadDuration + RELOAD_FALLBACK_GRACE, finishReload, player, token)
 end)

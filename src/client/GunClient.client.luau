@@ -276,7 +276,7 @@ player:GetAttributeChangedSignal("Reloading"):Connect(function()
 	if reloading() and not reloadActive then
 		reloadActive = true
 		reloadStart = time()
-		reloadDuration = GunneryConfig.GetReloadTime(state:GetAttribute("ReloadLevel") or 0)
+		reloadDuration = GunneryConfig.GetReloadTime(player:GetAttribute("ReloadLevel") or 0)
 		nextMarker = 1
 		firing = false
 	end
@@ -354,7 +354,7 @@ local function playMuzzleEffects()
 		task.delay(0.05, function() light.Brightness = 0 end)
 	end
 	sound("FireSound")
-	GunRig.cycleBelt(e.rig, GunneryConfig.GetFireCooldown(state:GetAttribute("FireRateLevel") or 0))
+	GunRig.cycleBelt(e.rig, GunneryConfig.GetFireCooldown(player:GetAttribute("FireRateLevel") or 0))
 	recoilPitch = math.min(recoilPitch + RECOIL_CAMERA_PITCH, RECOIL_CAMERA_PITCH * 3)
 	recoilKick = 1
 end
@@ -477,7 +477,7 @@ RunService.Heartbeat:Connect(function()
 	if not firing or not equipped or not isAiming() then return end
 	local now = time()
 	if now >= nextFireTime then
-		nextFireTime = now + GunneryConfig.GetFireCooldown(state:GetAttribute("FireRateLevel") or 0)
+		nextFireTime = now + GunneryConfig.GetFireCooldown(player:GetAttribute("FireRateLevel") or 0)
 		tryFireOnce()
 	end
 end)

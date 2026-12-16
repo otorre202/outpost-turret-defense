@@ -110,6 +110,12 @@ local function num(attribute, fallback)
     if type(value) ~= "number" then return fallback end
     return value
 end
+-- Per-player values (upgrade levels/costs) are attributes on the player.
+local function pnum(attribute, fallback)
+    local value = player:GetAttribute(attribute)
+    if type(value) ~= "number" then return fallback end
+    return value
+end
 local function phase()
     local value = state:GetAttribute("Phase")
     return type(value) == "string" and value or "Intermission"
@@ -166,33 +172,35 @@ section("Battle HUD", function()
         local wave = math.max(0, math.floor(num("Wave", 0)))
         local current = math.max(0, num("OutpostHealth", 100))
         local maximum = math.max(1, num("OutpostMaxHealth", 100))
-        local salvage = player:GetAttribute("Salvage")
-        if type(salvage) ~= "number" then salvage = 0 end
+        local salvage = pnum("Points", 0)
         waveValue.Text = "WAVE " .. wave
         salvageValue.Text = tostring(math.floor(salvage))
         if startButton then
-            startButton.Visible = phase() == "Intermission" and state:GetAttribute("Paused") ~= true
+            startButton.Visible = (phase() == "Intermission" or phase() == "Tutorial") and state:GetAttribute("Paused") ~= true
         end
-        local points = player:GetAttribute("Points")
-        if type(points) ~= "number" then points = 0 end
-        pointsValue.Text = tostring(math.floor(points)) .. " PTS"
+        pointsValue.Text = tostring(math.floor(pnum("Score", 0))) .. " SCORE"
         healthValue.Text = string.format("%d / %d", math.ceil(current), math.ceil(maximum))
         TweenService:Create(healthFill, TweenInfo.new(0.2), {Size = UDim2.fromScale(math.clamp(current / maximum, 0, 1), 1)}):Play()
         local currentPhase = phase()
         if currentPhase == "Intermission" then
             phaseLabel.Text = "WAVE " .. (wave + 1) .. " READY - PRESS START"
+        elseif currentPhase == "Tutorial" then
+            phaseLabel.Text = "TUTORIAL WAVE READY - PRESS START"
         elseif currentPhase == "Defeat" then
             phaseLabel.Text = "OUTPOST LOST"
+        elseif state:GetAttribute("TutorialActive") == true then
+            phaseLabel.Text = "TUTORIAL WAVE"
         else
-            phaseLabel.Text = "WAVE IN PROGRESS"
+            local left = math.max(0, math.floor(num("WaveTimeLeft", 0)))
+            phaseLabel.Text = string.format("WAVE %d  |  %d:%02d", wave, left // 60, left % 60)
         end
     end
     updateHud()
-    for _, name in ipairs({"Wave", "OutpostHealth", "OutpostMaxHealth", "Phase", "NextWaveSeconds", "DamageLevel", "DamageCost", "FireRateLevel", "FireRateCost"}) do
+    for _, name in ipairs({"Wave", "OutpostHealth", "OutpostMaxHealth", "Phase", "WaveTimeLeft", "TutorialActive"}) do
         state:GetAttributeChangedSignal(name):Connect(updateHud)
     end
-    player:GetAttributeChangedSignal("Salvage"):Connect(updateHud)
     player:GetAttributeChangedSignal("Points"):Connect(updateHud)
+    player:GetAttributeChangedSignal("Score"):Connect(updateHud)
     state:GetAttributeChangedSignal("Paused"):Connect(updateHud)
 end)
 
@@ -214,15 +222,15 @@ section("Upgrade Menu", function()
     close.Position = UDim2.new(1, 0, 0.5, 0)
     local scroll = H.new("ScrollingFrame", "Content", panel, "Scroll", {Size = UDim2.new(1, 0, 0, 150), LayoutOrder = 2, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar})
     local list = H.list(scroll, false, 12)
-    local damageButton, _, damageWord = H.button(scroll, "Damage", {text = "Damage  Lv 0  |  100 salvage", icon = "crosshairs", tag = "PrimaryButton", height = 44, onPress = function() damageRemote:FireServer() end})
+    local damageButton, _, damageWord = H.button(scroll, "Damage", {text = "Damage  Lv 0  |  100 points", icon = "crosshairs", tag = "PrimaryButton", height = 44, onPress = function() damageRemote:FireServer() end})
     damageButton.LayoutOrder = 1
-    local fireButton, _, fireWord = H.button(scroll, "FireRate", {text = "Fire rate  Lv 0  |  100 salvage", icon = "lightning-bolt", tag = "PrimaryButton", height = 44, onPress = function() fireRateRemote:FireServer() end})
+    local fireButton, _, fireWord = H.button(scroll, "FireRate", {text = "Fire rate  Lv 0  |  100 points", icon = "lightning-bolt", tag = "PrimaryButton", height = 44, onPress = function() fireRateRemote:FireServer() end})
     fireButton.LayoutOrder = 2
-    local ammoButton, _, ammoWord = H.button(scroll, "Ammo", {text = "Max ammo  Lv 0  |  80 salvage", icon = "package", tag = "PrimaryButton", height = 44, onPress = function() ammoRemote:FireServer() end})
+    local ammoButton, _, ammoWord = H.button(scroll, "Ammo", {text = "Max ammo  Lv 0  |  80 points", icon = "package", tag = "PrimaryButton", height = 44, onPress = function() ammoRemote:FireServer() end})
     ammoButton.LayoutOrder = 3
-    local reloadButton, _, reloadWord = H.button(scroll, "ReloadSpeed", {text = "Reload speed  Lv 0  |  80 salvage", icon = "refresh-cw", tag = "PrimaryButton", height = 44, onPress = function() reloadRemote:FireServer() end})
+    local reloadButton, _, reloadWord = H.button(scroll, "ReloadSpeed", {text = "Reload speed  Lv 0  |  80 points", icon = "refresh-cw", tag = "PrimaryButton", height = 44, onPress = function() reloadRemote:FireServer() end})
     reloadButton.LayoutOrder = 4
-    local balance = H.label(scroll, "Balance", "SALVAGE  0", {tag = "Gold", order = 5})
+    local balance = H.label(scroll, "Balance", "POINTS  0", {tag = "Gold", order = 5})
     local function resize()
         local size = root.AbsoluteSize
         if size.X <= 0 or size.Y <= 0 then return end
@@ -233,19 +241,17 @@ section("Upgrade Menu", function()
         scroll.Size = UDim2.new(1, 0, 0, math.max(20, height - 24 - 44 - 12))
     end
     local function updateUpgrades()
-        local salvage = player:GetAttribute("Salvage")
-        if type(salvage) ~= "number" then salvage = 0 end
-        damageWord.Text = "Damage  Lv " .. math.floor(num("DamageLevel", 0)) .. "  |  " .. math.floor(num("DamageCost", 100)) .. " salvage"
-        fireWord.Text = "Fire rate  Lv " .. math.floor(num("FireRateLevel", 0)) .. "  |  " .. math.floor(num("FireRateCost", 100)) .. " salvage"
-        ammoWord.Text = "Max ammo  Lv " .. math.floor(num("AmmoLevel", 0)) .. "  |  " .. math.floor(num("AmmoCost", 80)) .. " salvage"
-        reloadWord.Text = "Reload speed  Lv " .. math.floor(num("ReloadLevel", 0)) .. "  |  " .. math.floor(num("ReloadCost", 80)) .. " salvage"
-        balance.Text = "SALVAGE  " .. math.floor(salvage)
+        local salvage = pnum("Points", 0)
+        damageWord.Text = "Damage  Lv " .. math.floor(pnum("DamageLevel", 0)) .. "  |  " .. math.floor(pnum("DamageCost", 100)) .. " points"
+        fireWord.Text = "Fire rate  Lv " .. math.floor(pnum("FireRateLevel", 0)) .. "  |  " .. math.floor(pnum("FireRateCost", 100)) .. " points"
+        ammoWord.Text = "Max ammo  Lv " .. math.floor(pnum("AmmoLevel", 0)) .. "  |  " .. math.floor(pnum("AmmoCost", 80)) .. " points"
+        reloadWord.Text = "Reload speed  Lv " .. math.floor(pnum("ReloadLevel", 0)) .. "  |  " .. math.floor(pnum("ReloadCost", 80)) .. " points"
+        balance.Text = "POINTS  " .. math.floor(salvage)
         resize()
     end
     root:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
     list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resize)
-    for _, name in ipairs({"DamageLevel", "DamageCost", "FireRateLevel", "FireRateCost", "AmmoLevel", "AmmoCost", "ReloadLevel", "ReloadCost"}) do state:GetAttributeChangedSignal(name):Connect(updateUpgrades) end
-    player:GetAttributeChangedSignal("Salvage"):Connect(updateUpgrades)
+    for _, name in ipairs({"DamageLevel", "DamageCost", "FireRateLevel", "FireRateCost", "AmmoLevel", "AmmoCost", "ReloadLevel", "ReloadCost", "Points"}) do player:GetAttributeChangedSignal(name):Connect(updateUpgrades) end
     dialog = H.dialog(panel, {scrim = scrim, first = damageButton, freeze = true, onOpen = function()
         -- Free the mouse so the player can click upgrade buttons while seated at the turret (its first-person camera locks the cursor).
         UserInputService.MouseBehavior = Enum.MouseBehavior.Default

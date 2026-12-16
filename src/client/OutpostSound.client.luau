@@ -1,0 +1,124 @@
+-- OutpostSound — ambience/music, and the plasma bolt visual for every shot.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local GunneryConfig = require(ReplicatedStorage:WaitForChild("GunneryConfig"))
+local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio"))
+local clips = ReplicatedStorage:WaitForChild("AgentAudio")
+local state = ReplicatedStorage:WaitForChild("GameState")
+local tracer = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TracerShot")
+local ambience = clips:FindFirstChild("OutpostAmbience")
+local music = clips:FindFirstChild("OutpostBattleMusic")
+if ambience then
+    ambience.Looped = true
+    GameAudio.play(ambience, {bus = "Environmental"})
+end
+if music then GameAudio.music(music) end
+
+-- Plasma bolt: the server sends the shot's true ballistic data (origin =
+-- shooter's head, initial velocity, gravity) and runs the authoritative hit
+-- check itself; each client flies its own glowing bolt along the same arc and
+-- stops it with a local raycast. Visually the bolt leaves the shooter's own gun
+-- muzzle and is re-aimed at a point BOLT_CONVERGE_DISTANCE down the true
+-- trajectory, so it converges onto the crosshair line instead of flying
+-- parallel to it.
+local LASER_COLOR = GunneryConfig.PlasmaColor
+local LASER_CORE_COLOR = GunneryConfig.PlasmaCoreColor
+local BOLT_CONVERGE_DISTANCE = 220
+local TOOL_NAME = "PlasmaMG"
+
+local function gunMuzzle(shooter: Player?): Attachment?
+    local character = shooter and shooter.Character
+    local tool = character and character:FindFirstChild(TOOL_NAME)
+    local muzzle = tool and tool:FindFirstChild("Muzzle", true)
+    if muzzle and muzzle:IsA("Attachment") then return muzzle end
+    return nil
+end
+
+local boltRayParams = RaycastParams.new()
+boltRayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ignore: Instance?)
+    local bolt = Instance.new("Part")
+    bolt.Name = "LaserBolt"
+    bolt.Anchored = true
+    bolt.CanCollide = false
+    bolt.CanQuery = false
+    bolt.CastShadow = false
+    bolt.Material = Enum.Material.Neon
+    bolt.Color = LASER_CORE_COLOR
+    bolt.Size = Vector3.new(0.26, 0.26, 1.6)
+    bolt.CFrame = CFrame.new(origin, origin + velocity)
+    bolt.Parent = workspace
+
+    local light = Instance.new("PointLight")
+    light.Color = LASER_COLOR
+    light.Range = 10
+    light.Brightness = 3
+    light.Parent = bolt
+
+    local a0 = Instance.new("Attachment"); a0.Position = Vector3.new(0, 0, 0.7); a0.Parent = bolt
+    local a1 = Instance.new("Attachment"); a1.Position = Vector3.new(0, 0, -0.7); a1.Parent = bolt
+    local trail = Instance.new("Trail")
+    trail.Attachment0 = a0
+    trail.Attachment1 = a1
+    trail.Color = ColorSequence.new(LASER_CORE_COLOR, LASER_COLOR)
+    trail.LightEmission = 1
+    trail.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1)})
+    trail.Lifetime = 0.18
+    trail.Parent = bolt
+
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = if ignore then {ignore, bolt} else {bolt}
+    local pos = origin
+    local vel = velocity
+    local elapsed = 0
+    local conn
+    conn = RunService.Heartbeat:Connect(function(dt)
+        elapsed += dt
+        local nextVel = vel - Vector3.new(0, gravity * dt, 0)
+        local nextPos = pos + vel * dt
+        local result = workspace:Raycast(pos, nextPos - pos, params)
+        local stopPos = result and result.Position or nextPos
+        if (stopPos - pos).Magnitude > 0.05 then
+            bolt.CFrame = CFrame.new(pos, stopPos)
+        end
+        bolt.Position = stopPos
+        pos, vel = stopPos, nextVel
+        if result or elapsed > 2.5 or pos.Y < -200 then
+            conn:Disconnect()
+            if result then
+                local impact = Instance.new("PointLight")
+                impact.Color = LASER_COLOR; impact.Range = 14; impact.Brightness = 5; impact.Parent = bolt
+            end
+            task.delay(0.1, function()
+                if bolt.Parent then bolt:Destroy() end
+            end)
+        end
+    end)
+end
+
+tracer.OnClientEvent:Connect(function(shooter, origin, velocity, gravity)
+    if typeof(origin) ~= "Vector3" or typeof(velocity) ~= "Vector3" then return end
+    local muzzle = gunMuzzle(shooter)
+    local shot = clips:FindFirstChild("TurretShot")
+    if shot then GameAudio.play(shot, {at = (muzzle and muzzle.Parent) or nil, cooldown = 0.05}) end
+    if muzzle and velocity.Magnitude > 0 then
+        local from = muzzle.WorldPosition
+        local target = origin + velocity.Unit * BOLT_CONVERGE_DISTANCE
+        velocity = (target - from).Unit * velocity.Magnitude
+        origin = from
+    end
+    fireBolt(origin, velocity, typeof(gravity) == "number" and gravity or 36, shooter and shooter.Character or nil)
+end)
+
+local wasDefeated = state:GetAttribute("Phase") == "Defeat"
+state:GetAttributeChangedSignal("Phase"):Connect(function()
+    local defeated = state:GetAttribute("Phase") == "Defeat"
+    if defeated then
+        GameAudio.music(nil)
+    elseif wasDefeated and music then
+        GameAudio.music(music)
+    end
+    wasDefeated = defeated
+end)

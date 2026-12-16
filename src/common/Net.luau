@@ -1,0 +1,140 @@
+--!strict
+--[[ Net: every remote declared once, validated and rate-limited on the server.
+	Lives at ReplicatedStorage.Shared.Net; remotes live in ReplicatedStorage.Remotes.
+	The place already has hand-made remotes there, so the server only creates the
+	ones that are missing, and existing WaitForChild("Remotes") callers keep working.
+
+	Server: Net.on("StartWave", {}, function(player) ... end, 2)
+	        Net.fireClient(player, "UINotice", "text") / Net.fireAll("UINotice", "text")
+	Client: Net.fire("StartWave") / Net.listen("UINotice", fn)
+
+	`types` lists typeof() per argument ("any" skips one). NaN and infinite numbers
+	are rejected; extra arguments are rejected. Range/ownership checks stay in handlers. ]]
+
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+
+local FOLDER_NAME = "Remotes"
+
+local REMOTES: { [string]: { unreliable: boolean? } } = {
+	StartWave = {},
+	SetPaused = {},
+	RestartRun = {},
+	UpgradeDamage = {},
+	UpgradeFireRate = {},
+	UpgradeAmmo = {},
+	UpgradeReloadSpeed = {},
+	UINotice = {},
+	PointsGained = {},
+	HitConfirmed = {},
+	EnemyDamaged = {},
+	FireGun = {},
+	ReloadGun = {},
+	TracerShot = {},
+}
+
+local Net = {}
+Net.REMOTES = REMOTES
+Net._ensured = false
+
+-- Server, running game only: create any declared remote that is missing.
+local function ensure(): Folder
+	local f = ReplicatedStorage:FindFirstChild(FOLDER_NAME) :: Folder?
+	if not f then
+		local nf = Instance.new("Folder")
+		nf.Name = FOLDER_NAME
+		nf.Parent = ReplicatedStorage
+		f = nf
+	end
+	local folder = f :: Folder
+	for name, opt in REMOTES do
+		if not folder:FindFirstChild(name) then
+			local r: Instance = if opt.unreliable then Instance.new("UnreliableRemoteEvent") else Instance.new("RemoteEvent")
+			r.Name = name
+			r.Parent = folder
+		end
+	end
+	Net._ensured = true
+	return folder
+end
+
+local function folder(): Folder
+	if RunService:IsServer() and RunService:IsRunning() and not Net._ensured then
+		return ensure()
+	end
+	return ReplicatedStorage:WaitForChild(FOLDER_NAME) :: Folder
+end
+
+local function remote(name: string): any
+	assert(REMOTES[name], `Net: unknown remote "{name}" (add it to REMOTES)`)
+	return folder():WaitForChild(name)
+end
+
+function Net._validArgs(types: { string }, args: { any }, n: number): boolean
+	if n > #types then
+		return false
+	end
+	for i, t in types do
+		local v = args[i]
+		if t ~= "any" then
+			if typeof(v) ~= t then
+				return false
+			end
+			if t == "number" and (v ~= v or v == math.huge or v == -math.huge) then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- server ---------------------------------------------------------------
+function Net.on(name: string, types: { string }, handler: (Player, ...any) -> (), maxPerSecond: number?)
+	assert(RunService:IsServer(), "Net.on is server-only")
+	local limit = maxPerSecond or 10
+	local buckets: { [Player]: { t: number, n: number } } = {}
+	Players.PlayerRemoving:Connect(function(p)
+		buckets[p] = nil
+	end)
+	remote(name).OnServerEvent:Connect(function(player: Player, ...)
+		local now = os.clock()
+		local b = buckets[player]
+		if not b or now - b.t >= 1 then
+			b = { t = now, n = 0 }
+			buckets[player] = b
+		end
+		b.n += 1
+		if b.n > limit then
+			return -- rate limited: dropped silently
+		end
+		local args = table.pack(...)
+		if not Net._validArgs(types, args, args.n) then
+			return
+		end
+		handler(player, ...)
+	end)
+end
+
+function Net.fireClient(player: Player, name: string, ...: any)
+	remote(name):FireClient(player, ...)
+end
+
+function Net.fireAll(name: string, ...: any)
+	remote(name):FireAllClients(...)
+end
+
+-- client ---------------------------------------------------------------
+function Net.fire(name: string, ...: any)
+	remote(name):FireServer(...)
+end
+
+function Net.listen(name: string, fn: (...any) -> ()): RBXScriptConnection
+	return remote(name).OnClientEvent:Connect(fn)
+end
+
+if RunService:IsServer() and RunService:IsRunning() then
+	ensure()
+end
+
+return Net

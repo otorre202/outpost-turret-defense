@@ -15,7 +15,6 @@ local enemyDamaged = remotes:WaitForChild("EnemyDamaged")
 local arena = workspace:WaitForChild("OutpostArena")
 local routesFolder = arena:WaitForChild("AttackRoutes")
 local template = ServerStorage:WaitForChild("OutpostRobotTemplate")
-local turret = workspace:WaitForChild("Turret5")
 local activeFolder = Instance.new("Folder")
 activeFolder.Name = "ActiveRobots"
 activeFolder.Parent = workspace
@@ -77,10 +76,25 @@ local routeIndexes = {}
 for index in pairs(routes) do table.insert(routeIndexes, index) end
 table.sort(routeIndexes)
 
+-- Ammo is per player (each player carries their own PlasmaMG); the Ammo
+-- upgrade level is shared and sets everyone's magazine size.
+local function applyMaxAmmo(player, refill)
+    local newMax = GunneryConfig.GetMaxAmmo(state:GetAttribute("AmmoLevel") or 0)
+    local oldMax = player:GetAttribute("MaxAmmo") or newMax
+    player:SetAttribute("MaxAmmo", newMax)
+    if refill then
+        player:SetAttribute("CurrentAmmo", newMax)
+    else
+        player:SetAttribute("CurrentAmmo", math.min(newMax, (player:GetAttribute("CurrentAmmo") or 0) + (newMax - oldMax)))
+    end
+end
+
 local function initializePlayer(player)
     for name, value in pairs(defaults:GetAttributes()) do
         player:SetAttribute(name, value)
     end
+    applyMaxAmmo(player, true)
+    player:SetAttribute("Reloading", false)
     local ok, result = pcall(function() return playerStore:GetAsync("player_" .. player.UserId) end)
     if ok and type(result) == "table" then
         if type(result.Salvage) == "number" then player:SetAttribute("Salvage", result.Salvage) end
@@ -99,11 +113,10 @@ local function award(amount)
         player:SetAttribute("Salvage", (player:GetAttribute("Salvage") or 0) + amount)
     end
 end
-local function currentGunner()
-    local ref = turret:FindFirstChild("Gunnable_DriverSeatRef")
-    local seat = ref and ref.Value
-    local humanoid = seat and seat.Occupant
-    return humanoid and Players:GetPlayerFromCharacter(humanoid.Parent) or nil
+-- Whoever landed the last shot on this robot (OutpostGunnery tags it).
+local function shooterOf(humanoid)
+    local id = humanoid:GetAttribute("LastHitBy")
+    return id and Players:GetPlayerByUserId(id) or nil
 end
 local function addPoints(player, amount, kind)
     if not player or not player.Parent then return end
@@ -159,14 +172,9 @@ state:SetAttribute("AmmoCost", (savedWorld and savedWorld.AmmoCost) or 80)
 state:SetAttribute("ReloadLevel", (savedWorld and savedWorld.ReloadLevel) or 0)
 state:SetAttribute("ReloadCost", (savedWorld and savedWorld.ReloadCost) or 80)
 
-turret:SetAttribute("MaxAmmo", GunneryConfig.GetMaxAmmo(state:GetAttribute("AmmoLevel") or 0))
-turret:SetAttribute("CurrentAmmo", turret:GetAttribute("MaxAmmo"))
+for _, player in ipairs(Players:GetPlayers()) do applyMaxAmmo(player, true) end
 state:GetAttributeChangedSignal("AmmoLevel"):Connect(function()
-    local newMax = GunneryConfig.GetMaxAmmo(state:GetAttribute("AmmoLevel") or 0)
-    local oldMax = turret:GetAttribute("MaxAmmo") or newMax
-    local delta = newMax - oldMax
-    turret:SetAttribute("MaxAmmo", newMax)
-    turret:SetAttribute("CurrentAmmo", math.min(newMax, (turret:GetAttribute("CurrentAmmo") or 0) + delta))
+    for _, player in ipairs(Players:GetPlayers()) do applyMaxAmmo(player, false) end
 end)
 
 local alive = 0
@@ -245,18 +253,6 @@ remotes:WaitForChild("RestartRun").OnServerEvent:Connect(function(player)
     finished = false
     state:SetAttribute("Phase", "Intermission")
     broadcast("Press Start Wave when ready.")
-    -- defeat() explicitly stands the player up (seat.Occupant.Sit = false), and
-    -- until now nothing ever sat them back down -- SeatPart was left nil after
-    -- a restart, silently breaking aim/fire until someone manually re-seated
-    -- them. Re-seat everyone currently in the game the same way the initial
-    -- spawn does.
-    for _, participant in ipairs(Players:GetPlayers()) do
-        local character = participant.Character
-        local participantHumanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if participantHumanoid and participantHumanoid.Health > 0 then
-            turret:FindFirstChild("TurretSeat"):Sit(participantHumanoid)
-        end
-    end
     saveWorld()
 end)
 local function defeat()
@@ -266,9 +262,6 @@ local function defeat()
     state:SetAttribute("Phase", "Defeat")
     state:SetAttribute("NextWaveSeconds", 0)
     broadcast("Outpost lost. Final wave: " .. tostring(state:GetAttribute("Wave")))
-    local seatRef = turret:FindFirstChild("Gunnable_DriverSeatRef")
-    local seat = seatRef and seatRef.Value
-    if seat and seat.Occupant then seat.Occupant.Sit = false end
     for _, robot in ipairs(activeFolder:GetChildren()) do robot:Destroy() end
     saveWorld()
 end
@@ -306,7 +299,7 @@ local function spawnRobot(nodes, wave)
     local lastGunner = nil
     humanoid.HealthChanged:Connect(function(health)
         if health < previousHealth and not finished then
-            lastGunner = currentGunner() or lastGunner
+            lastGunner = shooterOf(humanoid) or lastGunner
             addPoints(lastGunner, 10, "Hit")
             if lastGunner and lastGunner.Parent then
                 hitConfirmed:FireClient(lastGunner)
@@ -320,7 +313,7 @@ local function spawnRobot(nodes, wave)
     humanoid.Died:Connect(function()
         if not counted then
             removeAlive()
-            addPoints(lastGunner or currentGunner(), 100, "Kill")
+            addPoints(lastGunner or shooterOf(humanoid), 100, "Kill")
             award(25)
             local clip = clips:FindFirstChild("RobotBurst")
             if clip then GameAudio.play(clip, {at = root or robot}) end

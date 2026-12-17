@@ -1,0 +1,72 @@
+---
+date: 2026-12-16
+project: "[[Outpost Turret Defense]]"
+status: draft-for-approval
+tags: [design, spec, cinematic]
+---
+# Capsule drop intro
+Addendum to [[2026-12-15 Outpost Game Design]].
+
+## Intent
+Players see their own soldier arrive: sealed in a drop capsule, falling from orbit, slamming into the beachhead and stepping out ready to fight. It should make the first ten seconds feel like a big-studio game. The mood is Helldivers and Halo; the capsule and its markings are our own design.
+
+## Decided by the user (2026-12-16)
+- Players see themselves enter the game in a cinematic, dropping into the map in a capsule.
+- The **first time ever, it can't be skipped.** Every time after that, there is an option to skip.
+
+## Goals
+**Full drop (about 10 s)**
+
+| Time | Shot |
+|---|---|
+| 0-2 s | Inside the capsule: your avatar strapped in, red light, countdown |
+| 2-5 s | Outside: the capsule tears through the sky with a plasma heat trail |
+| 5-7 s | From the ground: it streaks down and slams in, with shake, dust and a boom |
+| 7-10 s | The door blows off, your soldier steps out, the camera moves into first person and you have control |
+
+**When it plays** *(my calls)*
+
+| Situation | What plays | Skip? |
+|---|---|---|
+| First time ever, even when joining mid-wave | full drop | no |
+| Joining again between waves | full drop | yes |
+| Joining again during a wave | short drop (3 s: impact, door, step out) | yes |
+| "Play again" after a defeat | short drop | yes |
+
+**Rules** *(my calls)*
+- "Seen" is saved to the profile only once the player has landed. Leaving halfway means the next join is still the first time.
+- Skip is a button on screen plus a key, so it works on phones. It skips only your own drop.
+- Each player has their own landing spot, so co-op players no longer spawn on top of each other. You see your teammate's capsule land.
+- No wave can start until everyone present has landed. The server times this itself, so a frozen or slow player can't block the other one.
+- While dropping you can't move or shoot.
+- If anything fails to load, the player still gets control after 15 s at most.
+- The empty capsule sinks into the ground after a few seconds.
+
+## Non-goals
+- Voice-over, story scenes or player-chosen landing spots.
+- Capsule skins (a possible shop item later).
+- Drops for mid-wave respawns. Those arrive with revives in Phase 3 and can reuse the short drop.
+
+## Anti-goals
+- Any copy of another game's capsule, logo or sounds.
+- A first impression ruined by stutter: the capsule and sounds load before the first shot plays.
+- Making players wait on every retry.
+
+## Constraints
+- The map is still flat ground, so the fall will look plain until the Phase 2 map and sky exist. Landing spots are tagged markers in the map, so the new map only has to move them.
+- Capsule model: at most 6k triangles including the door and seat, modelled from profiles, plasma-and-steel look. The user imports the FBX.
+- Effects stay inside the game's limits (2,000 live particles, 4 shadowed lights).
+- Sounds: CC0 only.
+
+## Approaches
+1. **Played on each player's device (chosen, my call).** The server picks the landing spot and start time and tells everyone once. Each device animates the capsule, using a copy of the avatar for the shots inside it. Smooth, light on the network, and the same pattern the design already uses for explosions.
+2. **A real capsule moved by the server.** Everyone shares one object, but it moves in visible jerks at that speed and costs server time.
+3. **A pre-made video.** Best picture quality, but it can't show your own avatar.
+
+## Left to the builder
+- Exact camera paths, shake and timing within the shots above.
+- Shorter shake for players who turn on Roblox's reduced motion setting.
+- Landing spot positions until the Phase 2 map.
+
+## Order
+After the Phase 1 phone check, before the third-person camera. First step: concept pictures of the capsule for the user to pick from.

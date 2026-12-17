@@ -20,7 +20,8 @@ A first-person, sci-fi **beachhead defense**. Enemy dropships come in over the s
 ### Non-goals (v1)
 - PvP, matchmaking with strangers, more than 2 players.
 - Multiple maps (one handcrafted beachhead; the systems allow more later).
-- Third-person or vehicles the player drives.
+- Vehicles the player drives.
+- *(Third person was a non-goal until 2026-12-16; it is now an optional view: see [[2026-12-16 Third-Person Camera Design]].)*
 
 ### Anti-goals (would be a failure even if it works)
 - Robux that makes the game *required* to pay for: everything bought with Robux must also be earnable with points or by levelling up (user's decision 2026-12-15: Robux can buy weapons, support systems, ammo, upgrades and armor at any time).
@@ -249,6 +250,7 @@ All player-side tech (guns, turrets, mortar, SAM, the force field, the hovercraf
 
 ## 16. Build phases (each ends with a playtest and a game-audit run before the next starts)
 1. **Foundation:** restructure into services, Net, data profile; port the current gun and wave loop.
+1b. **Optional third-person camera** (added 2026-12-16): shoulder camera, view toggle, aim zoom, crosshair-true shots, aim replication.
 2. **Map greybox + lighting:** beachhead layout, terrain blockout, camp and pads, twilight lighting + skybox placeholder.
 3. **Agents + waves:** troopers, heavies and tanks on lanes, the wave timer and retreat, Core damage, downed / revive / spectate.
 4. **Defenses:** pads, build mode, the Laser Gun Turret / Mortar / SAM, the Force Field, the tactical map.

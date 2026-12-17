@@ -228,6 +228,8 @@ All player-side tech (guns, turrets, mortar, SAM, the force field, the hovercraf
 - One idempotent `ProcessReceipt` handler records each purchase id in the profile *before* granting, so a retry never double-grants and a crash never loses a purchase.
 - Prices are shown in the shop beside the points price. Nothing is random (no loot boxes).
 - Everything bought with Robux can also be earned (points or level), so free players can reach everything.
+- **Shop rules (user, 2026-12-17):** Robux **points packs** and a cheap (under 10 Robux) **2× points pass**. Tapping something you can't afford shows the shortfall ("You need 40 more points") with a **Get points** button that opens the purchase of the smallest pack that covers it; the Roblox prompt never opens by itself (user: "not too pushy"). After a pack is bought for an item, the server grants and saves the points first, then buys the item if it still can; otherwise the points stay.
+- **Visible offers:** paid and unlockable things show in the game, not only in menus: cosmetics your partner sees, capsule paint during the drop, and empty turret pads showing a hologram of a turret you could place.
 
 ## 14. Performance budgets (checked by the game-audit skill)
 | item | budget |

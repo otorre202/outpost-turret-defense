@@ -226,6 +226,34 @@ if UserInputService.TouchEnabled then
 	local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 10); rc.Parent = rb
 	rb.Activated:Connect(doReload)
 	reloadButton = rb
+
+	-- Fixed offsets from the bottom pushed Reload off the top of short phones (375 px tall),
+	-- so place Fire beside Roblox's jump button, Reload above it and the ammo count to its left.
+	-- AbsolutePosition is one shared space for every ScreenGui; subtracting our gui's origin
+	-- turns it into offsets for this gui, whatever its inset settings.
+	task.spawn(function()
+		local touchGui = playerGui:WaitForChild("TouchGui", 60)
+		local frame = touchGui and touchGui:WaitForChild("TouchControlFrame", 60)
+		local jump = frame and frame:WaitForChild("JumpButton", 60)
+		if not (jump and jump:IsA("GuiObject")) then return end
+		local function place(obj: GuiObject, right: number, bottom: number)
+			local origin = gunGui.AbsolutePosition
+			obj.AnchorPoint = Vector2.new(1, 1)
+			obj.Position = UDim2.fromOffset(right - origin.X, bottom - origin.Y)
+		end
+		local function layout()
+			local jp, js = jump.AbsolutePosition, jump.AbsoluteSize
+			local size = math.clamp(math.floor(js.Y * 1.15), 72, 110)
+			fb.Size = UDim2.fromOffset(size, size)
+			local fireRight, bottom = jp.X - 12, jp.Y + js.Y
+			place(fb, fireRight, bottom)
+			place(rb, fireRight, bottom - size - 10)
+			place(ammoLabel, fireRight - size - 12, bottom)
+		end
+		jump:GetPropertyChangedSignal("AbsolutePosition"):Connect(layout)
+		jump:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+		layout()
+	end)
 end
 
 local function applyInputMode()

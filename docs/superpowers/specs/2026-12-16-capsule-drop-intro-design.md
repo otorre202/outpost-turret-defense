@@ -1,7 +1,7 @@
 ---
 date: 2026-12-16
 project: "[[Outpost Turret Defense]]"
-status: draft-for-approval
+status: approved (user, 2026-12-17)
 tags: [design, spec, cinematic]
 ---
 # Capsule drop intro

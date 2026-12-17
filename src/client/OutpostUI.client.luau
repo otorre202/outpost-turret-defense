@@ -179,6 +179,7 @@ section("Battle HUD", function()
         salvageValue.Text = tostring(math.floor(salvage))
         if startButton then
             startButton.Visible = phase() ~= "Wave" and state:GetAttribute("Paused") ~= true
+            upgradeButton.Visible = phase() == "Intermission" or phase() == "Tutorial" -- nothing can be bought in a wave or after a defeat
             if startWord then startWord.Text = if phase() == "Defeat" then "Play again" else "Start Wave" end
         end
         pointsValue.Text = tostring(math.floor(pnum("Score", 0))) .. " SCORE"
@@ -216,7 +217,7 @@ section("Upgrade Menu", function()
     local panel = H.new("Frame", "Panel", root, "Panel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(400, 220), Visible = false})
     H.list(panel, false, 12)
     local header = H.new("Frame", "Header", panel, "Layout", {Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 1})
-    local title = H.label(header, "Title", "TURRET UPGRADES", {tag = "Title"})
+    local title = H.label(header, "Title", "WEAPON UPGRADES", {tag = "Title"})
     title.Position = UDim2.new(0, 0, 0.5, 0)
     title.AnchorPoint = Vector2.new(0, 0.5)
     local dialog
@@ -229,11 +230,15 @@ section("Upgrade Menu", function()
     damageButton.LayoutOrder = 1
     local fireButton, _, fireWord = H.button(scroll, "FireRate", {text = "Fire rate  Lv 0  |  100 points", icon = "lightning-bolt", tag = "PrimaryButton", height = 44, onPress = function() fireRateRemote:FireServer() end})
     fireButton.LayoutOrder = 2
-    local ammoButton, _, ammoWord = H.button(scroll, "Ammo", {text = "Max ammo  Lv 0  |  80 points", icon = "package", tag = "PrimaryButton", height = 44, onPress = function() ammoRemote:FireServer() end})
+    local ammoButton, _, ammoWord = H.button(scroll, "Ammo", {text = "Max ammo  Lv 0  |  80 points", icon = "cube", tag = "PrimaryButton", height = 44, onPress = function() ammoRemote:FireServer() end})
     ammoButton.LayoutOrder = 3
-    local reloadButton, _, reloadWord = H.button(scroll, "ReloadSpeed", {text = "Reload speed  Lv 0  |  80 points", icon = "refresh-cw", tag = "PrimaryButton", height = 44, onPress = function() reloadRemote:FireServer() end})
+    local reloadButton, _, reloadWord = H.button(scroll, "ReloadSpeed", {text = "Reload speed  Lv 0  |  80 points", icon = "arrow-rotate-right", tag = "PrimaryButton", height = 44, onPress = function() reloadRemote:FireServer() end})
     reloadButton.LayoutOrder = 4
-    local balance = H.label(scroll, "Balance", "POINTS  0", {tag = "Gold", order = 5})
+    local balance = H.label(scroll, "Balance", "POINTS  0", {tag = "Gold", order = 0}) -- first, so a short phone screen shows it without scrolling
+    for _, row in {damageButton, fireButton, ammoButton, reloadButton} do -- equal-width rows
+        row.AutomaticSize = Enum.AutomaticSize.None
+        row.Size = UDim2.new(1, 0, 0, 44)
+    end
     local function resize()
         local size = root.AbsoluteSize
         if size.X <= 0 or size.Y <= 0 then return end

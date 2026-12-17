@@ -26,8 +26,8 @@ local state: Folder
 local ready: { [number]: boolean } = {}
 local run = 0 -- bumped whenever a running wave must stop
 
--- Pause-aware wait that stops when this run is superseded.
-local function waitRun(seconds: number, myRun: number): boolean
+-- Pause-aware wait that stops when this run is superseded. Also returns the unpaused time waited.
+local function waitRun(seconds: number, myRun: number): (boolean, number)
 	return Timing.activeWait(seconds, function()
 		return run ~= myRun
 	end, function()
@@ -223,10 +223,11 @@ local function runWave(n: number, myRun: number)
 			RobotSpawner.retreatAll()
 			break
 		end
-		if not waitRun(STEP, myRun) then
+		local running, waited = waitRun(STEP, myRun)
+		if not running then
 			return
 		end
-		elapsed += STEP
+		elapsed += waited
 		state:SetAttribute("WaveTimeLeft", math.max(0, math.ceil(duration - elapsed)))
 	end
 	if run == myRun and phase() == "Wave" then

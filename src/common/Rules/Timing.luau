@@ -5,26 +5,28 @@ local Timing = {}
 
 local STEP = 0.1
 
--- Waits `seconds` of unpaused time. Returns false as soon as cancelled().
+-- Waits `seconds` of unpaused time. Returns false as soon as cancelled(), plus
+-- the unpaused time that really passed. Every step of task.wait runs a little
+-- long, so count what it returns, never the time asked for.
 -- Paused time does not count; after the time is up it also waits out a pause.
-function Timing.activeWait(seconds: number, cancelled: () -> boolean, paused: () -> boolean, wait: ((number) -> any)?): boolean
+function Timing.activeWait(seconds: number, cancelled: () -> boolean, paused: () -> boolean, wait: ((number) -> number)?): (boolean, number)
 	local w = wait or task.wait
 	local left = seconds
 	while left > 1e-9 do
 		if cancelled() then
-			return false
+			return false, seconds - left
 		end
 		local step = math.min(STEP, left)
 		local wasPaused = paused()
-		w(step)
+		local waited = w(step)
 		if not wasPaused then
-			left -= step
+			left -= waited
 		end
 	end
 	while paused() and not cancelled() do
 		w(STEP)
 	end
-	return not cancelled()
+	return not cancelled(), seconds - left
 end
 
 return Timing

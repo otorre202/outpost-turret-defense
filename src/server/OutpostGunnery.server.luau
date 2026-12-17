@@ -162,7 +162,8 @@ end
 FireGun.OnServerEvent:Connect(function(player: Player, direction: any)
 	local character, _, tool = equippedGun(player)
 	if not (character and tool) then return end
-	if typeof(direction) ~= "Vector3" or direction.Magnitude < 0.5 or direction.Magnitude > 2 then return end
+	if typeof(direction) ~= "Vector3" then return end
+	if not (direction.Magnitude >= 0.5 and direction.Magnitude <= 2) then return end -- this way round also rejects NaN
 	local s = gunState(player)
 	if s.reloading then return end
 	local now = time()
@@ -185,8 +186,8 @@ FireGun.OnServerEvent:Connect(function(player: Player, direction: any)
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = { character }
 		local pos, vel, t = origin, velocity, 0
+		local dt = PROJECTILE_STEP
 		while t < PROJECTILE_MAX_FLIGHT_TIME do
-			local dt = PROJECTILE_STEP
 			local nextPos = pos + vel * dt
 			local result = Workspace:Raycast(pos, nextPos - pos, params)
 			if result then
@@ -200,7 +201,7 @@ FireGun.OnServerEvent:Connect(function(player: Player, direction: any)
 			end
 			pos, vel = nextPos, vel - Vector3.new(0, PROJECTILE_GRAVITY * dt, 0)
 			t += dt
-			task.wait(dt)
+			dt = task.wait(PROJECTILE_STEP) -- the real time passed, so the bolt keeps its speed at any frame rate
 		end
 	end)
 end)

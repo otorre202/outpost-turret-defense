@@ -33,11 +33,11 @@ local CORE_DAMAGE = 5
 
 -- Waits `seconds` of unpaused time; false if clear() ran meanwhile.
 local function activeWait(seconds: number, run: number): boolean
-	return Timing.activeWait(seconds, function()
+	return (Timing.activeWait(seconds, function()
 		return generation ~= run
 	end, function()
 		return paused
-	end)
+	end))
 end
 
 local function shooterOf(humanoid: Humanoid): Player?

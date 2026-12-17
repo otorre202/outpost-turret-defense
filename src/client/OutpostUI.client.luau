@@ -161,7 +161,9 @@ section("Battle HUD", function()
     phaseLabel:AddTag("Card")
     local upgradeButton, _, upgradeWord = H.button(right, "OpenUpgrades", {text = "Upgrades", icon = "gear", tag = "PrimaryButton", height = 44, key = Enum.KeyCode.M, gamepad = Enum.KeyCode.DPadUp, onPress = function() if toggleUpgrades then toggleUpgrades() end end})
     upgradeButton.LayoutOrder = 2
-    startButton = H.button(right, "StartWave", {text = "Start Wave", icon = "play-large", tag = "PrimaryButton", height = 44, key = Enum.KeyCode.N, onPress = function() startRemote:FireServer() end})
+    -- Doubles as "Play again" after a defeat, so closing the defeat panel never strands the player.
+    local button, _, startWord = H.button(right, "StartWave", {text = "Start Wave", icon = "play-large", tag = "PrimaryButton", height = 44, key = Enum.KeyCode.N, onPress = function() (if phase() == "Defeat" then restartRemote else startRemote):FireServer() end})
+    startButton = button
     startButton.LayoutOrder = 3
     local pauseButton = H.button(strip.row, "Pause", {text = "Pause", icon = "pause-large", tag = "QuietButton", height = 44, key = Enum.KeyCode.P, gamepad = Enum.KeyCode.DPadDown, onPress = togglePause})
     pauseButton.LayoutOrder = 51
@@ -176,7 +178,8 @@ section("Battle HUD", function()
         waveValue.Text = "WAVE " .. wave
         salvageValue.Text = tostring(math.floor(salvage))
         if startButton then
-            startButton.Visible = (phase() == "Intermission" or phase() == "Tutorial") and state:GetAttribute("Paused") ~= true
+            startButton.Visible = phase() ~= "Wave" and state:GetAttribute("Paused") ~= true
+            if startWord then startWord.Text = if phase() == "Defeat" then "Play again" else "Start Wave" end
         end
         pointsValue.Text = tostring(math.floor(pnum("Score", 0))) .. " SCORE"
         healthValue.Text = string.format("%d / %d", math.ceil(current), math.ceil(maximum))

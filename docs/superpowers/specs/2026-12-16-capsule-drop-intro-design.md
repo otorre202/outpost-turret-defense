@@ -15,14 +15,16 @@ Players see their own soldier arrive: sealed in a drop capsule, falling from orb
 - The **first time ever, it can't be skipped.** Every time after that, there is an option to skip.
 
 ## Goals
-**Full drop (about 10 s)**
+**Full drop (about 12 s)** *(landing shots by the user, 2026-12-17: dramatic and intense)*
 
 | Time | Shot |
 |---|---|
 | 0-2 s | Inside the capsule: your avatar strapped in, red light, countdown |
 | 2-5 s | Outside: the capsule tears through the sky, heat shield glowing orange, with a fire-and-smoke trail |
-| 5-7 s | From the ground: it streaks down, fires its cyan braking thrusters in the last 2 s, and slams in, with shake, dust and a boom |
-| 7-10 s | The door blows off, your soldier steps out, the camera moves into first person and you have control |
+| 5-7 s | From the ground: it streaks down, fires its cyan braking thrusters in the last 2 s, and slams in: shake, dust, boom |
+| 7-8.5 s | Smoke hangs in the air and steam hisses from the vent and seams. The camera pushes in slowly on the hatch. A beat of quiet |
+| 8.5-9.5 s | The hatch **ejects like a fighter-jet canopy**: explosive bolts flash orange, the hatch rockets off and tumbles away |
+| 9.5-12 s | Your soldier climbs out of the hatchway; the camera pulls back to show them drop down and land on the ground, then moves into first person and you have control |
 
 **When it plays** *(my calls)*
 
@@ -30,12 +32,13 @@ Players see their own soldier arrive: sealed in a drop capsule, falling from orb
 |---|---|---|
 | First time ever, even when joining mid-wave | full drop | no |
 | Joining again between waves | full drop | yes |
-| Joining again during a wave | short drop (3 s: impact, door, step out) | yes |
+| Joining again during a wave | short drop (3 s: impact, hatch ejects, climb out and drop) | yes |
 | "Play again" after a defeat | short drop | yes |
 
 **Rules** *(my calls)*
 - "Seen" is saved to the profile only once the player has landed. Leaving halfway means the next join is still the first time.
 - Skip is a button on screen plus a key, so it works on phones. It skips only your own drop.
+- Landing *(user, 2026-12-17)*: the capsule buries its heat shield about halfway, so the cabin floor sits about 2 studs above the ground and the soldier has to drop down. The hatch is jettisoned, not hinged (user): it flies clear and lands on the ground, then sinks with the capsule. The climb-out-and-drop is a custom animation on the player's avatar copy.
 - Each player has their own landing spot, so co-op players no longer spawn on top of each other. You see your teammate's capsule land.
 - No wave can start until everyone present has landed. The server times this itself, so a frozen or slow player can't block the other one.
 - While dropping you can't move or shoot.

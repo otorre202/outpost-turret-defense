@@ -20,8 +20,8 @@ Players see their own soldier arrive: sealed in a drop capsule, falling from orb
 | Time | Shot |
 |---|---|
 | 0-2 s | Inside the capsule: your avatar strapped in, red light, countdown |
-| 2-5 s | Outside: the capsule tears through the sky with a plasma heat trail |
-| 5-7 s | From the ground: it streaks down and slams in, with shake, dust and a boom |
+| 2-5 s | Outside: the capsule tears through the sky, heat shield glowing orange, with a fire-and-smoke trail |
+| 5-7 s | From the ground: it streaks down, fires its cyan braking thrusters in the last 2 s, and slams in, with shake, dust and a boom |
 | 7-10 s | The door blows off, your soldier steps out, the camera moves into first person and you have control |
 
 **When it plays** *(my calls)*
@@ -42,6 +42,22 @@ Players see their own soldier arrive: sealed in a drop capsule, falling from orb
 - If anything fails to load, the player still gets control after 15 s at most.
 - The empty capsule sinks into the ground after a few seconds.
 
+## Look (approved by the user, 2026-12-17)
+Reference: Gemini concept "Titan-Hawk heavy hybrid class" (`D:\osmels-Games\Assets\Capsule\DropCapsule_reference.jpg`), modelled to match in detail. Glow preview: `DropCapsule_glow_v2.png` in the same folder.
+
+Glow only where a part has power or heat, so every light has a reason:
+
+| Part (reference label) | Falling | Braking burn (last 2 s) |
+|---|---|---|
+| Retro-braking thruster clusters (shoulder pods) | dark | cyan jets, down and outward |
+| Roof vent (plasma core cooling) | dim cyan | bright cyan |
+| Fuel canisters | cyan gauge window, full | gauge drains |
+| Hatch status lamp | small cyan dot | stays; the door blows with an orange flash |
+| Ablative heat shield | orange-white heat | cools to scorched |
+| Front lens (optical sensor) | unlit | unlit |
+
+Colour rule: cyan = player tech, orange = heat, red = enemies only.
+
 ## Non-goals
 - Voice-over, story scenes or player-chosen landing spots.
 - Capsule skins (a possible shop item later).
@@ -54,7 +70,7 @@ Players see their own soldier arrive: sealed in a drop capsule, falling from orb
 
 ## Constraints
 - The map is still flat ground, so the fall will look plain until the Phase 2 map and sky exist. Landing spots are tagged markers in the map, so the new map only has to move them.
-- Capsule model: at most 6k triangles including the door and seat, modelled from profiles, plasma-and-steel look. The user imports the FBX.
+- Capsule model: modelled from profiles in full detail first (no triangle cap on the source, user 2026-12-17). The game copy is baked down afterwards (high-to-low with normal maps) to the project limit of under 10k triangles per MeshPart, as separate Body, Door and Seat parts. The user imports the FBX.
 - Effects stay inside the game's limits (2,000 live particles, 4 shadowed lights).
 - Sounds: CC0 only.
 

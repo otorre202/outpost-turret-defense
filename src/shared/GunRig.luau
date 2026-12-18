@@ -227,24 +227,6 @@ function GunRig.setBeltVisible(rig: Rig, visible: boolean)
 	end
 end
 
---- Plays `track` stretched to last exactly `duration` seconds, so its markers
---- line up with the server's reload time at every upgrade level.
-function GunRig.playTimed(track: AnimationTrack, duration: number)
-	track:Play(0.05)
-	local function fit()
-		if track.Length > 0 and duration > 0 then track:AdjustSpeed(track.Length / duration) end
-	end
-	if track.Length > 0 then
-		fit()
-	else
-		task.spawn(function()
-			local waited = 0
-			while track.Length <= 0 and waited < 1 do waited += task.wait() end
-			fit()
-		end)
-	end
-end
-
 -- ===== R15 arm solver (first-person hands) =====
 -- Analytic two-bone IK: puts an R15 hand exactly on a world CFrame by writing
 -- the shoulder/elbow/wrist joint Transforms. Call it every frame AFTER the

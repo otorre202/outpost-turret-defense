@@ -380,7 +380,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		local pl = sphere(true)
 		pl.Name, pl.Anchored, pl.CanCollide, pl.CanQuery, pl.CanTouch, pl.CastShadow = "Planet", true, false, false, false, false
 		pl.Size = Vector3.new(330, 330, 330)
-		if not pl:FindFirstChildOfClass("SurfaceAppearance") then
+		if not pl:FindFirstChildOfClass("SurfaceAppearance") and not (pl:IsA("MeshPart") and pl.TextureID ~= "") then
 			pl.Material, pl.Color = Enum.Material.SmoothPlastic, Color3.fromRGB(12, 18, 30) -- night side: a dark disc against the stars
 		end
 		pl.CFrame = CFrame.new(0, -9000, 0)
@@ -977,7 +977,9 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			if atmo then
 				atmo.Density, atmo.Haze = baseDensity * g.atmosphere, baseHaze * g.atmosphere
 			end
-			local clock = if g.clock == "night" then 0 else baseClock -- night: black sky, stars; the space lights shape the pod
+			-- night (black sky, stars) only without the space sky: the skybox shows stars at any hour, so with it
+			-- the map's low sun stays up and lights the pod and the planet
+			local clock = if g.clock == "night" and not spaceSky then 0 else baseClock
 			if Lighting.ClockTime ~= clock then
 				Lighting.ClockTime = clock
 			end

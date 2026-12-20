@@ -84,7 +84,7 @@ Blender makes offline assets; Roblox plays everything live. Asset slots live in 
 
 | Slot | Asset | Fallback |
 |---|---|---|
-| `sky` (6 faces) | space sky for establish and space | night sky (ClockTime 0, stars) |
+| `sky` (6 faces) | space sky for establish and space; the map's low sun stays up and lights the pod and planet | night sky (ClockTime 0, stars) |
 | `planetMesh` | smooth planet MeshPart in `ReplicatedStorage.Assets` | dark Ball |
 | `flipbooks.fire` | grayscale flame on black, 8x8, additive (LightEmission 1) | stock fire |
 | `flipbooks.smoke` | RGBA smoke and dust, 8x8 | stock smoke |

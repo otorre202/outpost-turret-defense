@@ -9,6 +9,7 @@ export type Data = {
 	XP: number,
 	Level: number,
 	TutorialDone: boolean,
+	SeenIntro: boolean, -- set once the first capsule drop has landed (never on leaving mid-drop)
 	RunWave: number, -- last wave survived in the current run (resets on defeat)
 	BestWave: number,
 	CareerPower: number,
@@ -24,6 +25,7 @@ ProfileTemplate.TEMPLATE = table.freeze({
 	XP = 0,
 	Level = 1,
 	TutorialDone = false,
+	SeenIntro = false,
 	RunWave = 0,
 	BestWave = 0,
 	CareerPower = 0,

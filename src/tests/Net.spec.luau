@@ -28,6 +28,10 @@ return function(Shared: any)
 				t.ok(Net.REMOTES[name], name)
 			end
 		end,
+		["capsule drop remotes are declared"] = function(t)
+			t.ok(Net.REMOTES.CapsuleDrop, "CapsuleDrop")
+			t.ok(Net.REMOTES.DropDone, "DropDone")
+		end,
 		["requiring in Edit creates no remotes"] = function(t)
 			t.eq(Net._ensured, false)
 		end,

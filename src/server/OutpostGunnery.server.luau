@@ -160,6 +160,7 @@ local function findHumanoid(hitPart: BasePart): Humanoid?
 end
 
 FireGun.OnServerEvent:Connect(function(player: Player, direction: any)
+	if player:GetAttribute("Dropping") then return end -- no shooting from inside the capsule
 	local character, _, tool = equippedGun(player)
 	if not (character and tool) then return end
 	if typeof(direction) ~= "Vector3" then return end
@@ -216,6 +217,7 @@ local function finishReload(player: Player, token: number)
 end
 
 ReloadGun.OnServerEvent:Connect(function(player: Player, action: any)
+	if player:GetAttribute("Dropping") then return end
 	if not equippedGun(player) then return end
 	if action ~= nil and typeof(action) ~= "string" then return end
 	local s = gunState(player)

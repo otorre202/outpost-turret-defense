@@ -32,6 +32,8 @@ local REMOTES: { [string]: { unreliable: boolean? } } = {
 	FireGun = {},
 	ReloadGun = {},
 	TracerShot = {},
+	CapsuleDrop = {}, -- server -> all: (owner: Player?, kind, spot: CFrame, startTime)
+	DropDone = {}, -- client -> server: "I skipped or finished my drop"
 }
 
 local Net = {}

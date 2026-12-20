@@ -15,6 +15,7 @@ local PhaseRules = require(Shared:WaitForChild("Rules"):WaitForChild("PhaseRules
 local Timing = require(Shared:WaitForChild("Rules"):WaitForChild("Timing"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
+local DropService = require(script.Parent:WaitForChild("DropService"))
 
 local PhaseService = { Priority = 50 }
 
@@ -247,7 +248,7 @@ local function begin()
 end
 
 local function tryBegin()
-	if PhaseRules.canStart(phase(), state:GetAttribute("Paused") == true) and PhaseRules.allReady(ready, presentIds()) then
+	if PhaseRules.canStart(phase(), state:GetAttribute("Paused") == true) and PhaseRules.allReady(ready, presentIds()) and DropService.allLanded() then
 		begin()
 	end
 end
@@ -265,6 +266,9 @@ local function onStartWave(player: Player)
 		return
 	elseif not allLoaded() then
 		Net.fireClient(player, "UINotice", "Loading saves, try again in a moment.")
+		return
+	elseif not DropService.allLanded() then
+		Net.fireClient(player, "UINotice", "Waiting for everyone to land.")
 		return
 	end
 	ready[player.UserId] = true
@@ -305,6 +309,9 @@ local function onRestartRun(_player: Player)
 	state:SetAttribute("Wave", 0)
 	setPhase("Intermission")
 	settleIdle()
+	for _, player in present() do
+		DropService.drop(player, "restart") -- "Play again": everyone drops back in (short)
+	end
 	notifyAll("Press Start Wave when ready.")
 end
 

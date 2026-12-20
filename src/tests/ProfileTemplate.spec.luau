@@ -18,6 +18,9 @@ return function(Shared: any)
 			t.eq(r.Score, 0)
 			t.eq(T.migrateLegacy({ Salvage = -50 }).Points, 0)
 		end,
+		["TEMPLATE starts with the capsule intro not seen"] = function(t)
+			t.eq(T.TEMPLATE.SeenIntro, false)
+		end,
 		["TEMPLATE starts every PlasmaMG upgrade at 0"] = function(t)
 			local w = T.TEMPLATE.Weapons.PlasmaMG
 			t.eq(w.Damage, 0)

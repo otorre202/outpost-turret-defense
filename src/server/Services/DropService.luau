@@ -1,0 +1,178 @@
+--!strict
+-- Capsule drops: who drops, where, and when they land.
+-- Spec: docs/superpowers/specs/2026-12-16-capsule-drop-intro-design.md
+-- The server owns the clock. A drop lands at start + DURATION[kind], sooner on an
+-- accepted DropDone (skip, or the client finished), so a frozen or slow client can
+-- never hold anyone up. Clients only animate (Outpost/Drop.client).
+-- Player attributes: Dropping (true while held), DropSkippable (skip button allowed).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Net"))
+local DropRules = require(Shared:WaitForChild("Rules"):WaitForChild("DropRules"))
+local DataService = require(script.Parent:WaitForChild("DataService"))
+
+local DropService = { Priority = 60 }
+
+local TAG = "DropSpot" -- Parts on the ground; attribute Index; LookVector = the way the soldier faces
+local HOLD_DEPTH = 20 -- studs under the spot while the capsule falls (keeps streaming around it)
+local STEP_OUT = 6 -- studs in front of the hatch where the soldier lands
+
+type Drop = { kind: string, start: number, land: number, index: number, seen: boolean }
+
+local drops: { [Player]: Drop } = {}
+local joined: { [Player]: boolean } = {} -- has had the join drop this session
+local spotOf: { [Player]: number } = {} -- each player keeps one spot for the session
+local state: Folder
+
+local function spotCFrame(index: number): CFrame
+	for _, p in CollectionService:GetTagged(TAG) do
+		if p:IsA("BasePart") and p:GetAttribute("Index") == index then
+			return p.CFrame
+		end
+	end
+	local arena = Workspace:FindFirstChild("OutpostArena")
+	local base = if arena and arena:IsA("Model") then arena:GetPivot() else CFrame.new()
+	return base * CFrame.new((index - 1) * 12, 0, -20) -- fallback when the map has no spots
+end
+
+local function indexOf(player: Player): number
+	local i = spotOf[player]
+	if i then
+		return i
+	end
+	local taken: { [number]: boolean } = {}
+	for _, n in spotOf do
+		taken[n] = true
+	end
+	i = DropRules.landingIndex(taken, #CollectionService:GetTagged(TAG))
+	spotOf[player] = i
+	return i
+end
+
+local function rootOf(player: Player): BasePart?
+	local char = player.Character
+	local r = char and char:FindFirstChild("HumanoidRootPart")
+	return if r and r:IsA("BasePart") then r else nil
+end
+
+local function hold(player: Player)
+	local r = rootOf(player)
+	if r then
+		r.Anchored = true
+		(player.Character :: Model):PivotTo(spotCFrame(indexOf(player)) * CFrame.new(0, -HOLD_DEPTH, 0))
+	end
+end
+
+local function land(player: Player, d: Drop)
+	if drops[player] ~= d then
+		return -- already landed, superseded by a newer drop, or left
+	end
+	drops[player] = nil
+	local char, r = player.Character, rootOf(player)
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	if char and r then
+		local cf = spotCFrame(d.index)
+		local up = (if humanoid then humanoid.HipHeight else 2) + r.Size.Y / 2
+		local pos = cf.Position + cf.LookVector * STEP_OUT + Vector3.new(0, up, 0)
+		char:PivotTo(CFrame.lookAt(pos, pos + cf.LookVector * Vector3.new(1, 0, 1)))
+		r.Anchored = false
+	end
+	player:SetAttribute("Dropping", false)
+	if not d.seen then
+		DataService.update(player, function(data)
+			data.SeenIntro = true -- saved only on landing (Review Focus 1)
+		end)
+	end
+end
+
+-- Start a drop for a loaded player: "join" on arrival, "restart" after Play again.
+function DropService.drop(player: Player, reason: "join" | "restart")
+	local data = DataService.get(player)
+	if not data or player.Parent ~= Players then
+		return
+	end
+	local kind = DropRules.kind(data.SeenIntro, reason, (state:GetAttribute("Phase") :: string?) or "Intermission")
+	local now = Workspace:GetServerTimeNow()
+	local d: Drop = { kind = kind, start = now, land = now + DropRules.DURATION[kind], index = indexOf(player), seen = data.SeenIntro }
+	drops[player] = d
+	player:SetAttribute("DropSkippable", DropRules.canSkip(data.SeenIntro))
+	player:SetAttribute("Dropping", true)
+	hold(player)
+	Net.fireAll("CapsuleDrop", player, kind, spotCFrame(d.index), now)
+	task.delay(DropRules.DURATION[kind], land, player, d)
+end
+
+-- A supply capsule (Task 8): same model and client code, no owner. Returns the land time.
+function DropService.playCapsule(kind: "supply", spot: CFrame): number
+	local now = Workspace:GetServerTimeNow()
+	Net.fireAll("CapsuleDrop", nil, kind, spot, now)
+	return now + DropRules.DURATION.short
+end
+
+function DropService.dropping(player: Player): boolean
+	return drops[player] ~= nil or not joined[player]
+end
+
+-- True when every present player has had their join drop and is on the ground.
+function DropService.allLanded(): boolean
+	for _, p in Players:GetPlayers() do
+		if DropService.dropping(p) then
+			return false
+		end
+	end
+	return true
+end
+
+local function tryJoin(player: Player)
+	if joined[player] or not DataService.isLoaded(player) or not rootOf(player) then
+		return
+	end
+	joined[player] = true
+	DropService.drop(player, "join")
+end
+
+local function onCharacter(player: Player, char: Model)
+	char:WaitForChild("HumanoidRootPart", 10)
+	if player.Character ~= char then
+		return
+	end
+	if drops[player] or not joined[player] then
+		player:SetAttribute("Dropping", true)
+		hold(player) -- out of sight until the drop (or a respawn mid-drop) lands
+	end
+	tryJoin(player)
+end
+
+function DropService:Start()
+	state = ReplicatedStorage:WaitForChild("GameState") :: Folder
+	local function added(player: Player)
+		player.CharacterAdded:Connect(function(char)
+			onCharacter(player, char)
+		end)
+		if player.Character then
+			task.spawn(onCharacter, player, player.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(added)
+	for _, p in Players:GetPlayers() do
+		added(p)
+	end
+	DataService.onLoaded:Connect(tryJoin)
+	Players.PlayerRemoving:Connect(function(player)
+		drops[player] = nil -- not landed, so SeenIntro stays false
+		joined[player] = nil
+		spotOf[player] = nil
+	end)
+	Net.on("DropDone", {}, function(player: Player)
+		local d = drops[player]
+		if d and (DropRules.canSkip(d.seen) or Workspace:GetServerTimeNow() >= d.land - 0.25) then
+			land(player, d)
+		end
+	end, 2)
+end
+
+return DropService

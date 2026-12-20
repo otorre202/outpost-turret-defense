@@ -34,8 +34,9 @@ return function(Shared: any)
 		["slow motion: story time 7 (the slam) lands on IMPACT, and the shots end inside the drop"] = function(t)
 			t.eq(DropRules.storyTime("full", 0), 0)
 			t.ok(math.abs(DropRules.storyTime("full", DropRules.IMPACT.full) - 7) < 0.01, "slam at story 7")
-			t.ok(math.abs(DropRules.storySpeed("full", DropRules.IMPACT.full) - 0.35) < 0.01, "slam plays at 0.35x")
-			t.ok(math.abs(DropRules.storySpeed("full", 10) - 0.5) < 0.01, "hatch eject plays at 0.5x")
+			t.ok(math.abs(DropRules.storySpeed("full", DropRules.IMPACT.full - 0.05) - 1) < 0.01, "the pod comes in at full speed")
+			t.ok(math.abs(DropRules.storySpeed("full", DropRules.IMPACT.full + 0.05) - 0.35) < 0.01, "slow motion starts on contact")
+			t.ok(math.abs(DropRules.storySpeed("full", 9.4) - 0.5) < 0.01, "hatch eject plays at 0.5x")
 			t.ok(math.abs(DropRules.storySpeed("full", 3) - 1) < 0.01, "the fall is real time")
 			local last = -1
 			for i = 0, 140 do
@@ -43,7 +44,7 @@ return function(Shared: any)
 				t.ok(s >= last, "story time never runs backwards")
 				last = s
 			end
-			t.ok(math.abs(DropRules.storyTime("full", DropRules.DURATION.full) - 12.49) < 0.01, "story ends at 12.49")
+			t.ok(math.abs(DropRules.storyTime("full", DropRules.DURATION.full) - 12.76) < 0.01, "story ends at 12.76")
 			t.eq(DropRules.storyTime("short", 2), 2)
 			t.eq(DropRules.IMPACT.short, 0.5)
 		end,

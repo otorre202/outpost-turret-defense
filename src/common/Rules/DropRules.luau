@@ -11,12 +11,14 @@ DropRules.DURATION = table.freeze({ full = 14, short = 3 })
 -- Hard limit: control comes back by then, whatever fails on the client.
 DropRules.MAX_WAIT = 18
 -- Seconds from drop start to the slam (story time 7 in the full drop); the server digs the crater then.
-DropRules.IMPACT = table.freeze({ full = 7.28, short = 0.5 })
+DropRules.IMPACT = table.freeze({ full = 7, short = 0.5 })
 
 -- Slow motion: every shot is placed in story time; real time maps to it through these
--- {real, story} knots (linear between). Full: slam at 0.35x, hatch eject at 0.5x.
+-- {real, story} knots (linear between). Full: the pod hits at full speed, then the slam
+-- plays at 0.35x from the moment of contact; the hatch eject plays at 0.5x.
+local SLAM_END = 7 + 0.45 / 0.35
 local KNOTS: { [string]: { { number } } } = {
-	full = { { 0, 0 }, { 6.85, 6.85 }, { 6.85 + 0.6 / 0.35, 7.45 }, { 6.85 + 0.6 / 0.35 + 0.75, 8.2 }, { 6.85 + 0.6 / 0.35 + 0.75 + 0.8, 8.6 }, { 14, 14 - (6.85 + 0.6 / 0.35 + 0.75 + 0.8) + 8.6 } },
+	full = { { 0, 0 }, { 7, 7 }, { SLAM_END, 7.45 }, { SLAM_END + 0.75, 8.2 }, { SLAM_END + 0.75 + 0.8, 8.6 }, { 14, 14 - (SLAM_END + 0.75 + 0.8) + 8.6 } },
 	short = { { 0, 0 }, { 3, 3 } },
 }
 

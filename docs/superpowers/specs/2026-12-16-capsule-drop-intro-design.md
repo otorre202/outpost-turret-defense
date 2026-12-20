@@ -26,10 +26,12 @@ Players see their own soldier arrive: sealed in a drop capsule, falling from orb
 | 8.5-9.5 s | The hatch **ejects like a fighter-jet canopy**: explosive bolts flash orange, the hatch rockets off and tumbles away |
 | 9.5-12 s | Your soldier climbs out of the hatchway; the camera pulls back to show them drop down and land on the ground, then moves into first person and you have control |
 
-**Landing overhaul (user, 2026-12-20: "impactful, strong, like Michael Bay")** replaces the 7-12 s shots above. The full drop is now 14 s of real time: 12.5 s of shots plus two slow-motion beats (control limit 18 s). Shots are timed in story time; `DropRules.storyTime` maps real time to it.
+**Landing overhaul (user, 2026-12-20: "impactful, strong, like Michael Bay")** replaces the 7-12 s shots above. The full drop is now 14 s of real time: 12.8 s of shots plus two slow-motion beats (control limit 18 s). The pod hits at full speed (the burn brakes it from ~210 to ~35 studs/s, then it drops the last few studs); slow motion starts on contact. Shots are timed in story time; `DropRules.storyTime` maps real time to it.
 
 | Story time | Shot |
 |---|---|
+| 2-4 | Reentry *(user reference, 2026-12-20)*: side-on, long lens, rolled, darker exposure: your pod and two others of the drop wave streak diagonally nose-first, shields glowing, orange plasma ribbons behind. The pods enter at a shallow angle that bends to vertical by 5 s |
+| 4-5 | Chase from above and behind |
 | 5-7 | From the beach at ground level, far out: the view tilts down with the capsule's cyan braking burn |
 | 7-7.45 (0.35x) | Hard cut closer, still at ground level, for the slam: white flash, camera punch-in, shake, a dust shockwave racing along the ground, dirt chunks and embers hanging in the air |
 | 7.45-8.6 (eject 0.5x) | Close from the side on the hatch through smoke and steam (user); the bolts flash and the hatch blasts clear |

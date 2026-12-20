@@ -50,9 +50,9 @@ end)
 
 -- story-time beats per kind
 local TIMES = {
-	full = { fallFrom = 2, braking = 5, impact = 7, slam = 0.45, eject = 8.2, cut = 8.6, jump = 8.75, land = 9.15, rise = 9.5, stand = 10.2, draw = 10.3, ready = 11.2, finish = 12.49 },
-	short = { fallFrom = 0, braking = 0, impact = 0.5, slam = 0.2, eject = 0.8, cut = 1.1, jump = 1.15, land = 1.4, rise = 1.55, stand = 1.95, draw = 1.95, ready = 2.5, finish = 3 },
-	supply = { fallFrom = 0, braking = 0, impact = 0.5, slam = 0.2, eject = math.huge, cut = math.huge, jump = math.huge, land = math.huge, rise = math.huge, stand = math.huge, draw = math.huge, ready = math.huge, finish = 3 },
+	full = { fallFrom = 2, reentry = 4, braking = 5, impact = 7, slam = 0.45, eject = 8.2, cut = 8.6, jump = 8.75, land = 9.15, rise = 9.5, stand = 10.2, draw = 10.3, ready = 11.2, finish = 12.76 },
+	short = { fallFrom = 0, reentry = 0, braking = 0, impact = 0.5, slam = 0.2, eject = 0.8, cut = 1.1, jump = 1.15, land = 1.4, rise = 1.55, stand = 1.95, draw = 1.95, ready = 2.5, finish = 3 },
+	supply = { fallFrom = 0, reentry = 0, braking = 0, impact = 0.5, slam = 0.2, eject = math.huge, cut = math.huge, jump = math.huge, land = math.huge, rise = math.huge, stand = math.huge, draw = math.huge, ready = math.huge, finish = 3 },
 }
 
 -- small helpers ----------------------------------------------------------------
@@ -73,6 +73,31 @@ local function emitter(list: { ParticleEmitter }, parent: Instance, props: { [st
 	table.insert(list, e)
 	return e
 end
+-- Reentry streaks on a capsule, placed while it sits at `pivot`: a white-hot plasma core that
+-- tapers to a point, a fire tail behind it and a long smoke trail.
+local STREAKS = {
+	{ w = 2.2, life = 0.6, glow = 0.25, alpha = 0, taper = 0.1, solid = true, color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 245, 210)), ColorSequenceKeypoint.new(0.3, Color3.fromRGB(255, 170, 60)), ColorSequenceKeypoint.new(1, Color3.fromRGB(230, 80, 20)) }) },
+	{ w = 2.4, life = 1.0, glow = 0.8, alpha = 0.1, taper = 0.4, color = ColorSequence.new(Color3.fromRGB(255, 120, 35)) },
+	{ w = 1.6, life = 2.4, glow = 0, alpha = 0.4, taper = 3, color = ColorSequence.new(Color3.fromRGB(60, 56, 52)) },
+}
+local function addStreaks(hull: BasePart, pivot: CFrame): { Trail }
+	local list = {}
+	for _, st in STREAKS do
+		local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+		a0.Parent, a1.Parent = hull, hull
+		a0.WorldCFrame, a1.WorldCFrame = pivot * CFrame.new(-st.w, 0.6, 0), pivot * CFrame.new(st.w, 0.6, 0)
+		local tr = Instance.new("Trail")
+		tr.Attachment0, tr.Attachment1, tr.FaceCamera, tr.Enabled = a0, a1, true, false
+		tr.Texture, tr.TextureMode, tr.TextureLength = if (st :: any).solid then "" else SMOKE_TEX, Enum.TextureMode.Stretch, 1 -- solid core: graphics quality can't thin it
+		tr.Color, tr.Lifetime, tr.LightEmission = st.color, st.life, st.glow
+		tr.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, st.alpha), NumberSequenceKeypoint.new(0.35, math.max(st.alpha, 0.25)), NumberSequenceKeypoint.new(1, 1) })
+		tr.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, st.taper) })
+		tr.Parent = hull
+		table.insert(list, tr)
+	end
+	return list
+end
+
 local function lowQuality(): boolean
 	local ok, q = pcall(function()
 		return UserSettings():GetService("UserGameSettings").SavedQualityLevel
@@ -235,22 +260,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local smoke = emitter(emitters, shieldAtt, { Color = ColorSequence.new(Color3.fromRGB(70, 66, 62)), Rate = 0, Lifetime = NumberRange.new(2, 3),
 		Speed = NumberRange.new(2, 4), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 7) }),
 		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) }), EmissionDirection = Enum.NormalId.Top })
-	local trails: { Trail } = {}
-	do
-		local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
-		a0.Parent, a1.Parent = hull, hull
-		a0.WorldCFrame, a1.WorldCFrame = landCF * CFrame.new(-1.6, 0.8, 0), landCF * CFrame.new(1.6, 0.8, 0)
-		for _, spec in { { HEAT, 0.6, 1, 0.1 }, { Color3.fromRGB(60, 56, 52), 2.4, 0, 0.35 } } do
-			local tr = Instance.new("Trail")
-			tr.Attachment0, tr.Attachment1, tr.FaceCamera, tr.Enabled = a0, a1, true, false
-			tr.Texture, tr.TextureMode, tr.TextureLength = SMOKE_TEX, Enum.TextureMode.Stretch, 1
-			tr.Color, tr.Lifetime, tr.LightEmission = ColorSequence.new(spec[1] :: Color3), spec[2] :: number, spec[3] :: number
-			tr.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, spec[4] :: number), NumberSequenceKeypoint.new(1, 1) })
-			tr.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 3) })
-			tr.Parent = hull
-			table.insert(trails, tr)
-		end
-	end
+	local trails = addStreaks(hull, landCF)
 	local heatLight = Instance.new("PointLight")
 	heatLight.Color, heatLight.Range, heatLight.Brightness = HEAT, 18, 0
 	heatLight.Parent = shieldAtt
@@ -280,7 +290,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	if shield then
 		local g = shield:Clone()
 		g:ClearAllChildren()
-		g.Name, g.Material, g.Color = "HeatGlow", Enum.Material.Neon, Color3.fromRGB(255, 110, 35)
+		g.Name, g.Material, g.Color = "HeatGlow", Enum.Material.Neon, Color3.fromRGB(255, 165, 85)
 		g.Size, g.CFrame, g.Transparency, g.CastShadow = shield.Size * 1.04, shield.CFrame, 1, false
 		g.Parent = capsule
 		heatShell = g
@@ -321,6 +331,38 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	slamLight.Color, slamLight.Range, slamLight.Brightness, slamLight.Shadows = Color3.fromRGB(255, 160, 80), 40, 0, false
 	slamLight.Parent = base
 
+	type Escort = { model: Model, lag: number, side: Vector3, trails: { Trail } }
+	local escorts: { Escort } = {}
+	if own and kind == "full" then
+		for i, e in { { lag = 0.15, side = up * 16 - front * 22 - right * 10 }, { lag = 0.3, side = -up * 14 - front * 40 - right * 25 } } do
+			if i == 2 and lowQuality() then
+				break
+			end
+			local m = template:Clone()
+			m.Name = "QA_DropEscort"
+			for _, d in m:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.Anchored, d.CanCollide, d.CanQuery, d.CanTouch = true, false, false, false
+				end
+			end
+			local trs = addStreaks((m :: any).Hull, m:GetPivot())
+			local sh = m:FindFirstChild("Shield") :: BasePart?
+			if sh then
+				local g = sh:Clone()
+				g:ClearAllChildren()
+				g.Name, g.Material, g.Color, g.Size, g.CFrame, g.CastShadow = "HeatGlow", Enum.Material.Neon, Color3.fromRGB(255, 165, 85), sh.Size * 1.04, sh.CFrame, false
+				g.Parent = m
+				local a = Instance.new("Attachment")
+				a.Parent = sh
+				emitter(emitters, a, { Color = ColorSequence.new(HEAT, Color3.fromRGB(255, 220, 160)), LightEmission = 1, Rate = 120,
+					Lifetime = NumberRange.new(0.3, 0.5), Speed = NumberRange.new(3, 6), SpreadAngle = Vector2.new(70, 70),
+					Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 0) }), EmissionDirection = Enum.NormalId.Bottom })
+			end
+			m:PivotTo(CFrame.new(0, -5000, 0))
+			m.Parent = fx
+			table.insert(escorts, { model = m, lag = e.lag, side = e.side, trails = trs })
+		end
+	end
 	local redLight: PointLight? = nil
 	if own and seatAtt then
 		local rl = Instance.new("PointLight")
@@ -385,6 +427,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local inputCtx: InputContext? = nil
 	local grade: { Instance } = {}
 	local baseFov = camera.FieldOfView
+	local baseExposure = Lighting.ExposureCompensation
 	local skipped = false
 	if own then
 		local g = Instance.new("ScreenGui")
@@ -523,14 +566,35 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local ended = false
 	local lastS = -1
 
+	-- Speed never drops to zero before contact: the fall keeps accelerating (600 -> 160 studs,
+	-- ~220 studs/s at the end), the burn brakes it hard, and it still hits at ~60 studs/s.
 	local function capsuleHeight(s: number): number
 		if kind == "full" then
 			if s < T.braking then
-				return 160 + 440 * (1 - smooth((s - T.fallFrom) / (T.braking - T.fallFrom))) -- 600 -> 160, accelerating
+				local x = clamp01((s - T.fallFrom) / (T.braking - T.fallFrom))
+				return 600 - 440 * x ^ 1.5
 			end
-			return 160 * (1 - clamp01((s - T.braking) / (T.impact - T.braking))) ^ 1.6 -- braking burn
+			-- Hermite from (160, -220 studs/s) to (0, -60 studs/s) over the 2 s burn
+			local u, dur = clamp01((s - T.braking) / (T.impact - T.braking)), T.impact - T.braking
+			local h00, h10, h11 = 2 * u ^ 3 - 3 * u ^ 2 + 1, u ^ 3 - 2 * u ^ 2 + u, u ^ 3 - u ^ 2
+			return math.max(0, 160 * h00 - 220 * dur * h10 - 60 * dur * h11)
 		end
-		return 90 * (1 - clamp01(s / T.impact)) -- short/supply: last stretch
+		return 90 * (1 - clamp01(s / T.impact)) -- short/supply: last stretch, constant speed
+	end
+
+	local function podPos(s: number): Vector3
+		local off = Vector3.zero
+		if kind == "full" and s < T.braking then
+			local x = clamp01((s - T.fallFrom) / (T.braking - T.fallFrom))
+			off = -front * 260 * (1 - x) ^ 2 -- comes in from far behind, flattening to vertical
+		end
+		return landCF.Position + up * capsuleHeight(s) + off
+	end
+	local function podCF(s: number): CFrame
+		local p = podPos(s)
+		local v = podPos(s + 0.02) - p
+		local axis = if s < T.impact and v.Magnitude > 1e-3 then -v.Unit else up -- shield leads the way
+		return CFrame.fromMatrix(p, right, axis)
 	end
 
 	local function shake(amp: number, dur: number, now: number)
@@ -590,13 +654,25 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		-- capsule
 		local h = capsuleHeight(s)
 		local wobble = if s < T.impact then CFrame.Angles(math.sin(s * 9) * 0.02, 0, math.cos(s * 7) * 0.02) else CFrame.identity
-		capsule:PivotTo(landCF * wobble + up * (if s >= T.fallFrom or kind ~= "full" then h else 2000))
+		capsule:PivotTo(if s >= T.fallFrom or kind ~= "full" then podCF(s) * wobble else landCF + up * 2000)
 		local falling = s >= T.fallFrom and s < T.impact
 		heat.Rate = if falling and s < T.braking + 0.4 then 200 else 0
-		smoke.Rate = if falling then 15 else (if s >= T.impact and s < T.impact + 4 then 12 else 0)
+		smoke.Rate = if falling and s >= T.reentry then 15 elseif falling then 0 else (if s >= T.impact and s < T.impact + 4 then 12 else 0)
 		local streak = falling and s > T.fallFrom + 0.05 -- never on the jump from the parking spot
 		for _, tr in trails do
 			tr.Enabled = streak
+		end
+		for _, e in escorts do
+			local es = s - e.lag
+			local live = es > T.fallFrom + 0.05 and s < T.reentry + 0.3
+			if live then
+				e.model:PivotTo(podCF(es) + e.side)
+			elseif s >= T.reentry + 0.3 then
+				e.model:PivotTo(CFrame.new(0, -5000, 0)) -- gone with the cut
+			end
+			for _, tr in e.trails do
+				tr.Enabled = live
+			end
 		end
 		heatLight.Brightness = if falling and s < T.braking + 0.4 then 4 else 0
 		local burning = kind == "full" and s >= T.braking and s < T.impact
@@ -729,6 +805,16 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				if countdown then
 					(countdown :: TextLabel).Text = if s < 1 then "DROP IN 2" else "DROP IN 1"
 				end
+			elseif kind == "full" and s < T.reentry then
+				-- side-on, long lens, rolled: the pods streak diagonally across a dark sky
+				local p = capsule:GetPivot().Position
+				local lead = (podPos(s + 0.1) - podPos(s)).Unit
+				-- aim behind the pod: it leads the frame (lower right) and the streaks fill it (upper left)
+				cf = CFrame.lookAt(p + right * 85 + up * 6, p - lead * 22) * CFrame.Angles(0, 0, math.rad(-22))
+				fov = 40
+				if countdown then
+					(countdown :: TextLabel).Text = ""
+				end
 			elseif kind == "full" and s < T.braking then
 				local p = capsule:GetPivot().Position
 				cf = CFrame.lookAt(p + right * 16 + up * 12 - front * 20, p + up * 2)
@@ -765,6 +851,13 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			end
 			camera.CFrame = cf
 			camera.FieldOfView = fov
+			local high = kind == "full" and s >= T.fallFrom and s < T.reentry
+			local cc = grade[1] :: ColorCorrectionEffect?
+			if cc then
+				cc.Brightness, cc.Contrast = if high then -0.22 else 0.02, if high then 0.35 else 0.15
+				cc.TintColor = if high then Color3.fromRGB(235, 238, 255) else Color3.fromRGB(255, 238, 222)
+			end
+			Lighting.ExposureCompensation = if high then baseExposure - 1.4 else baseExposure -- dark upper sky, fire reads orange
 			if dip and T.finish < math.huge then
 				(dip :: Frame).BackgroundTransparency = 1 - clamp01((s - (T.finish - 0.25)) / 0.25)
 			end
@@ -808,6 +901,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			redLight = nil
 		end
 		if own then
+			Lighting.ExposureCompensation = baseExposure
 			camera.FieldOfView = baseFov
 			camera.CameraType = Enum.CameraType.Custom
 			local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")

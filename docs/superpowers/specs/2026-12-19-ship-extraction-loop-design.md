@@ -26,7 +26,8 @@ Each match becomes a risk-versus-reward mission: drop from your ship, hold a bea
 - Turret placement: pick a turret, a **hologram** shows its size and where it may go — **amber outline = can't place here, light blue = can place**. On confirm, a **drop pod falls on that exact spot**, breaks apart, and the turret turns and starts scanning for enemies.
 
 ## Tutorial (user, 2026-12-19)
-- The first time a player spawns on the ship, they choose: **do the training deploy** or **skip it**.
+- The first time a player spawns on the ship, they **receive their starter weapons first** (spec v1: Plasma Rifle + Plasma Pistol), before any choice, so skipping never costs a weapon (user).
+- Then they choose: **do the training deploy** or **skip it**. The choice screen shows exactly what skipping gives up — the XP and points amounts — so they understand the risk before deciding (user). *(my call: pressing Skip asks once more, "Skip and lose 500 XP + 300 points?", with Do training as the highlighted button.)*
 - Doing it pays **free XP and upgrade points**; skipping gives those up for good. *(my calls: 500 XP + 300 points, enough for a first weapon upgrade; the training can be replayed later from a ship terminal, without the reward.)*
 - The training deploy is the player's **first drop ever** (the full, unskippable capsule cinematic), then a short guided run: move and shoot, place a turret with the hologram, survive a small push, call the portal and extract. Nothing can be lost during training. *(my calls)*
 - Replaces spec v1's tutorial wave. The save's `TutorialDone` flag is reused; the reward is paid once (`TutorialRewardPaid`).

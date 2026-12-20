@@ -22,7 +22,14 @@ Each match becomes a risk-versus-reward mission: drop from your ship, hold a bea
 - Enemies arrive by **enemy craft** (the spec v1 dropship, plus tanks). The enemies and their craft get a redesign pass.
 - Reminded (2026-12-19): dropships, tanks, enemy air support, the SAM site, the rocket launcher and shoot-down crashes are **already designed in spec v1 and concept sheets 02–03**; they carry over. Every enemy craft and tank can be destroyed by players.
 - Approved my additions to turret placement (placement rules, range ring, phone buttons, server check, once-per-run with cooldown, petal pod).
+- Names: the players are the **Tideline Corps**; their ship is the ***Long Watch***.
 - Turret placement: pick a turret, a **hologram** shows its size and where it may go — **amber outline = can't place here, light blue = can place**. On confirm, a **drop pod falls on that exact spot**, breaks apart, and the turret turns and starts scanning for enemies.
+
+## Tutorial (user, 2026-12-19)
+- The first time a player spawns on the ship, they choose: **do the training deploy** or **skip it**.
+- Doing it pays **free XP and upgrade points**; skipping gives those up for good. *(my calls: 500 XP + 300 points, enough for a first weapon upgrade; the training can be replayed later from a ship terminal, without the reward.)*
+- The training deploy is the player's **first drop ever** (the full, unskippable capsule cinematic), then a short guided run: move and shoot, place a turret with the hologram, survive a small push, call the portal and extract. Nothing can be lost during training. *(my calls)*
+- Replaces spec v1's tutorial wave. The save's `TutorialDone` flag is reused; the reward is paid once (`TutorialRewardPaid`).
 
 ## Stakes *(my calls, built on the user's rules)*
 What's at risk is the run, never your gear:
@@ -40,7 +47,7 @@ What's at risk is the run, never your gear:
 
 ## The ship *(my calls)*
 - Same Roblox place as the planet, parked in the sky out of view: no teleport loading, and co-op stays together.
-- Named and designed by us (working name **Orbital Carrier *Vigil*** — final name TBD with the user). Rooms, compact, readable on phones:
+- The ship is the ***Long Watch***, home of the players' faction, the **Tideline Corps** (names chosen by the user 2026-12-19; checked: not used by a known game). Rooms, compact, readable on phones:
   - **Hangar / spawn**: where you appear on joining; a big window showing the planet.
   - **Armory terminal**: weapon and armor upgrades (today's upgrade menu moves here).
   - **Turret workshop**: choose and upgrade the turrets you bring down.
@@ -113,6 +120,3 @@ What's at risk is the run, never your gear:
 - Exact threat curve, enemy mix per level, Xenite drop rates, upgrade costs and turret cooldowns (balanced in playtests).
 - Ship layout details, extraction point positions.
 
-## Questions for the user (not blocking the plan)
-- Ship name and the name of the players' faction.
-- Tutorial: a short guided first run (recommended) or a training room on the ship.

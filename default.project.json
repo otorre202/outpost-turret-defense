@@ -36,6 +36,9 @@
         "GunClient": {
           "$path": "src/client/GunClient.client.luau"
         },
+        "Outpost": {
+          "$path": "src/client/Outpost"
+        },
         "OutpostSound": {
           "$path": "src/client/OutpostSound.client.luau"
         }

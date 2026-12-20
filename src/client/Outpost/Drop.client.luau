@@ -50,9 +50,9 @@ end)
 
 -- story-time beats per kind
 local TIMES = {
-	full = { fallFrom = 2, reentry = 4, braking = 5, impact = 7, slam = 0.45, eject = 8.2, cut = 8.6, jump = 8.75, land = 9.15, rise = 9.5, stand = 10.2, draw = 10.3, ready = 11.2, finish = 12.76 },
-	short = { fallFrom = 0, reentry = 0, braking = 0, impact = 0.5, slam = 0.2, eject = 0.8, cut = 1.1, jump = 1.15, land = 1.4, rise = 1.55, stand = 1.95, draw = 1.95, ready = 2.5, finish = 3 },
-	supply = { fallFrom = 0, reentry = 0, braking = 0, impact = 0.5, slam = 0.2, eject = math.huge, cut = math.huge, jump = math.huge, land = math.huge, rise = math.huge, stand = math.huge, draw = math.huge, ready = math.huge, finish = 3 },
+	full = { fallFrom = 2, space = 3.2, reentry = 4.4, braking = 5, impact = 7, slam = 0.45, eject = 8.2, cut = 8.6, jump = 8.75, land = 9.15, rise = 9.5, stand = 10.2, draw = 10.3, ready = 11.2, finish = 12.76 },
+	short = { fallFrom = 0, space = 0, reentry = 0, braking = 0, impact = 0.5, slam = 0.2, eject = 0.8, cut = 1.1, jump = 1.15, land = 1.4, rise = 1.55, stand = 1.95, draw = 1.95, ready = 2.5, finish = 3 },
+	supply = { fallFrom = 0, space = 0, reentry = 0, braking = 0, impact = 0.5, slam = 0.2, eject = math.huge, cut = math.huge, jump = math.huge, land = math.huge, rise = math.huge, stand = math.huge, draw = math.huge, ready = math.huge, finish = 3 },
 }
 
 -- small helpers ----------------------------------------------------------------
@@ -331,37 +331,30 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	slamLight.Color, slamLight.Range, slamLight.Brightness, slamLight.Shadows = Color3.fromRGB(255, 160, 80), 40, 0, false
 	slamLight.Parent = base
 
-	type Escort = { model: Model, lag: number, side: Vector3, trails: { Trail } }
-	local escorts: { Escort } = {}
+	-- space shot set (own full drop): the planet the pod heads for, and starlight on the hull
+	local planet: Part? = nil
+	local starLight: PointLight? = nil
 	if own and kind == "full" then
-		for i, e in { { lag = 0.15, side = up * 16 - front * 22 - right * 10 }, { lag = 0.3, side = -up * 14 - front * 40 - right * 25 } } do
-			if i == 2 and lowQuality() then
-				break
-			end
-			local m = template:Clone()
-			m.Name = "QA_DropEscort"
-			for _, d in m:GetDescendants() do
-				if d:IsA("BasePart") then
-					d.Anchored, d.CanCollide, d.CanQuery, d.CanTouch = true, false, false, false
-				end
-			end
-			local trs = addStreaks((m :: any).Hull, m:GetPivot())
-			local sh = m:FindFirstChild("Shield") :: BasePart?
-			if sh then
-				local g = sh:Clone()
-				g:ClearAllChildren()
-				g.Name, g.Material, g.Color, g.Size, g.CFrame, g.CastShadow = "HeatGlow", Enum.Material.Neon, Color3.fromRGB(255, 165, 85), sh.Size * 1.04, sh.CFrame, false
-				g.Parent = m
-				local a = Instance.new("Attachment")
-				a.Parent = sh
-				emitter(emitters, a, { Color = ColorSequence.new(HEAT, Color3.fromRGB(255, 220, 160)), LightEmission = 1, Rate = 120,
-					Lifetime = NumberRange.new(0.3, 0.5), Speed = NumberRange.new(3, 6), SpreadAngle = Vector2.new(70, 70),
-					Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 0) }), EmissionDirection = Enum.NormalId.Bottom })
-			end
-			m:PivotTo(CFrame.new(0, -5000, 0))
-			m.Parent = fx
-			table.insert(escorts, { model = m, lag = e.lag, side = e.side, trails = trs })
-		end
+		local pl = Instance.new("Part")
+		pl.Name, pl.Shape, pl.Anchored, pl.CanCollide, pl.CanQuery, pl.CanTouch, pl.CastShadow = "Planet", Enum.PartType.Ball, true, false, false, false, false
+		pl.Size, pl.Material, pl.Color = Vector3.new(1990, 1990, 1990), Enum.Material.Neon, Color3.fromRGB(22, 44, 78) -- self-lit: reads in the dark exposure
+		pl.CFrame = CFrame.new(0, -9000, 0)
+		local atmo = Instance.new("Part") -- thin cyan rim of atmosphere
+		atmo.Name, atmo.Shape, atmo.Anchored, atmo.CanCollide, atmo.CanQuery, atmo.CanTouch, atmo.CastShadow = "Atmosphere", Enum.PartType.Ball, false, false, false, false, false
+		atmo.Size, atmo.Material, atmo.Color, atmo.Transparency, atmo.Massless = Vector3.new(2048, 2048, 2048), Enum.Material.Neon, Color3.fromRGB(110, 190, 255), 0.55, true
+		atmo.CFrame = pl.CFrame
+		local w = Instance.new("WeldConstraint")
+		w.Part0, w.Part1, w.Parent = pl, atmo, pl
+		atmo.Parent = pl
+		pl.Parent = fx
+		planet = pl
+		local lp = Instance.new("Attachment")
+		lp.Parent = hull
+		lp.WorldCFrame = landCF * CFrame.new(8, 4, 10) -- on the camera side of the pod
+		local sl = Instance.new("PointLight")
+		sl.Color, sl.Range, sl.Brightness, sl.Shadows = Color3.fromRGB(255, 244, 228), 32, 0, false
+		sl.Parent = lp
+		starLight = sl
 	end
 	local redLight: PointLight? = nil
 	if own and seatAtt then
@@ -656,25 +649,14 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		local wobble = if s < T.impact then CFrame.Angles(math.sin(s * 9) * 0.02, 0, math.cos(s * 7) * 0.02) else CFrame.identity
 		capsule:PivotTo(if s >= T.fallFrom or kind ~= "full" then podCF(s) * wobble else landCF + up * 2000)
 		local falling = s >= T.fallFrom and s < T.impact
-		heat.Rate = if falling and s < T.braking + 0.4 then 200 else 0
+		local entering = falling and (kind ~= "full" or s >= T.space + 0.2) -- no fire in space
+		heat.Rate = if entering and s < T.braking + 0.4 then 200 else 0
 		smoke.Rate = if falling and s >= T.reentry then 15 elseif falling then 0 else (if s >= T.impact and s < T.impact + 4 then 12 else 0)
-		local streak = falling and s > T.fallFrom + 0.05 -- never on the jump from the parking spot
+		local streak = falling and (if kind == "full" then s > T.space + 0.3 else s > 0.05) -- the trail comes in once it burns
 		for _, tr in trails do
 			tr.Enabled = streak
 		end
-		for _, e in escorts do
-			local es = s - e.lag
-			local live = es > T.fallFrom + 0.05 and s < T.reentry + 0.3
-			if live then
-				e.model:PivotTo(podCF(es) + e.side)
-			elseif s >= T.reentry + 0.3 then
-				e.model:PivotTo(CFrame.new(0, -5000, 0)) -- gone with the cut
-			end
-			for _, tr in e.trails do
-				tr.Enabled = live
-			end
-		end
-		heatLight.Brightness = if falling and s < T.braking + 0.4 then 4 else 0
+		heatLight.Brightness = if entering and s < T.braking + 0.4 then 4 else 0
 		local burning = kind == "full" and s >= T.braking and s < T.impact
 		for _, j in jets do
 			j.Rate = if burning then 180 else 0
@@ -689,7 +671,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end
 		if heatShell then
 			local heatK = if kind == "full"
-				then (if s < T.fallFrom then 0 elseif s < T.braking then 1 else 1 - clamp01((s - T.braking) / (T.impact - T.braking)))
+				then (if s < T.space then 0 elseif s < T.braking then smooth((s - T.space) / 0.8) else 1 - clamp01((s - T.braking) / (T.impact - T.braking)))
 				else 1 - clamp01(s / T.impact)
 			;(heatShell :: BasePart).Transparency = 1 - heatK * (0.85 + 0.1 * math.sin(s * 40))
 		end
@@ -805,8 +787,22 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				if countdown then
 					(countdown :: TextLabel).Text = if s < 1 then "DROP IN 2" else "DROP IN 1"
 				end
+			elseif kind == "full" and s < T.space then
+				-- space: from behind and beside the pod, looking up its path at the planet it heads for;
+				-- the planet fills the lower frame, so no ground shows
+				local p = capsule:GetPivot().Position
+				local d = (front + up * 0.45).Unit
+				local camPos = p - front * 35 + right * 14 - up * 6
+				cf = CFrame.lookAt(camPos, camPos + d)
+				fov = 50
+				if planet then
+					(planet :: Part).CFrame = CFrame.new(camPos + d * 3200 - up * 700) -- low in frame: its curve against space
+				end
+				if countdown then
+					(countdown :: TextLabel).Text = ""
+				end
 			elseif kind == "full" and s < T.reentry then
-				-- side-on, long lens, rolled: the pods streak diagonally across a dark sky
+				-- side-on, long lens, rolled: the pod streaks diagonally across a dark sky
 				local p = capsule:GetPivot().Position
 				local lead = (podPos(s + 0.1) - podPos(s)).Unit
 				-- aim behind the pod: it leads the frame (lower right) and the streaks fill it (upper left)
@@ -851,13 +847,20 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			end
 			camera.CFrame = cf
 			camera.FieldOfView = fov
-			local high = kind == "full" and s >= T.fallFrom and s < T.reentry
+			local inSpace = kind == "full" and s >= T.fallFrom and s < T.space
+			local high = kind == "full" and s >= T.space and s < T.reentry
+			if planet and not inSpace then
+				(planet :: Part).CFrame = CFrame.new(0, -9000, 0)
+			end
+			if starLight then
+				(starLight :: PointLight).Brightness = if inSpace then 40 else 0
+			end
 			local cc = grade[1] :: ColorCorrectionEffect?
 			if cc then
 				cc.Brightness, cc.Contrast = if high then -0.22 else 0.02, if high then 0.35 else 0.15
 				cc.TintColor = if high then Color3.fromRGB(235, 238, 255) else Color3.fromRGB(255, 238, 222)
 			end
-			Lighting.ExposureCompensation = if high then baseExposure - 1.4 else baseExposure -- dark upper sky, fire reads orange
+			Lighting.ExposureCompensation = if inSpace then baseExposure - 2.4 elseif high then baseExposure - 1.4 else baseExposure -- black space; dark upper sky so the fire reads orange
 			if dip and T.finish < math.huge then
 				(dip :: Frame).BackgroundTransparency = 1 - clamp01((s - (T.finish - 0.25)) / 0.25)
 			end

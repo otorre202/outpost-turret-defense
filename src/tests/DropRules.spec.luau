@@ -25,11 +25,44 @@ return function(Shared: any)
 			t.eq(DropRules.kind(seenIntro, "join", "Intermission"), "full")
 			t.eq(DropRules.canSkip(seenIntro), false)
 		end,
-		["durations match the spec and stay under the 15 s control limit"] = function(t)
-			t.eq(DropRules.DURATION.full, 12)
+		["durations match the spec and stay under the 18 s control limit"] = function(t)
+			t.eq(DropRules.DURATION.full, 14)
 			t.eq(DropRules.DURATION.short, 3)
-			t.eq(DropRules.MAX_WAIT, 15)
+			t.eq(DropRules.MAX_WAIT, 18)
 			t.ok(DropRules.DURATION.full < DropRules.MAX_WAIT, "full drop ends before the hard limit")
+		end,
+		["slow motion: story time 7 (the slam) lands on IMPACT, and the shots end inside the drop"] = function(t)
+			t.eq(DropRules.storyTime("full", 0), 0)
+			t.ok(math.abs(DropRules.storyTime("full", DropRules.IMPACT.full) - 7) < 0.01, "slam at story 7")
+			t.ok(math.abs(DropRules.storySpeed("full", DropRules.IMPACT.full) - 0.35) < 0.01, "slam plays at 0.35x")
+			t.ok(math.abs(DropRules.storySpeed("full", 10) - 0.5) < 0.01, "hatch eject plays at 0.5x")
+			t.ok(math.abs(DropRules.storySpeed("full", 3) - 1) < 0.01, "the fall is real time")
+			local last = -1
+			for i = 0, 140 do
+				local s = DropRules.storyTime("full", i / 10)
+				t.ok(s >= last, "story time never runs backwards")
+				last = s
+			end
+			t.ok(math.abs(DropRules.storyTime("full", DropRules.DURATION.full) - 12.49) < 0.01, "story ends at 12.49")
+			t.eq(DropRules.storyTime("short", 2), 2)
+			t.eq(DropRules.IMPACT.short, 0.5)
+		end,
+		["crater: a 1.5-stud dish and a dirt ring with an open front for the soldier and the camera"] = function(t)
+			local c, front = Vector3.new(10, 2, -4), Vector3.new(0, 0, -1)
+			local edits = DropRules.crater(c, front)
+			local dish = edits[#edits]
+			t.eq(dish.fill, false)
+			t.ok(math.abs((dish.pos.Y - dish.radius) - (c.Y - 1.5)) < 0.01, "dish bottom 1.5 below ground")
+			local berms = 0
+			for i = 1, #edits - 1 do
+				local e = edits[i]
+				t.eq(e.fill, true)
+				berms += 1
+				for _, p in { c + front * 6, c + front * 9.6 + Vector3.new(0, 0.45, 0) } do
+					t.ok((p - e.pos).Magnitude > e.radius, "landing spot and ground camera stay clear of the dirt")
+				end
+			end
+			t.ok(berms >= 8, "a full ring of dirt piles")
 		end,
 		["landing spot is the lowest free index"] = function(t)
 			t.eq(DropRules.landingIndex({}, 2), 1)

@@ -22,7 +22,7 @@ local TAG = "DropSpot" -- Parts on the ground; attribute Index; LookVector = the
 local HOLD_DEPTH = 20 -- studs under the spot while the capsule falls (keeps streaming around it)
 local STEP_OUT = 6 -- studs in front of the hatch where the soldier lands
 
-type Drop = { kind: string, start: number, land: number, index: number, seen: boolean }
+type Drop = { kind: string, start: number, land: number, index: number, seen: boolean, carved: boolean? }
 
 local drops: { [Player]: Drop } = {}
 local joined: { [Player]: boolean } = {} -- has had the join drop this session
@@ -68,11 +68,29 @@ local function hold(player: Player)
 	end
 end
 
+-- The crater (dirt ring + dish) is real terrain, dug once per drop at the slam, so every
+-- player sees and walks on the same ground. Re-digging a used spot gives the same shape.
+local function carve(d: Drop)
+	if d.carved then
+		return
+	end
+	d.carved = true
+	local cf = spotCFrame(d.index)
+	local terrain = Workspace.Terrain
+	for _, e in DropRules.crater(cf.Position, cf.LookVector) do
+		local ok, err = pcall(terrain.FillBall, terrain, e.pos, e.radius, if e.fill then Enum.Material.Mud else Enum.Material.Air)
+		if not ok then
+			warn("[DropService] crater: " .. tostring(err))
+		end
+	end
+end
+
 local function land(player: Player, d: Drop)
 	if drops[player] ~= d then
 		return -- already landed, superseded by a newer drop, or left
 	end
 	drops[player] = nil
+	carve(d) -- skipped before the slam: dig it now
 	local char, r = player.Character, rootOf(player)
 	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
 	if char and r then
@@ -106,6 +124,7 @@ function DropService.drop(player: Player, reason: "join" | "restart")
 	player:SetAttribute("Dropping", true)
 	hold(player)
 	Net.fireAll("CapsuleDrop", player, kind, spotCFrame(d.index), now)
+	task.delay(DropRules.IMPACT[kind], carve, d)
 	task.delay(DropRules.DURATION[kind], land, player, d)
 end
 

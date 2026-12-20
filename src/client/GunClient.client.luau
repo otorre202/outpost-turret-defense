@@ -388,10 +388,29 @@ local function playMuzzleEffects()
 end
 
 -- ===== per-frame: after the camera, before render =====
+local hiddenForDrop = false -- ammo UI hidden by the capsule drop, shown again once landed
 local function onRender()
 	local e = equipped
 	local camera = Workspace.CurrentCamera
 	if not (e and camera) then return end
+	-- during the capsule drop the cutscene owns the camera: keep the gun and arms out of shot
+	if player:GetAttribute("Dropping") then
+		gunGui.Enabled = false
+		hiddenForDrop = true
+		for _, p in e.gunParts do p.LocalTransparencyModifier = 1 end
+		local ch = player.Character
+		if ch then
+			for _, n in ARM_PARTS do
+				local p = ch:FindFirstChild(n)
+				if p and p:IsA("BasePart") then p.LocalTransparencyModifier = 1 end
+			end
+		end
+		return
+	end
+	if hiddenForDrop then
+		hiddenForDrop = false
+		gunGui.Enabled = true
+	end
 	local now = os.clock()
 	local dt = math.clamp(now - lastClock, 0, 0.1)
 	lastClock = now

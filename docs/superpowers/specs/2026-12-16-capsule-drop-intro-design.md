@@ -26,6 +26,19 @@ Players see their own soldier arrive: sealed in a drop capsule, falling from orb
 | 8.5-9.5 s | The hatch **ejects like a fighter-jet canopy**: explosive bolts flash orange, the hatch rockets off and tumbles away |
 | 9.5-12 s | Your soldier climbs out of the hatchway; the camera pulls back to show them drop down and land on the ground, then moves into first person and you have control |
 
+**Landing overhaul (user, 2026-12-20: "impactful, strong, like Michael Bay")** replaces the 7-12 s shots above. The full drop is now 14 s of real time: 12.5 s of shots plus two slow-motion beats (control limit 18 s). Shots are timed in story time; `DropRules.storyTime` maps real time to it.
+
+| Story time | Shot |
+|---|---|
+| 5-7 | From the beach at ground level, far out: the view tilts down with the capsule's cyan braking burn |
+| 7-7.45 (0.35x) | Hard cut closer, still at ground level, for the slam: white flash, camera punch-in, shake, a dust shockwave racing along the ground, dirt chunks and embers hanging in the air |
+| 7.45-8.6 (eject 0.5x) | Close from the side on the hatch through smoke and steam (user); the bolts flash and the hatch blasts clear |
+| 8.6-9.5 | Cut to the ground with part of the pod behind: the soldier drops into frame and all you see are his boots (user) |
+| 9.5-12.5 | The camera tilts up his body as he rises and brings his weapon up: low hero angle, turned 40 degrees so the rifle reads in profile; then first person |
+
+- Crater *(user)*: a pile of dirt around a crater. Real terrain, dug by the server at the slam (a 6-stud dish 1.5 deep inside a ring of mud piles, open toward the soldier's exit), so both players see and walk on the same ground.
+- Cutscene-only colour grade and bloom; the heat shield glows (a neon shell) and is tinted scorched after the slam.
+
 **When it plays** *(my calls)*
 
 | Situation | What plays | Skip? |
@@ -42,7 +55,7 @@ Players see their own soldier arrive: sealed in a drop capsule, falling from orb
 - Each player has their own landing spot, so co-op players no longer spawn on top of each other. You see your teammate's capsule land.
 - No wave can start until everyone present has landed. The server times this itself, so a frozen or slow player can't block the other one.
 - While dropping you can't move or shoot.
-- If anything fails to load, the player still gets control after 15 s at most.
+- If anything fails to load, the player still gets control after 18 s at most.
 - The empty capsule sinks into the ground after a few seconds.
 
 ## Look (approved by the user, 2026-12-17)

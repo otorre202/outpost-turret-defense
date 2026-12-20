@@ -29,7 +29,14 @@ Each match becomes a risk-versus-reward mission: drop from your ship, hold a bea
 - The first time a player spawns on the ship, they **receive their starter weapons first** (spec v1: Plasma Rifle + Plasma Pistol), before any choice, so skipping never costs a weapon (user).
 - Then they choose: **do the training deploy** or **skip it**. The choice screen shows exactly what skipping gives up — the XP and points amounts — so they understand the risk before deciding (user). *(my call: pressing Skip asks once more, "Skip and lose 500 XP + 300 points?", with Do training as the highlighted button.)*
 - Doing it pays **free XP and upgrade points**; skipping gives those up for good. *(my calls: 500 XP + 300 points, enough for a first weapon upgrade; the training can be replayed later from a ship terminal, without the reward.)*
-- The training deploy is the player's **first drop ever** (the full, unskippable capsule cinematic), then a short guided run: move and shoot, place a turret with the hologram, survive a small push, call the portal and extract. Nothing can be lost during training. *(my calls)*
+- **Training starts on the ship: "Check your gear"** (user). Lights on the ship's walls and a guide strip on the floor lead the player, station by station:
+  1. **Weapons locker**: see your weapons and change your loadout (Primary / Secondary / Launcher, spec v1).
+  2. **Gunsmith**: customize and buy weapons. *(my call: the 300 training points are paid here, so the player buys their first upgrade for real; the 500 XP is paid when they extract at the end.)*
+  3. **Turret workshop**: pick the turret you'll take down. *(my call, so the planet part can teach placement.)*
+  4. **Drop bay**: step into a pod.
+  *(my calls: the guide strip and station lights are cyan (player tech) and pulse toward the next station; a short objective line on the HUD says what to do, e.g. "Check your gear at the weapons locker"; stations are big, labelled and easy to reach on phones.)*
+- Players who skip don't get this walkthrough; every station is labelled so they can find it on their own.
+- The training deploy is then the player's **first drop ever** (the full, unskippable capsule cinematic), then a short guided run: move and shoot, place a turret with the hologram, survive a small push, call the portal and extract. Nothing can be lost during training. *(my calls)*
 - Replaces spec v1's tutorial wave. The save's `TutorialDone` flag is reused; the reward is paid once (`TutorialRewardPaid`).
 
 ## Stakes *(my calls, built on the user's rules)*
@@ -50,7 +57,8 @@ What's at risk is the run, never your gear:
 - Same Roblox place as the planet, parked in the sky out of view: no teleport loading, and co-op stays together.
 - The ship is the ***Long Watch***, home of the players' faction, the **Tideline Corps** (names chosen by the user 2026-12-19; checked: not used by a known game). Rooms, compact, readable on phones:
   - **Hangar / spawn**: where you appear on joining; a big window showing the planet.
-  - **Armory terminal**: weapon and armor upgrades (today's upgrade menu moves here).
+  - **Weapons locker** (user): see your weapons and change your loadout.
+  - **Gunsmith** (user): customize and buy weapons; weapon upgrades (today's upgrade menu moves here). *(my call: armor upgrades live here too until a separate armor station is needed; "customize" means spec v1's per-weapon upgrades now, and cosmetic skins when the retention design's Locker + cosmetics arrive.)*
   - **Turret workshop**: choose and upgrade the turrets you bring down.
   - **Drop bay**: two pods. Step in and the capsule drop plays from inside the pod.
 - Co-op: both players ready up in the drop bay and drop together. A player who joins mid-run can drop in to their partner (short drop).

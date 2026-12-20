@@ -6,10 +6,65 @@ local DropRules = {}
 export type Kind = "full" | "short"
 export type Reason = "join" | "restart"
 
--- Seconds from drop start to landing. Full follows the user's 12 s shot list.
-DropRules.DURATION = table.freeze({ full = 12, short = 3 })
+-- Seconds from drop start to landing. Full: the 12 s shot list plus its slow-motion beats.
+DropRules.DURATION = table.freeze({ full = 14, short = 3 })
 -- Hard limit: control comes back by then, whatever fails on the client.
-DropRules.MAX_WAIT = 15
+DropRules.MAX_WAIT = 18
+-- Seconds from drop start to the slam (story time 7 in the full drop); the server digs the crater then.
+DropRules.IMPACT = table.freeze({ full = 7.28, short = 0.5 })
+
+-- Slow motion: every shot is placed in story time; real time maps to it through these
+-- {real, story} knots (linear between). Full: slam at 0.35x, hatch eject at 0.5x.
+local KNOTS: { [string]: { { number } } } = {
+	full = { { 0, 0 }, { 6.85, 6.85 }, { 6.85 + 0.6 / 0.35, 7.45 }, { 6.85 + 0.6 / 0.35 + 0.75, 8.2 }, { 6.85 + 0.6 / 0.35 + 0.75 + 0.8, 8.6 }, { 14, 14 - (6.85 + 0.6 / 0.35 + 0.75 + 0.8) + 8.6 } },
+	short = { { 0, 0 }, { 3, 3 } },
+}
+
+local function segment(kind: string, t: number): (number, number)
+	local k = KNOTS[kind] or KNOTS.short
+	if t <= 0 then
+		return 0, 1
+	end
+	for i = 1, #k - 1 do
+		local a, b = k[i], k[i + 1]
+		if t <= b[1] then
+			local speed = (b[2] - a[2]) / (b[1] - a[1])
+			return a[2] + (t - a[1]) * speed, speed
+		end
+	end
+	local last = k[#k]
+	return last[2] + (t - last[1]), 1
+end
+
+function DropRules.storyTime(kind: string, t: number): number
+	local s = segment(kind, t)
+	return s
+end
+
+function DropRules.storySpeed(kind: string, t: number): number
+	local _, speed = segment(kind, t)
+	return speed
+end
+
+export type TerrainEdit = { pos: Vector3, radius: number, fill: boolean }
+
+-- Crater at a landing spot (ground level at center.Y): a ring of dirt piles, open toward
+-- `front` (the soldier's exit and the ground camera), then a 6-stud dish 1.5 deep. Order matters.
+function DropRules.crater(center: Vector3, front: Vector3): { TerrainEdit }
+	local edits: { TerrainEdit } = {}
+	local flat = Vector3.new(front.X, 0, front.Z).Unit
+	for i = 0, 11 do
+		local a = math.rad(i * 30)
+		local dir = flat * math.cos(a) + flat:Cross(Vector3.yAxis) * math.sin(a)
+		if dir:Dot(flat) < 0.77 then -- skip the front opening (about +-40 degrees)
+			table.insert(edits, { pos = center + dir * 9 - Vector3.yAxis * 0.5, radius = 2.3, fill = true })
+		end
+	end
+	local depth, radius = 1.5, 6
+	local r = (radius * radius + depth * depth) / (2 * depth)
+	table.insert(edits, { pos = center + Vector3.yAxis * (r - depth), radius = r, fill = false })
+	return edits
+end
 
 -- First drop ever is always full. After that, joining mid-wave or "Play again" is short.
 function DropRules.kind(seenIntro: boolean, reason: Reason, phase: string): Kind

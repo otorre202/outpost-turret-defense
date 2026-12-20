@@ -4,7 +4,8 @@
 -- The server owns the clock. A drop lands at start + DURATION[kind], sooner on an
 -- accepted DropDone (skip, or the client finished), so a frozen or slow client can
 -- never hold anyone up. Clients only animate (Outpost/Drop.client).
--- Player attributes: Dropping (true while held), DropSkippable (skip button allowed).
+-- Player attributes: Dropping (true while held), DropSkippable (skip button allowed),
+-- DropKind ("full" | "short") and DropStart (server time the drop began).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
@@ -100,6 +101,8 @@ function DropService.drop(player: Player, reason: "join" | "restart")
 	local d: Drop = { kind = kind, start = now, land = now + DropRules.DURATION[kind], index = indexOf(player), seen = data.SeenIntro }
 	drops[player] = d
 	player:SetAttribute("DropSkippable", DropRules.canSkip(data.SeenIntro))
+	player:SetAttribute("DropKind", kind)
+	player:SetAttribute("DropStart", now) -- server time; a client that loads late can still sync
 	player:SetAttribute("Dropping", true)
 	hold(player)
 	Net.fireAll("CapsuleDrop", player, kind, spotCFrame(d.index), now)

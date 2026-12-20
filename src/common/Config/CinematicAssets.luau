@@ -15,7 +15,14 @@ export type Flipbook = {
 return {
 	-- Space sky for the establish and space shots: six 1024x1024 faces. Used only when all six are set;
 	-- until then the night sky (ClockTime 0) stands in.
-	sky = { Bk = "", Dn = "", Ft = "", Lf = "", Rt = "", Up = "" },
+	sky = { -- Sky_v02 (Milky Way core), cut by make_textures.py: Ft = -Z, Bk = +Z, Lf = -X, Rt = +X
+		Bk = "rbxassetid://125469424338612",
+		Dn = "rbxassetid://131396847783247",
+		Ft = "rbxassetid://82023403360397",
+		Lf = "rbxassetid://84705951411715",
+		Rt = "rbxassetid://77508186881630",
+		Up = "rbxassetid://112787384915227",
+	},
 
 	-- Name of a MeshPart in ReplicatedStorage.Assets: the smooth planet, with its SurfaceAppearance.
 	-- Missing: a dark Ball stands in.
@@ -26,7 +33,7 @@ return {
 	flipbooks = {
 		-- GRAYSCALE flame on black: the code tints it (orange heat, cyan thrusters). Additive, so the
 		-- black background never shows as square edges.
-		fire = { texture = "", layout = Enum.ParticleFlipbookLayout.Grid8x8, mode = Enum.ParticleFlipbookMode.Loop, fps = 30, additive = true },
+		fire = { texture = "rbxassetid://75003036964292", layout = Enum.ParticleFlipbookLayout.Grid8x8, mode = Enum.ParticleFlipbookMode.Loop, fps = 30, additive = true },
 		-- RGBA smoke and dust (transparent background, straight alpha), drawn normally.
 		smoke = { texture = "", layout = Enum.ParticleFlipbookLayout.Grid8x8, mode = Enum.ParticleFlipbookMode.OneShot, fps = 24, additive = false },
 		-- Fireball on black, plays once: the hatch's explosive-bolt flash. Empty: the stock fire.

@@ -749,7 +749,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			local heatK = if kind == "full"
 				then (if s < T.space then 0 elseif s < T.braking then smooth((s - T.space) / 0.8) else 1 - clamp01((s - T.braking) / (T.impact - T.braking)))
 				else 1 - clamp01(s / T.impact)
-			;(heatShell :: BasePart).Transparency = 1 - heatK * (0.42 + 0.06 * math.sin(s * 40))
+			;(heatShell :: BasePart).Transparency = 1 - heatK * (0.18 + 0.04 * math.sin(s * 40)) -- a tint, not a cap: bloom and the entry exposure lift it a lot
 		end
 		slamLight.Brightness = if s >= T.impact then 6 * (1 - clamp01((s - T.impact) / 0.6)) else 0
 		rim.Brightness = if s >= T.cut then 3 * smooth((s - T.cut) / 0.6) else 0

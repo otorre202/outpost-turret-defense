@@ -103,7 +103,7 @@ Per-shot values live in `Shared/Rules/CinematicGrade` (tested). Exposure is adde
 
 White flash (overlay opacity, cut c = 4.4): rise u^3 over 0.35 s, hold 1 for 0.06 s (the cut happens under white), decay (1-u)^2 over 0.30 s.
 
-Glow rules: only parts with heat or power glow (cyan player tech, orange heat, red enemies and damage only). No large fully opaque Neon: the heat shell stays at most 0.48 opaque. Particle LightEmission at most 0.8 (sparks and additive flipbooks excepted), about 60 visible per emitter at most. Roblox has no HDRI: the Sky and ambient are the environment.
+Glow rules: only parts with heat or power glow (cyan player tech, orange heat, red enemies and damage only). No large opaque Neon: the heat shell is a tint, at most 0.22 opaque (0.48 still read as a solid orange cap under bloom and the entry exposure). Particle LightEmission at most 0.8 (sparks and additive flipbooks excepted), about 60 visible per emitter at most. Roblox has no HDRI: the Sky and ambient are the environment.
 
 ### Blender checklist
 - **Flipbooks:** 8x8 frames on one 1024x1024 sheet (128 px a frame). Orthographic fixed camera, effect centred with a 10% margin. View Transform Standard. Fire and explosion: grayscale on black, no alpha. Smoke and dust: Film Transparent, PNG RGBA. Looping fire: 64 frames from the steady middle of the sim. Deliver the 64 PNGs; the sheet is tiled outside Blender.

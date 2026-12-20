@@ -474,12 +474,28 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local chunks: { Chunk } = {}
 	local function throwDebris()
 		local rng = Random.new(math.floor(startTime * 10))
+		-- Blender rocks (D:\osmels-Games\Assets\Debris\DropRocks_v01.fbx) once imported to Assets.DropRocks; boxes until then
+		local set = ReplicatedStorage.Assets:FindFirstChild("DropRocks")
+		local rocks = {}
+		if set then
+			for _, r in set:GetDescendants() do
+				if r:IsA("MeshPart") then
+					table.insert(rocks, r)
+				end
+			end
+		end
 		for _ = 1, if lowQuality() then 6 else 14 do
-			local p = Instance.new("Part")
+			local s = rng:NextNumber(0.5, 1.5)
+			local p: BasePart
+			if #rocks > 0 then
+				p = rocks[rng:NextInteger(1, #rocks)]:Clone()
+				p.Size *= s / math.max(p.Size.X, p.Size.Y, p.Size.Z)
+			else
+				p = Instance.new("Part")
+				p.Size = Vector3.new(s, s * rng:NextNumber(0.5, 0.9), s * rng:NextNumber(0.6, 1))
+			end
 			p.Name, p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = "Chunk", true, false, false, false
 			p.Material, p.Color = if rng:NextNumber() < 0.5 then Enum.Material.Mud else Enum.Material.Rock, DIRT:Lerp(Color3.fromRGB(60, 50, 42), rng:NextNumber())
-			local s = rng:NextNumber(0.5, 1.5)
-			p.Size = Vector3.new(s, s * rng:NextNumber(0.5, 0.9), s * rng:NextNumber(0.6, 1))
 			local a = rng:NextNumber(0, math.pi * 2)
 			local dir = right * math.cos(a) + front * math.sin(a)
 			p.CFrame = CFrame.new(ground + dir * 3 + up * 0.5) * CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0)

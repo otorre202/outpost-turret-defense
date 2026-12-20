@@ -92,12 +92,11 @@ local function emitter(list: { ParticleEmitter }, parent: Instance, props: { [st
 	table.insert(list, e)
 	return e
 end
--- Reentry streaks on a capsule, placed while it sits at `pivot`: a white-hot plasma core that
--- tapers to a point, a fire tail behind it and a long smoke trail.
+-- Reentry streaks on a capsule, placed while it sits at `pivot`: a broken-up fire tail and a long
+-- smoke trail. The hot core is the flipbook plasma particles, not a trail: a solid trail read as a laser.
 local STREAKS = {
-	{ w = 2.0, life = 0.35, glow = 0.35, alpha = 0, taper = 0, solid = true, color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 245, 210)), ColorSequenceKeypoint.new(0.3, Color3.fromRGB(255, 170, 60)), ColorSequenceKeypoint.new(1, Color3.fromRGB(230, 80, 20)) }) },
-	{ w = 2.4, life = 1.0, glow = 0.8, alpha = 0.1, taper = 0.4, color = ColorSequence.new(Color3.fromRGB(255, 120, 35)) },
-	{ w = 1.6, life = 2.4, glow = 0, alpha = 0.4, taper = 3, color = ColorSequence.new(Color3.fromRGB(60, 56, 52)) },
+	{ w = 1.6, life = 0.6, glow = 0.6, alpha = 0.35, taper = 0.2, tex = FIRE_TEX, color = ColorSequence.new(HEAT, Color3.fromRGB(200, 70, 20)) },
+	{ w = 1.6, life = 2.4, glow = 0, alpha = 0.4, taper = 3, tex = SMOKE_TEX, color = ColorSequence.new(Color3.fromRGB(60, 56, 52)) },
 }
 local function addStreaks(hull: BasePart, pivot: CFrame): { Trail }
 	local list = {}
@@ -107,11 +106,9 @@ local function addStreaks(hull: BasePart, pivot: CFrame): { Trail }
 		a0.WorldCFrame, a1.WorldCFrame = pivot * CFrame.new(-st.w, 0.6, 0), pivot * CFrame.new(st.w, 0.6, 0)
 		local tr = Instance.new("Trail")
 		tr.Attachment0, tr.Attachment1, tr.FaceCamera, tr.Enabled = a0, a1, true, false
-		tr.Texture, tr.TextureMode, tr.TextureLength = if (st :: any).solid then "" else SMOKE_TEX, Enum.TextureMode.Stretch, 1 -- solid core: graphics quality can't thin it
+		tr.Texture, tr.TextureMode, tr.TextureLength = st.tex, Enum.TextureMode.Wrap, 6 -- repeats along the trail, so it breaks up
 		tr.Color, tr.Lifetime, tr.LightEmission = st.color, st.life, st.glow
-		tr.Transparency = if (st :: any).solid
-			then NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
-			else NumberSequence.new({ NumberSequenceKeypoint.new(0, st.alpha), NumberSequenceKeypoint.new(0.35, math.max(st.alpha, 0.25)), NumberSequenceKeypoint.new(1, 1) })
+		tr.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, st.alpha), NumberSequenceKeypoint.new(0.35, math.max(st.alpha, 0.25)), NumberSequenceKeypoint.new(1, 1) })
 		tr.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, st.taper) })
 		tr.Parent = hull
 		table.insert(list, tr)
@@ -277,13 +274,13 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	shieldAtt.WorldCFrame = landCF * CFrame.new(0, 0.3, 0)
 	-- re-entry plasma: a bow-shock layer locked to the shield, and streaks that pour back past the hull (the pod's speed draws them out)
 	local heat = emitter(emitters, shieldAtt, { Color = ColorSequence.new(Color3.fromRGB(255, 235, 200), HEAT), LightEmission = 0.8, Rate = 0,
-		LockedToPart = true, Lifetime = NumberRange.new(0.1, 0.18), Speed = NumberRange.new(0.5, 1.5), SpreadAngle = Vector2.new(80, 80),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.6), NumberSequenceKeypoint.new(1, 3.4) }),
-		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }), EmissionDirection = Enum.NormalId.Bottom })
+		LockedToPart = true, Lifetime = NumberRange.new(0.12, 0.2), Speed = NumberRange.new(0, 0), Rotation = NumberRange.new(0, 360),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4.2), NumberSequenceKeypoint.new(1, 5) }), -- sits on the shield and wraps it
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) }), EmissionDirection = Enum.NormalId.Bottom })
 	local plasma = emitter(emitters, shieldAtt, { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 225, 170)), ColorSequenceKeypoint.new(0.4, HEAT), ColorSequenceKeypoint.new(1, Color3.fromRGB(140, 55, 20)) }),
 		LightEmission = 0.7, Rate = 0, Orientation = Enum.ParticleOrientation.VelocityParallel,
 		Lifetime = NumberRange.new(0.35, 0.6), Speed = NumberRange.new(30, 45), SpreadAngle = Vector2.new(14, 14),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.8), NumberSequenceKeypoint.new(1, 0.4) }),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3.2), NumberSequenceKeypoint.new(1, 1.2) }),
 		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) }), EmissionDirection = Enum.NormalId.Top })
 	local smoke = emitter(emitters, shieldAtt, { Color = ColorSequence.new(Color3.fromRGB(70, 66, 62)), Rate = 0, Lifetime = NumberRange.new(2, 3),
 		Speed = NumberRange.new(2, 4), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 7) }),

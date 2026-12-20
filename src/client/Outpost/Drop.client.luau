@@ -235,6 +235,22 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local smoke = emitter(emitters, shieldAtt, { Color = ColorSequence.new(Color3.fromRGB(70, 66, 62)), Rate = 0, Lifetime = NumberRange.new(2, 3),
 		Speed = NumberRange.new(2, 4), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 7) }),
 		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) }), EmissionDirection = Enum.NormalId.Top })
+	local trails: { Trail } = {}
+	do
+		local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+		a0.Parent, a1.Parent = hull, hull
+		a0.WorldCFrame, a1.WorldCFrame = landCF * CFrame.new(-1.6, 0.8, 0), landCF * CFrame.new(1.6, 0.8, 0)
+		for _, spec in { { HEAT, 0.6, 1, 0.1 }, { Color3.fromRGB(60, 56, 52), 2.4, 0, 0.35 } } do
+			local tr = Instance.new("Trail")
+			tr.Attachment0, tr.Attachment1, tr.FaceCamera, tr.Enabled = a0, a1, true, false
+			tr.Texture, tr.TextureMode, tr.TextureLength = SMOKE_TEX, Enum.TextureMode.Stretch, 1
+			tr.Color, tr.Lifetime, tr.LightEmission = ColorSequence.new(spec[1] :: Color3), spec[2] :: number, spec[3] :: number
+			tr.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, spec[4] :: number), NumberSequenceKeypoint.new(1, 1) })
+			tr.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 3) })
+			tr.Parent = hull
+			table.insert(trails, tr)
+		end
+	end
 	local heatLight = Instance.new("PointLight")
 	heatLight.Color, heatLight.Range, heatLight.Brightness = HEAT, 18, 0
 	heatLight.Parent = shieldAtt
@@ -277,10 +293,10 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	base.Name, base.Anchored, base.CanCollide, base.CanQuery, base.CanTouch, base.Transparency = "Ground", true, false, false, false, 1
 	base.Size, base.CFrame = Vector3.new(1, 1, 1), CFrame.new(ground) * (spot - spot.Position)
 	base.Parent = fx
-	local dust = emitter(emitters, base, { Color = ColorSequence.new(Color3.fromRGB(120, 108, 92)), Rate = 0, Lifetime = NumberRange.new(2.5, 4),
-		Speed = NumberRange.new(10, 22), SpreadAngle = Vector2.new(70, 70), Drag = 2.5, Acceleration = Vector3.new(0, 1.5, 0),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 11) }),
-		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) }) })
+	local dust = emitter(emitters, base, { Color = ColorSequence.new(Color3.fromRGB(88, 74, 60), Color3.fromRGB(130, 116, 98)), Rate = 0, Lifetime = NumberRange.new(1.4, 2.2),
+		Speed = NumberRange.new(10, 22), SpreadAngle = Vector2.new(70, 70), Drag = 3, Acceleration = Vector3.new(0, 1, 0),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 8) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }) })
 	local embers = emitter(emitters, base, { Color = ColorSequence.new(Color3.fromRGB(255, 170, 60), Color3.fromRGB(255, 90, 20)), LightEmission = 1, Rate = 0,
 		Lifetime = NumberRange.new(0.8, 1.6), Speed = NumberRange.new(25, 45), SpreadAngle = Vector2.new(50, 50), Acceleration = Vector3.new(0, -40, 0),
 		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) }) })
@@ -294,6 +310,13 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.5), NumberSequenceKeypoint.new(1, 6) }),
 			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) }) }))
 	end
+	local rimPart = Instance.new("Part")
+	rimPart.Name, rimPart.Anchored, rimPart.CanCollide, rimPart.CanQuery, rimPart.CanTouch, rimPart.Transparency = "Rim", true, false, false, false, 1
+	rimPart.Size, rimPart.Position = Vector3.new(0.2, 0.2, 0.2), ground + front * (STEP_OUT - 2.5) - right * 3 + up * 5
+	rimPart.Parent = fx
+	local rim = Instance.new("PointLight")
+	rim.Color, rim.Range, rim.Brightness, rim.Shadows, rim.Enabled = Color3.fromRGB(120, 220, 255), 9, 0, false, own
+	rim.Parent = rimPart
 	local slamLight = Instance.new("PointLight")
 	slamLight.Color, slamLight.Range, slamLight.Brightness, slamLight.Shadows = Color3.fromRGB(255, 160, 80), 40, 0, false
 	slamLight.Parent = base
@@ -357,6 +380,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local skipGui: ScreenGui? = nil
 	local countdown: TextLabel? = nil
 	local flash: Frame? = nil
+	local dip: Frame? = nil
 	local hidden: { ScreenGui } = {}
 	local inputCtx: InputContext? = nil
 	local grade: { Instance } = {}
@@ -369,6 +393,10 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		f.BackgroundColor3, f.BorderSizePixel, f.BackgroundTransparency, f.Size = Color3.new(1, 1, 1), 0, 1, UDim2.fromScale(1, 1)
 		f.Parent = g
 		flash = f
+		local d = Instance.new("Frame")
+		d.BackgroundColor3, d.BorderSizePixel, d.BackgroundTransparency, d.Size, d.ZIndex = Color3.new(0, 0, 0), 0, 1, UDim2.fromScale(1, 1), 5
+		d.Parent = g
+		dip = d
 		for _, y in { 0, 1 } do
 			local bar = Instance.new("Frame")
 			bar.BackgroundColor3, bar.BorderSizePixel = Color3.new(0, 0, 0), 0
@@ -432,6 +460,12 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		bloom.Name, bloom.Intensity, bloom.Size, bloom.Threshold = "DropBloom", 0.8, 28, 0.85
 		bloom.Parent = Lighting
 		grade = { cc, bloom }
+		if not lowQuality() then
+			local rays = Instance.new("SunRaysEffect")
+			rays.Name, rays.Intensity, rays.Spread = "DropRays", 0.08, 0.6
+			rays.Parent = Lighting
+			table.insert(grade, rays)
+		end
 		camera.CameraType = Enum.CameraType.Scriptable
 	end
 
@@ -543,7 +577,11 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		capsule:PivotTo(landCF * wobble + up * (if s >= T.fallFrom or kind ~= "full" then h else 2000))
 		local falling = s >= T.fallFrom and s < T.impact
 		heat.Rate = if falling and s < T.braking + 0.4 then 200 else 0
-		smoke.Rate = if falling then 45 else (if s >= T.impact and s < T.impact + 4 then 12 else 0)
+		smoke.Rate = if falling then 15 else (if s >= T.impact and s < T.impact + 4 then 12 else 0)
+		local streak = falling and s > T.fallFrom + 0.05 -- never on the jump from the parking spot
+		for _, tr in trails do
+			tr.Enabled = streak
+		end
 		heatLight.Brightness = if falling and s < T.braking + 0.4 then 4 else 0
 		local burning = kind == "full" and s >= T.braking and s < T.impact
 		for _, j in jets do
@@ -564,6 +602,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			;(heatShell :: BasePart).Transparency = 1 - heatK * (0.85 + 0.1 * math.sin(s * 40))
 		end
 		slamLight.Brightness = if s >= T.impact then 6 * (1 - clamp01((s - T.impact) / 0.6)) else 0
+		rim.Brightness = if s >= T.cut then 3 * smooth((s - T.cut) / 0.6) else 0
 		-- one-off beats
 		if own and kind == "full" and s < T.fallFrom and once("rumble") then
 			SoundRecipes.play("CapsuleRumble", hull)
@@ -576,7 +615,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end
 		if s >= T.impact and once("impact") then
 			SoundRecipes.play("CapsuleImpact", base)
-			dust:Emit(60)
+			dust:Emit(40)
 			embers:Emit(if lowQuality() then 20 else 45)
 			for _, e in ring do
 				e:Emit(12)
@@ -682,7 +721,10 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				end
 			elseif s < T.impact then
 				-- hero wide from the beach, at ground level: the view tilts down with the capsule
-				cf = CFrame.lookAt(ground + front * 42 + right * 26 + up * 1.2, ground + up * (h * 0.6 + 3))
+				cf = CFrame.lookAt(ground + front * 70 + right * 42 + up * 1.2, ground + up * (h * 0.6 + 3)) * CFrame.Angles(0, math.rad(6), 0)
+				fov = 42 -- long lens: compresses the beach, the pod looms
+				local k = 0.12 * (1 - clamp01(h / 160))
+				cf *= CFrame.Angles(math.noise(now * 18, 3) * k * 0.1, math.noise(now * 18, 4) * k * 0.1, 0)
 			elseif s < T.impact + T.slam then
 				-- hard cut closer for the slam, FOV punch easing back through the slow motion
 				local u = (s - T.impact) / T.slam
@@ -692,12 +734,13 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			elseif s < T.cut then
 				-- close from the side on the hatch: a slow push through the steam, then the blast
 				local u = smooth((s - T.impact - T.slam) / math.max(0.01, T.cut - T.impact - T.slam))
-				local from, to = ground + right * 11 + front * 6 + up * 5, ground + right * 9 + front * 5.5 + up * 5.2
+				local from, to = ground + right * 9 + front * 10 + up * 5, ground + right * 7.5 + front * 8.5 + up * 5.3
 				cf = CFrame.lookAt(from:Lerp(to, u), doorRest)
 			else
 				-- boots on the ground with the pod behind, then the tilt up to the hero shot
 				local u = smooth((s - T.rise) / math.max(0.01, T.ready + 0.3 - T.rise))
-				local camPos = landPos + front * (3.2 + 3.4 * u) + right * (0.9 + 0.9 * u) + up * (0.35 + 0.75 * u)
+				local push = smooth((s - T.ready) / math.max(0.01, T.finish - T.ready)) * 0.8
+				local camPos = landPos + front * (3.2 + 3.4 * u - push) + right * (0.9 + 0.9 * u) + up * (0.35 + 0.75 * u)
 				cf = CFrame.lookAt(camPos, landPos + up * (0.35 + 3.9 * u))
 			end
 			if now < shakeUntil then
@@ -706,6 +749,9 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			end
 			camera.CFrame = cf
 			camera.FieldOfView = fov
+			if dip and T.finish < math.huge then
+				(dip :: Frame).BackgroundTransparency = 1 - clamp01((s - (T.finish - 0.25)) / 0.25)
+			end
 		end
 		lastS = s
 	end
@@ -756,6 +802,18 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			if head then
 				camera.CFrame = CFrame.lookAt(head.Position, head.Position + front)
 			end
+			-- fade up from black into first person, so the switch isn't a jump cut
+			local fade = Instance.new("ScreenGui")
+			fade.Name, fade.IgnoreGuiInset, fade.ResetOnSpawn, fade.DisplayOrder = "DropFade", true, false, 60
+			local black = Instance.new("Frame")
+			black.BackgroundColor3, black.BorderSizePixel, black.Size = Color3.new(0, 0, 0), 0, UDim2.fromScale(1, 1)
+			black.Parent = fade
+			fade.Parent = player.PlayerGui
+			local tw = TweenService:Create(black, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 })
+			tw.Completed:Once(function()
+				fade:Destroy()
+			end)
+			tw:Play()
 		end
 	end
 
@@ -768,6 +826,9 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		stopCinematicOnly()
 		for _, e in emitters do
 			e.TimeScale = 1
+		end
+		for _, tr in trails do
+			tr.Enabled = false -- a skip mid-fall must not streak from the sky to the ground
 		end
 		-- leave the landed capsule (and hatch) a few seconds, then sink and remove it
 		capsule:PivotTo(landCF)

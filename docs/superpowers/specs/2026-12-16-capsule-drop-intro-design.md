@@ -30,14 +30,17 @@ Players see their own soldier arrive: sealed in a drop capsule, falling from orb
 
 | Story time | Shot |
 |---|---|
-| 2-3.2 | Space *(user, 2026-12-20)*: only your pod, cold and dark, heading for the planet below (a cutscene-only planet fills the lower frame, so no ground shows) |
-| 3.2-4.4 | Entry *(user reference)*: side-on, long lens, rolled: the shield heats to orange and the plasma trail comes in, tracing the path. One pod only (user: "only need to see one pod"). It enters at a shallow angle that bends to vertical by 5 s |
-| 4.4-5 | Chase from above and behind |
-| 5-7 | From the beach at ground level, far out: the view tilts down with the capsule's cyan braking burn |
+| 0-1.5 | Establish *(user, 2026-12-20: the player is not seen until the end, so no cabin shot)*: 35 mm, the pod small against the planet's curve |
+| 1.5-3 | Space: 85 mm slow track, only your pod, cold and dark |
+| 3-4.4 | Entry *(user reference)*: 135 mm, rolled: the shield heats orange and the plasma trail comes in |
+| 4.4-5.4 | Chase: 24 mm, close behind, heavy shake |
+| 5.4-7 | Hero wide: 85 mm from the beach, focus on the pod, the operator trails it down through the braking burn |
 | 7-7.45 (0.35x) | Hard cut closer, still at ground level, for the slam: white flash, camera punch-in, shake, a dust shockwave racing along the ground, dirt chunks and embers hanging in the air |
 | 7.45-8.6 (eject 0.5x) | Close from the side on the hatch through smoke and steam (user); the bolts flash and the hatch blasts clear |
-| 8.6-9.5 | Cut to the ground with part of the pod behind: the soldier drops into frame and all you see are his boots (user) |
-| 9.5-12.5 | The camera tilts up his body as he rises and brings his weapon up: low hero angle, turned 40 degrees so the rifle reads in profile; then first person |
+| 8.6-9.5 | Boots: 35 mm on the ground with part of the pod behind; the soldier (first seen here) drops into frame and all you see are his boots (user) |
+| 9.5-12.8 | Hero: focus pulls from the boots to the face as the camera cranes up (35 -> 50 mm); he rises and raises his weapon toward the enemy, turned 30 degrees so the rifle reads in profile; then first person |
+
+Cinematography rules *(2026-12-20, "AAA")*: every shot has a lens (full-frame mm -> field of view), per-shot depth of field (off on low graphics), eased moves with lens-scaled handheld drift, an operator that trails moving subjects, and per-shot exposure and grade. Map lighting is the spec's twilight (sun just above the horizon, cool ambient, warm haze), so the cutscene and play match.
 
 - Crater *(user)*: a pile of dirt around a crater. Real terrain, dug by the server at the slam (a 6-stud dish 1.5 deep inside a ring of mud piles, open toward the soldier's exit), so both players see and walk on the same ground.
 - Cutscene-only colour grade and bloom; the heat shield glows (a neon shell) and is tinted scorched after the slam.

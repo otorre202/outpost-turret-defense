@@ -1,0 +1,44 @@
+--!strict
+-- Asset slots for the capsule drop cinematic. Every slot starts empty; an empty slot keeps the
+-- built-in fallback, so the drop always plays. Paste "rbxassetid://<id>" once an asset is uploaded.
+-- Specs for making each asset: docs/superpowers/specs/2026-12-16-capsule-drop-intro-design.md,
+-- "Blender checklist".
+
+export type Flipbook = {
+	texture: string, -- one 1024x1024 sheet
+	layout: Enum.ParticleFlipbookLayout,
+	mode: Enum.ParticleFlipbookMode,
+	fps: number,
+	additive: boolean, -- true: rendered on BLACK, no alpha; forces LightEmission = 1 so the black adds nothing
+}
+
+return {
+	-- Space sky for the establish and space shots: six 1024x1024 faces. Used only when all six are set;
+	-- until then the night sky (ClockTime 0) stands in.
+	sky = { Bk = "", Dn = "", Ft = "", Lf = "", Rt = "", Up = "" },
+
+	-- Name of a MeshPart in ReplicatedStorage.Assets: the smooth planet, with its SurfaceAppearance.
+	-- Missing: a dark Ball stands in.
+	planetMesh = "Planet",
+
+	-- Particle flipbooks. Emitters choose one with Flipbook = "fire" | "smoke" | "explosion" | "none";
+	-- by default glowing emitters use "fire" and the rest "smoke".
+	flipbooks = {
+		-- GRAYSCALE flame on black: the code tints it (orange heat, cyan thrusters). Additive, so the
+		-- black background never shows as square edges.
+		fire = { texture = "", layout = Enum.ParticleFlipbookLayout.Grid8x8, mode = Enum.ParticleFlipbookMode.Loop, fps = 30, additive = true },
+		-- RGBA smoke and dust (transparent background, straight alpha), drawn normally.
+		smoke = { texture = "", layout = Enum.ParticleFlipbookLayout.Grid8x8, mode = Enum.ParticleFlipbookMode.OneShot, fps = 24, additive = false },
+		-- Fireball on black, plays once: the hatch's explosive-bolt flash. Empty: the stock fire.
+		explosion = { texture = "", layout = Enum.ParticleFlipbookLayout.Grid8x8, mode = Enum.ParticleFlipbookMode.OneShot, fps = 30, additive = true },
+	} :: { [string]: Flipbook },
+
+	-- Optional pre-rendered space + entry clip (VideoFrame). At most 4.4 s, ending on full white.
+	-- Not loaded by clipLoadTimeout (story seconds): the live space shots play instead.
+	entryClip = "",
+	clipLoadTimeout = 2,
+
+	-- Optional gun-raise animation for the avatar copy (R15), played from the draw beat.
+	-- Empty: the coded draw pose runs.
+	gunRaiseAnim = "",
+}

@@ -32,9 +32,8 @@ Players see their own soldier arrive: sealed in a drop capsule, falling from orb
 |---|---|
 | 0-1.5 | Establish *(user, 2026-12-20: the player is not seen until the end, so no cabin shot)*: 35 mm, the pod small against the planet's curve |
 | 1.5-3 | Space: 85 mm slow track, only your pod, cold and dark |
-| 3-4.4 | Entry *(user reference)*: 135 mm, rolled: the shield heats orange and the plasma trail comes in |
-| 4.4-5.4 | Chase: 24 mm, close behind, heavy shake |
-| 5.4-7 | Hero wide: 85 mm from the beach, focus on the pod, the operator trails it down through the braking burn |
+| 3-4.4 | Entry *(user reference)*: 135 mm, rolled: the shield heats orange, the plasma trail comes in, and the heat peaks in a **white flash** *(user, 2026-12-20: hybrid pipeline)* |
+| 4.4-7 | Hero wide *(live cut under the flash; replaces the chase shot, user 2026-12-20)*: 85 mm from the beach, focus on the pod, the operator trails it down through the cyan braking burn |
 | 7-7.45 (0.35x) | Hard cut closer, still at ground level, for the slam: white flash, camera punch-in, shake, a dust shockwave racing along the ground, dirt chunks and embers hanging in the air |
 | 7.45-8.6 (eject 0.5x) | Close from the side on the hatch through smoke and steam (user); the bolts flash and the hatch blasts clear |
 | 8.6-9.5 | Boots: 35 mm on the ground with part of the pod behind; the soldier (first seen here) drops into frame and all you see are his boots (user) |
@@ -79,6 +78,38 @@ Glow only where a part has power or heat, so every light has a reason:
 | Front lens (optical sensor) | unlit | unlit |
 
 Colour rule: cyan = player tech, orange = heat, red = enemies only.
+
+## Hybrid pipeline *(user, 2026-12-20)*
+Blender makes offline assets; Roblox plays everything live. Asset slots live in `Shared/Config/CinematicAssets` and start empty: an empty slot keeps the built-in fallback, so the drop always plays.
+
+| Slot | Asset | Fallback |
+|---|---|---|
+| `sky` (6 faces) | space sky for establish and space | night sky (ClockTime 0, stars) |
+| `planetMesh` | smooth planet MeshPart in `ReplicatedStorage.Assets` | dark Ball |
+| `flipbooks.fire` | grayscale flame on black, 8x8, additive (LightEmission 1) | stock fire |
+| `flipbooks.smoke` | RGBA smoke and dust, 8x8 | stock smoke |
+| `flipbooks.explosion` | fireball on black, 8x8, one shot (hatch bolts) | stock fire |
+| `entryClip` | optional pre-rendered space + entry, max 4.4 s, ends on white | live space shots if not loaded by story 2 s |
+| `gunRaiseAnim` | R15 draw animation for the avatar copy | coded draw pose (steps aside while an animation plays) |
+
+### Lighting and colour
+Per-shot values live in `Shared/Rules/CinematicGrade` (tested). Exposure is added to the map's own.
+
+| Shot (story s) | Clock | Exposure | CC brightness / contrast / saturation | Tint | Atmosphere |
+|---|---|---|---|---|---|
+| Establish, space (0-3) | night | 0 | 0 / 0.35 / 0.05 | 232,238,255 | off |
+| Entry (3-4.4) | map | -0.3 -> +1.0 (u^3) | 0 -> 0.35 / 0.35 / 0.05 -> 0.2 | cold -> 255,214,170 | 0 -> full |
+| Live shots (4.4 on) | map (twilight) | 0 | 0.02 / 0.2 / 0.12 | 255,236,218 | full |
+
+White flash (overlay opacity, cut c = 4.4): rise u^3 over 0.35 s, hold 1 for 0.06 s (the cut happens under white), decay (1-u)^2 over 0.30 s.
+
+Glow rules: only parts with heat or power glow (cyan player tech, orange heat, red enemies and damage only). No large fully opaque Neon: the heat shell stays at most 0.48 opaque. Particle LightEmission at most 0.8 (sparks and additive flipbooks excepted), about 60 visible per emitter at most. Roblox has no HDRI: the Sky and ambient are the environment.
+
+### Blender checklist
+- **Flipbooks:** 8x8 frames on one 1024x1024 sheet (128 px a frame). Orthographic fixed camera, effect centred with a 10% margin. View Transform Standard. Fire and explosion: grayscale on black, no alpha. Smoke and dust: Film Transparent, PNG RGBA. Looping fire: 64 frames from the steady middle of the sim. Deliver the 64 PNGs; the sheet is tiled outside Blender.
+- **Planet:** UV sphere 64 x 32 (~4k triangles), shaded smooth, origin at the centre, scale applied. UVs fill 0-1; the 2:1 surface map is squeezed to 1024x1024.
+- **Debris:** 150-500 triangles, one material, origin at the centre of mass, transforms applied, `blender_checks.py` clean.
+- **Export:** FBX, Apply Transform, Forward -Z, Up Y, 1 unit = 1 stud, one material slot per mesh, versioned names. The user imports; scale, axes and the 180-degree flip are checked in Studio.
 
 ## Non-goals
 - Voice-over, story scenes or player-chosen landing spots.

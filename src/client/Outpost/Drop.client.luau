@@ -35,6 +35,7 @@ local DropRules = require(Shared:WaitForChild("Rules"):WaitForChild("DropRules")
 local CinematicGrade = require(Shared.Rules:WaitForChild("CinematicGrade"))
 local CinematicAssets = require(Shared:WaitForChild("Config"):WaitForChild("CinematicAssets"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
+local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
 
 local player = Players.LocalPlayer
 local camera = Workspace.CurrentCamera
@@ -120,7 +121,15 @@ local function lowQuality(): boolean
 	local ok, q = pcall(function()
 		return UserSettings():GetService("UserGameSettings").SavedQualityLevel
 	end)
-	return ok and q ~= Enum.SavedQualitySetting.Automatic and q.Value <= 3
+	if not ok then
+		return false
+	end
+	if q == Enum.SavedQualitySetting.Automatic then
+		-- the default on phones: a touch-only device takes the light path
+		local UIS = game:GetService("UserInputService")
+		return UIS.TouchEnabled and not UIS.KeyboardEnabled
+	end
+	return q.Value <= 3
 end
 
 -- avatar copy posing (Motor6D or AnimationConstraint: both expose Transform) ------
@@ -161,7 +170,7 @@ local function makeAvatarCopy(): Model?
 	if h then
 		h.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 		if not h:FindFirstChildOfClass("Animator") then
-			Instance.new("Animator").Parent = h -- IK runs through the Animator
+			Instance.new("Animator").Parent = h -- for CinematicAssets.gunRaiseAnim
 		end
 	end
 	for _, d in model:GetDescendants() do
@@ -180,14 +189,13 @@ local function makeAvatarCopy(): Model?
 	return model
 end
 
--- The player's own gun, rebuilt on the avatar copy: same torso joint as the real rig,
--- hands placed on its grips by IK (as the server rig does). Returns the joint to animate.
+-- The player's own gun, rebuilt on the avatar copy at the held pose other players see
+-- (hands posed by GunRig.poseHold in the pose loop). Returns the joint to animate.
 local function giveGun(avatar: Model): (Motor6D?, CFrame?)
 	local char = player.Character
 	local tool = char and (char:FindFirstChildOfClass("Tool") or player.Backpack:FindFirstChildOfClass("Tool"))
 	local torso = avatar:FindFirstChild("UpperTorso") :: BasePart?
-	local humanoid = avatar:FindFirstChildOfClass("Humanoid")
-	if not (tool and torso and humanoid) then
+	if not (tool and torso) then
 		return nil, nil
 	end
 	local clone = tool:Clone()
@@ -213,18 +221,11 @@ local function giveGun(avatar: Model): (Motor6D?, CFrame?)
 	end
 	local g = grip :: Motor6D
 	g.Part0 = torso
-	local aimC0 = g.C0
+	-- the held pose, not the copied C0: the real gun's C0 is re-aimed at the camera every
+	-- frame, which during the cinematic put the copy's gun ~8 studs off and out of arm reach
+	local aimC0 = GunRig.restC0(torso)
+	g.C0 = aimC0
 	gun.Parent = avatar
-	for _, side in { "Right", "Left" } do
-		local target = gun:FindFirstChild(side .. "GripAtt", true)
-		local upper, hand = avatar:FindFirstChild(side .. "UpperArm"), avatar:FindFirstChild(side .. "Hand")
-		if target and upper and hand then
-			local ik = Instance.new("IKControl")
-			ik.Name, ik.Type = side .. "HandIK", Enum.IKControlType.Transform
-			ik.ChainRoot, ik.EndEffector, ik.Target = upper, hand, target
-			ik.Parent = humanoid
-		end
-	end
 	return g, aimC0
 end
 
@@ -406,7 +407,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local gunJoint: Motor6D? = nil
 	local aimC0 = CFrame.identity
 	local gunModel: Instance? = nil
-	local iks: { IKControl } = {}
+	local hold: GunRig.Hold? = nil
+	local holdW = 0 -- chest turn into the held pose, eased in with the draw
 	local poseConn: RBXScriptConnection? = nil
 	local currentPose: { [string]: CFrame } = {}
 	local gunOn = false
@@ -430,13 +432,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			local gj, c0 = giveGun(m)
 			gunJoint, aimC0 = gj, c0 or CFrame.identity
 			gunModel = m:FindFirstChild("Gun")
-			for _, d in m:GetDescendants() do
-				if d:IsA("IKControl") then
-					d.Enabled = false
-					table.insert(iks, d)
-				end
-			end
 			if gunModel then
+				hold = GunRig.getHold(m, gunModel :: Instance)
 				for _, p in (gunModel :: Instance):GetDescendants() do
 					if p:IsA("BasePart") then
 						p.LocalTransparencyModifier = 1 -- the gun comes out at the ground cut
@@ -449,6 +446,9 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 					if j and not gunAnim and not (gunOn and ARM_JOINTS[name]) then
 						j.Transform = cf
 					end
+				end
+				if gunOn and not gunAnim and hold then
+					GunRig.poseHold(hold :: GunRig.Hold, holdW, currentPose.Waist, currentPose.Neck)
 				end
 			end)
 		end)
@@ -848,9 +848,6 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			end
 			if s >= T.jump and not gunOn and gunJoint then
 				gunOn = true
-				for _, ik in iks do
-					ik.Enabled = true
-				end
 				if gunModel then
 					for _, p in (gunModel :: Instance):GetDescendants() do
 						if p:IsA("BasePart") then
@@ -875,6 +872,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			if gunJoint and not gunAnim then
 				local x = clamp01((s - T.draw) / math.max(0.01, T.ready - T.draw))
 				local u = 1 + 2.70158 * (x - 1) ^ 3 + 1.70158 * (x - 1) ^ 2 -- ease out with a small overshoot
+				holdW = u
 				local low = CFrame.new(0.15, -0.9, 0.35) * aimC0 * CFrame.Angles(-0.9, 0, 0) -- slung low, muzzle down
 				;(gunJoint :: Motor6D).C0 = low:Lerp(aimC0, u)
 			end
@@ -1161,7 +1159,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				finishAll() -- a skip or an early land: jump to the landed state
 			end
 		end)
-		task.delay(DropRules.MAX_WAIT + 1, finishAll) -- whatever fails, the camera comes back
+		-- whatever fails, the camera comes back: timed from the drop's start on the server clock
+		task.delay(math.max(0, startTime + DropRules.MAX_WAIT + 1 - Workspace:GetServerTimeNow()), finishAll)
 	else
 		local total = DropRules.DURATION[kind] or DropRules.DURATION.short
 		task.delay(math.max(0, total - (Workspace:GetServerTimeNow() - startTime)) + 0.1, finishAll)
@@ -1178,6 +1177,11 @@ Net.listen("CapsuleDrop", function(owner: Player?, kind: string, spot: CFrame, s
 		player:SetAttribute("QA_DropLag", Workspace:GetServerTimeNow() - startTime) -- how late this client heard of its drop
 	end
 	if owner == player then
+		-- heard late (slow join, hitch): the server already landed us and no change of
+		-- Dropping is coming, so don't take the camera and controls (Dropping is set before the event fires)
+		if not player:GetAttribute("Dropping") then
+			return
+		end
 		if ownRun then
 			(ownRun :: Run).stop()
 		end

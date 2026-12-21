@@ -8,9 +8,9 @@
 --  * The gun is jointed to UpperTorso (GunGrip Motor6D, built by the server via
 --    GunRig). Locally, GunGrip.C0 is re-aimed to the camera each frame (plus
 --    sway / recoil / reload tilt) so the gun stays steady in view.
---  * Hands: the server's IKControls put the hands on the gun for OTHER players.
---    Locally they're switched off and a two-bone solver (GunRig.solveArm, run
---    in PreSimulation) pins both R15 hands to the grip attachments every frame.
+--  * Hands: a two-bone solver (GunRig.solveArm, run in PreSimulation) pins both
+--    R15 hands to the grip attachments every frame. Other players' holds are
+--    posed by GunHold.client.
 --  * Humanoid.CameraOffset pushes the eye forward of the shoulders so the upper
 --    arms sit at the screen edges instead of filling the bottom of the view.
 --  * Fire: muzzle flash/sparks/light + belt feed + recoil locally; the server
@@ -50,6 +50,11 @@ local ARM_THIN = 0.35
 -- elbow pole directions in UpperTorso space: down, outward, a little back
 local RIGHT_POLE = Vector3.new(0.7, -1, 0.3)
 local LEFT_POLE = Vector3.new(-0.7, -1, 0.3)
+-- chest turned right, like the held pose others see (GunRig.BLADE, 40), but less so the
+-- left shoulder stays out of the camera: it brings the left hand under the barrel within
+-- R15 arm reach. The upper arms are hidden in this view (they'd fill the bottom corners).
+local FP_TURN = math.rad(30)
+local FP_HIDDEN = { LeftUpperArm = true, RightUpperArm = true }
 local SWAY_PER_PIXEL = 0.0022 -- radians of gun lag per pixel of mouse movement
 local SWAY_MAX = math.rad(6)
 local SWAY_RETURN = 10 -- per second
@@ -77,7 +82,7 @@ type Equipped = {
 	leftArm: GunRig.Arm?,
 	rightAtt: Attachment?,
 	leftAtt: Attachment?,
-	disabledIK: { IKControl },
+	waist: Instance?, -- Motor6D or AnimationConstraint (both have Transform)
 	handsConn: RBXScriptConnection?,
 	armSizes: { [BasePart]: Vector3 },
 }
@@ -428,7 +433,7 @@ local function onRender()
 	if character then
 		for _, n in ARM_PARTS do
 			local p = character:FindFirstChild(n)
-			if p and p:IsA("BasePart") then p.LocalTransparencyModifier = 0 end
+			if p and p:IsA("BasePart") then p.LocalTransparencyModifier = if FP_HIDDEN[n] then 1 else 0 end
 		end
 	end
 	for _, p in e.gunParts do p.LocalTransparencyModifier = 0 end
@@ -466,6 +471,9 @@ local function solveHands()
 	if not e then return end
 	local grip = e.rig.grip
 	if not grip then return end
+	if e.waist then
+		(e.waist :: any).Transform = CFrame.Angles(0, -FP_TURN, 0)
+	end
 	local torsoCF = e.upperTorso.CFrame
 	local rootCF = torsoCF * grip.C0 * grip.C1:Inverse()
 	if e.rightArm and e.rightAtt then
@@ -559,15 +567,7 @@ local function onEquip(tool: Tool, character: Model)
 		if d:IsA("BasePart") then table.insert(gunParts, d) end
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	-- the local solver replaces the server IK for our own view (local-only change)
-	local disabledIK = {}
 	if humanoid then
-		for _, c in humanoid:GetChildren() do
-			if c:IsA("IKControl") and c.Name:sub(1, 9) == "PlasmaMG_" and c.Enabled then
-				c.Enabled = false
-				table.insert(disabledIK, c)
-			end
-		end
 		humanoid.CameraOffset = FPS_CAMERA_OFFSET
 	end
 	local armSizes: { [BasePart]: Vector3 } = {}
@@ -596,7 +596,7 @@ local function onEquip(tool: Tool, character: Model)
 		leftArm = GunRig.getArm(character, "Left"),
 		rightAtt = if rightAtt and rightAtt:IsA("Attachment") then rightAtt else nil,
 		leftAtt = if leftAtt and leftAtt:IsA("Attachment") then leftAtt else nil,
-		disabledIK = disabledIK,
+		waist = upperTorso:FindFirstChild("Waist"),
 		handsConn = RunService.PreSimulation:Connect(solveHands),
 		armSizes = armSizes,
 	}
@@ -613,9 +613,6 @@ local function onUnequip()
 		if e.handsConn then e.handsConn:Disconnect() end
 		for part, size in e.armSizes do
 			if part.Parent then part.Size = size end
-		end
-		for _, ik in e.disabledIK do
-			if ik.Parent then ik.Enabled = true end
 		end
 		if e.humanoid and e.humanoid.Parent then e.humanoid.CameraOffset = Vector3.zero end
 	end

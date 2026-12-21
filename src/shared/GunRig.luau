@@ -29,6 +29,38 @@ local GunRig = {}
 
 GunRig.ROOT = "MainReceiver"
 GunRig.GRIP = "GunGrip"
+-- ===== held pose (what other players and the drop's avatar copy show) =====
+-- Shouldered rifle, from the user's reference (2026-12-20): stock in the right
+-- shoulder pocket, chest turned right so the left arm reaches under the barrel,
+-- head turned back to the target. Tuned on a blocky avatar (UpperTorso
+-- 1.85 x 1.62 x 1.43, arms 0.82 + 0.71). Placed from the torso's size, so a deep
+-- torso doesn't swallow the stock. The owner's client re-aims GunGrip.C0 to its
+-- camera every frame, so anything that needs the held pose reads restC0, never
+-- the live C0.
+GunRig.BLADE = math.rad(40) -- chest turn; the avatar waist joint limit is about 40
+local STOCK_TO_PIVOT = 0.47 -- along the bore: stock butt (MainReceiver z -1.49) to the pivot (z -1.02)
+
+function GunRig.restC0(upperTorso: BasePart): CFrame
+	local s = upperTorso.Size
+	local bore = Vector3.new(-math.sin(GunRig.BLADE), 0, -math.cos(GunRig.BLADE)) -- body-forward, seen from the turned chest
+	local butt = Vector3.new(0.2 * s.X, 0.42 * s.Y, -0.5 * s.Z + 0.12)
+	return CFrame.new(butt + bore * STOCK_TO_PIVOT) * CFrame.Angles(0, GunRig.BLADE, 0)
+end
+
+-- hand frame: fingers (hand -Y) along `fingers`, hand +X as close to `x` as possible
+local function handCF(pos: Vector3, fingers: Vector3, x: Vector3): CFrame
+	local y = -fingers.Unit
+	return CFrame.fromMatrix(pos, (x - y * x:Dot(y)).Unit, y)
+end
+-- Hand targets in MainReceiver space (+Z = muzzle, -X = the gun's right side).
+-- Right: on the pistol grip at the trigger, palm toward the gun. Left: palm up under
+-- the barrel just ahead of the ammo box (further forward is out of R15 arm reach).
+GunRig.GRIPS = {
+	Right = handCF(Vector3.new(-0.06, -0.26, -0.97), Vector3.new(0.3, -0.35, 0.9), Vector3.new(-1, 0, 0)),
+	Left = handCF(Vector3.new(0.02, -0.33, 0.12), Vector3.new(-0.55, 0.1, 0.85), Vector3.new(0, 1, 0)),
+}
+-- elbow hints in UpperTorso space: right elbow out to the side, left elbow under the gun
+GunRig.HOLD_POLES = { Right = Vector3.new(1, -0.6, 0.4), Left = Vector3.new(-0.3, -1, 0.1) }
 
 local JOINT_PARENT: { [string]: string } = {
 	FeedCover = "MainReceiver",
@@ -64,6 +96,10 @@ end
 function GunRig.buildJoints(container: Instance)
 	local root = rootOf(container)
 	if root:GetAttribute("GunRigBuilt") then return end
+	for side, cf in GunRig.GRIPS do
+		local att = root:FindFirstChild(side .. "GripAtt")
+		if att and att:IsA("Attachment") then att.CFrame = cf end
+	end
 
 	for _, d in container:GetDescendants() do
 		if d:IsA("BasePart") then
@@ -341,6 +377,53 @@ function GunRig.solveArm(arm: Arm, handGoal: CFrame, pole: Vector3): number
 	setTransform(arm.elbow, arm.elbow.c0:Inverse() * upperCF:Inverse() * lowerCF * arm.elbow.c1)
 	setTransform(arm.wrist, arm.wrist.c0:Inverse() * lowerCF:Inverse() * hand * arm.wrist.c1)
 	return pulled
+end
+
+-- ===== the held pose on any R15 rig (other players, the drop's avatar copy) =====
+export type Hold = {
+	torso: BasePart,
+	grip: Motor6D,
+	waist: Joint?,
+	neck: Joint?,
+	right: Arm,
+	left: Arm,
+	rightAtt: Attachment,
+	leftAtt: Attachment,
+}
+
+function GunRig.getHold(character: Model, container: Instance): Hold?
+	local root = container:FindFirstChild(GunRig.ROOT)
+	local grip = root and root:FindFirstChild(GunRig.GRIP)
+	local rightAtt = root and root:FindFirstChild("RightGripAtt")
+	local leftAtt = root and root:FindFirstChild("LeftGripAtt")
+	local right, left = GunRig.getArm(character, "Right"), GunRig.getArm(character, "Left")
+	if not (grip and grip:IsA("Motor6D") and rightAtt and rightAtt:IsA("Attachment") and leftAtt and leftAtt:IsA("Attachment") and right and left) then
+		return nil
+	end
+	return {
+		torso = right.torso,
+		grip = grip,
+		waist = getJoint(character:FindFirstChild("UpperTorso"), "Waist"),
+		neck = getJoint(character:FindFirstChild("Head"), "Neck"),
+		right = right,
+		left = left,
+		rightAtt = rightAtt,
+		leftAtt = leftAtt,
+	}
+end
+
+-- Every PreSimulation: chest turned by weight x BLADE and the head turned back (on top of
+-- waistBase/neckBase, the rig's own pose for those joints), hands on the grips. Roblox
+-- IKControl can't do this: it obeys the avatar joint limits (wrist 30 degrees, shoulder
+-- cone) and stops short of the grips.
+function GunRig.poseHold(h: Hold, weight: number, waistBase: CFrame?, neckBase: CFrame?)
+	local turn = GunRig.BLADE * weight
+	if h.waist then setTransform(h.waist, (waistBase or CFrame.identity) * CFrame.Angles(0, -turn, 0)) end
+	if h.neck then setTransform(h.neck, (neckBase or CFrame.identity) * CFrame.Angles(0, turn, 0)) end
+	local torsoCF = h.torso.CFrame
+	local rootCF = torsoCF * h.grip.C0 * h.grip.C1:Inverse()
+	GunRig.solveArm(h.right, rootCF * h.rightAtt.CFrame, torsoCF:VectorToWorldSpace(GunRig.HOLD_POLES.Right))
+	GunRig.solveArm(h.left, rootCF * h.leftAtt.CFrame, torsoCF:VectorToWorldSpace(GunRig.HOLD_POLES.Left))
 end
 
 return GunRig

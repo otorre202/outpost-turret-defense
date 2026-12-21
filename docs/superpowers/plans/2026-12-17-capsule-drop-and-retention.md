@@ -207,6 +207,6 @@
 | 7 RetentionService | moved | | as above |
 | 8 Supply drops | moved | | as above |
 | 9 Command panel | moved | | as above |
-| 10 Audit + logging | open (drop part only) | | speedrunner/hacker/masher bots on the drop remotes, 3G pass, ponytail-review, vault + START HERE |
+| 10 Audit + logging | done 2026-12-20 (drop part) | push after 2a31e6d | bots: StartWave spam refused, bad DropDone args ignored, masher lands in 0.25 s; 0.35 s lag pass; ponytail-review fixes 1-2 done (late drop, phone quality), 3-4 deferred; BUG-038/039 hold fix; vault logged. START HERE update with this push |
 
 **Ruling (2026-12-20):** this table was not kept up to date while the drop was built; rebuilt from git history and the vault. Rule: update it in the same turn as the work.

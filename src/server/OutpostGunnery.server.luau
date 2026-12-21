@@ -2,7 +2,8 @@
 -- OutpostGunnery — server side of the R15 FPS plasma machine gun.
 --  * every player spawns holding a PlasmaMG tool (auto-equipped)
 --  * the tool's gun parts are Motor6D-rigged (GunRig) and joined to the
---    character's UpperTorso (GunGrip); IKControls put the R15 hands on it
+--    character's UpperTorso (GunGrip); every client poses the hands on it
+--    (GunHold.client for other players, GunClient for your own view)
 --  * firing is server-authoritative: origin = the shooter's head, true
 --    projectile flight with per-step raycasts, per-player ammo/cooldown/reload
 local Players = game:GetService("Players")
@@ -28,12 +29,6 @@ local TracerShot = tracerShot :: RemoteEvent
 
 local TOOL_NAME = "PlasmaMG"
 local toolTemplate = ReplicatedStorage:WaitForChild("GunneryAssets"):WaitForChild(TOOL_NAME) :: Tool
-
--- Gun pivot (bore line above the pistol grip) in UpperTorso space: right of
--- center, at shoulder height, forward of the chest -- inside R15 arm reach
--- for both grip points. The client re-aims this joint to the camera every
--- frame for the first-person view; this is the pose other players see.
-local GRIP_C0 = CFrame.new(0.4, 0.7, -0.7)
 
 -- Projectile: finite speed + gentle gravity, re-raycast every step against
 -- where enemies are now (leading targets matters). Range ~1650 studs.
@@ -78,51 +73,19 @@ local function equippedGun(player: Player): (Model?, Humanoid?, Tool?)
 	return character, humanoid, tool
 end
 
--- ===== hands on the gun =====
-local IK_NAMES = { Right = "PlasmaMG_RightHandIK", Left = "PlasmaMG_LeftHandIK" }
-local function addHandIK(humanoid: Humanoid, character: Model, side: string, target: Attachment)
-	local upper = character:FindFirstChild(side .. "UpperArm")
-	local hand = character:FindFirstChild(side .. "Hand")
-	if not (upper and hand) then return end
-	local ik = Instance.new("IKControl")
-	ik.Name = IK_NAMES[side]
-	ik.Type = Enum.IKControlType.Transform
-	ik.ChainRoot = upper
-	ik.EndEffector = hand
-	ik.Target = target
-	ik.SmoothTime = 0
-	ik.Priority = 1
-	ik.Parent = humanoid
-end
-local function removeHandIK(humanoid: Humanoid?)
-	if not humanoid then return end
-	for _, n in IK_NAMES do
-		local ik = humanoid:FindFirstChild(n)
-		if ik then ik:Destroy() end
-	end
-end
-
 local function setupTool(tool: Tool)
 	GunRig.buildJoints(tool)
 	tool.Equipped:Connect(function()
 		local character = tool.Parent
 		if not (character and character:IsA("Model")) then return end
 		local upperTorso = character:FindFirstChild("UpperTorso")
-		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		if not (upperTorso and upperTorso:IsA("BasePart") and humanoid) then
+		if not (upperTorso and upperTorso:IsA("BasePart")) then
 			warn("OutpostGunnery: PlasmaMG needs an R15 character (UpperTorso)")
 			return
 		end
-		GunRig.attachGrip(tool, upperTorso, GRIP_C0)
-		local root = tool:FindFirstChild(GunRig.ROOT) :: BasePart
-		removeHandIK(humanoid)
-		addHandIK(humanoid, character, "Right", root:FindFirstChild("RightGripAtt") :: Attachment)
-		addHandIK(humanoid, character, "Left", root:FindFirstChild("LeftGripAtt") :: Attachment)
+		GunRig.attachGrip(tool, upperTorso, GunRig.restC0(upperTorso))
 	end)
 	tool.Unequipped:Connect(function()
-		local owner = tool:FindFirstAncestorOfClass("Player")
-		local character = owner and owner.Character
-		removeHandIK(character and character:FindFirstChildOfClass("Humanoid") or nil)
 		GunRig.detachGrip(tool)
 	end)
 end

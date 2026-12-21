@@ -195,16 +195,18 @@
 - [ ] **Step 3:** ponytail-review of the branch; fix what must be fixed.
 - [ ] **Step 4:** Log in the vault (bugs, wins, project note, this plan's progress table), update START HERE. **Commit and push** (user): `drop + retention v1`.
 
-## Progress
+## Progress (updated 2026-12-20)
 | Task | Status | Commit | Evidence |
 |---|---|---|---|
-| 1 Concept pictures | not started | | |
-| 2 Capsule model | not started | | |
-| 3 Drop rules | not started | | |
-| 4 DropService | not started | | |
-| 5 Capsule client | not started | | |
-| 6 Retention rules | not started | | |
-| 7 RetentionService | not started | | |
-| 8 Supply drops | not started | | |
-| 9 Command panel | not started | | |
-| 10 Audit + logging | not started | | |
+| 1 Concept pictures | done | — | User picked Gemini's "Titan-Hawk" heavy hybrid (2026-12-17); reference `D:\osmels-Games\Assets\Capsule\DropCapsule_reference.jpg` |
+| 2 Capsule model | done | — | Modelled from profiles, imported to `ReplicatedStorage.Assets.DropCapsule` (SurfaceAppearance Hull/Door/Armor/Top/Shield/Seat) |
+| 3 Drop rules | done | `659effb` → `4e1be71` | `DropRules` (14 s full / 3 s short, MAX_WAIT 18, story time, crater shape); tests PASS 70 with CinematicGrade |
+| 4 DropService | done | `659effb` | `SeenIntro` saved on landing only; `DropSkippable`; skip refused before the first landing; crater dug on the server |
+| 5 Capsule client | playtested 2026-12-20; sound check open | `1fcadab` … (next push) | Phone 667×375: SKIP clear (touch controls hidden during the drop, BUG-036); real SKIP tap lands and hands back the camera; short drop frames checked; boots/hero shots reframed (gun reads level, face in frame); no leftover avatar copies (BUG-037). First-ever drop has no SKIP: covered by `DropRules.canSkip` tests + `DropSkippable` gate (no fresh profile to replay live). Open: the user listens to the drop sounds against the picture |
+| 6 Retention rules | moved | | Moved to the ship + extraction plans (spec 2026-12-19: "finish the drop pod tasks, then stop") |
+| 7 RetentionService | moved | | as above |
+| 8 Supply drops | moved | | as above |
+| 9 Command panel | moved | | as above |
+| 10 Audit + logging | open (drop part only) | | speedrunner/hacker/masher bots on the drop remotes, 3G pass, ponytail-review, vault + START HERE |
+
+**Ruling (2026-12-20):** this table was not kept up to date while the drop was built; rebuilt from git history and the vault. Rule: update it in the same turn as the work.

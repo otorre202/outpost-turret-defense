@@ -413,10 +413,15 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local gunAnim: AnimationTrack? = nil -- CinematicAssets.gunRaiseAnim playing: the code pose steps aside
 	local gunAnimTried = false
 	local avatarSeen: boolean? = nil
+	local avatarCancelled = false -- the drop ended (skip, landing) before the copy finished building
 	if own and (kind == "full" or kind == "short") then
 		task.spawn(function()
 			local m = makeAvatarCopy()
 			if not m then
+				return
+			end
+			if avatarCancelled then
+				m:Destroy() -- built after the drop ended: never leave it standing in the world
 				return
 			end
 			avatar = m
@@ -455,6 +460,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local flash: Frame? = nil
 	local dip: Frame? = nil
 	local hidden: { ScreenGui } = {}
+	local touchWas: boolean? = nil -- GuiService.TouchControlsEnabled before the drop, restored on hand-back
 	local inputCtx: InputContext? = nil
 	local grade: { Instance } = {}
 	local baseFov = camera.FieldOfView
@@ -534,6 +540,9 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			ctx.Parent = ReplicatedStorage
 			inputCtx = ctx
 		end
+		-- phones: the thumbstick and jump button do nothing while dropping, and the jump button sat under Skip
+		touchWas = GuiService.TouchControlsEnabled
+		GuiService.TouchControlsEnabled = false
 		for _, other in player.PlayerGui:GetChildren() do
 			if other:IsA("ScreenGui") and other.Enabled and other ~= g then
 				other.Enabled = false
@@ -915,15 +924,16 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				pos = (ground + right * 12 + front * 15 + up * 5):Lerp(ground + right * 10.5 + front * 13 + up * 5.3, u)
 				look, mm, focus, dof, hand = doorRest, 35, doorRest, { 4, 0.35, 0.55 }, 0.15
 			else
-				-- 8 BOOTS -> 9 HERO: 35 mm on the ground, focus pulls from the boots to the face as the camera
-				-- cranes up and back to 50 mm; a slow push into the final frame
+				-- 8 BOOTS -> 9 HERO, 50 mm: starts at boot height 5 studs out (only boots and shins in frame),
+				-- focus pulls from the boots to the face as the camera cranes up to chest height and back,
+				-- so the raised weapon reads level, not aimed at the sky; a slow push into the final frame
 				id = "hero"
 				local u = smooth((s - T.rise) / math.max(0.01, T.ready + 0.3 - T.rise))
 				local push = smooth((s - T.ready) / math.max(0.01, T.finish - T.ready))
-				local dist = 3.6 + 7.4 * u - 1.5 * push
-				pos = landPos + front * dist + right * (1 + 2.6 * u) + up * (0.35 + 0.85 * u)
-				look = landPos + up * (0.35 + 3.75 * u)
-				mm, focus, dof, hand, lag = 35 + 15 * u, landPos + up * (0.4 + 4 * u), { 1 + 1.5 * u, 0.55, 0 }, 0.1, 12
+				local dist = 5 + 5 * u - 1.5 * push
+				pos = landPos + front * dist + right * (1.2 + 2.4 * u) + up * (0.25 + 2.95 * u)
+				look = landPos + up * (0.25 + 3.85 * u)
+				mm, focus, dof, hand, lag = 50, landPos + up * (0.3 + 4.1 * u), { 1 + 1.5 * u, 0.55, 0 }, 0.1, 12
 			end
 			-- the operator: a cut snaps, otherwise the aim trails a moving subject a little
 			local dt = math.max(ds / math.max(speed, 0.05), 1 / 240)
@@ -1051,6 +1061,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			(poseConn :: RBXScriptConnection):Disconnect()
 			poseConn = nil
 		end
+		avatarCancelled = true
 		if avatar then
 			(avatar :: Model):Destroy()
 			avatar = nil
@@ -1072,6 +1083,9 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				mapDof.Enabled = mapDofOn
 			end
 			camera.FieldOfView = baseFov
+			if touchWas ~= nil then
+				GuiService.TouchControlsEnabled = touchWas
+			end
 			camera.CameraType = Enum.CameraType.Custom
 			local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 			if h then

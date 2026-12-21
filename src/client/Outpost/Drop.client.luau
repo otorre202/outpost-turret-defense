@@ -297,6 +297,22 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		LockedToPart = true, Lifetime = NumberRange.new(0.12, 0.2), Speed = NumberRange.new(0, 0), Rotation = NumberRange.new(0, 360),
 		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4.2), NumberSequenceKeypoint.new(1, 5) }), -- sits on the shield and wraps it
 		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) }), EmissionDirection = Enum.NormalId.Bottom })
+	-- plasma sheath (Blender sim around this capsule): the glow tracing the shield and hull and streaming back,
+	-- scaled 1:1 to the pod from the sim's frame (CinematicAssets.sheathFrame)
+	local sheath: ParticleEmitter? = nil
+	local shieldPart = capsule:FindFirstChild("Shield") :: BasePart?
+	if CinematicAssets.flipbooks.sheath.texture ~= "" and shieldPart then
+		local F = CinematicAssets.sheathFrame
+		local k = shieldPart.Size.X / F.shieldWidth -- studs per sim unit (~3.6)
+		local size = F.size * k
+		local sheathAtt = Instance.new("Attachment")
+		sheathAtt.Parent = hull
+		sheathAtt.WorldCFrame = shieldPart.CFrame * CFrame.new(0, F.centre * k, 0) -- +Y on the pod = downstream in flight
+		sheath = emitter(emitters, sheathAtt, { Flipbook = "sheath", Color = ColorSequence.new(Color3.fromRGB(255, 215, 150)), LightEmission = 1, Brightness = 2,
+			Rate = 0, LockedToPart = true, Orientation = Enum.ParticleOrientation.VelocityParallel, EmissionDirection = Enum.NormalId.Top,
+			Speed = NumberRange.new(0.01), Lifetime = NumberRange.new(0.5, 0.7), ZOffset = 3, -- over the hull, like the photo's glare
+			Size = NumberSequence.new(size), Transparency = ns({ { 0, 1 }, { 0.25, 0.15 }, { 0.75, 0.15 }, { 1, 1 } }) })
+	end
 	-- glare around the shield rim (the stagnation glow), bigger than the pod: a billboard once CinematicAssets.flare is uploaded
 	local flare: BillboardGui? = nil
 	local flareImg: ImageLabel? = nil
@@ -345,7 +361,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	end
 	local doorRest = if doorAtt then doorAtt.WorldPosition else landCF.Position + up * 7 -- read while the pod sits landed
 	-- heat-shield glow shell (spec look table: orange-white while falling, cools to scorched in the burn)
-	local shield = capsule:FindFirstChild("Shield") :: BasePart?
+	local shield = shieldPart
 	local heatShell: BasePart? = nil
 	local shieldSkin = shield and shield:FindFirstChildOfClass("SurfaceAppearance")
 	if shield then
@@ -774,7 +790,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		capsule:PivotTo(if s >= T.fallFrom or kind ~= "full" then podCF(s) * wobble else landCF + up * 2000)
 		local falling = s >= T.fallFrom and s < T.impact
 		local entering = falling and (kind ~= "full" or s >= T.space + 0.2) -- no fire in space
-		heat.Rate = if entering and s < T.braking + 0.4 then 90 else 0
+		heat.Rate = if entering and s < T.braking + 0.4 and not sheath then 90 else 0 -- the puffs are the fallback for the sheath
 		-- flame licks only in the lower air (after the cut); up high it's the smooth wake (reference)
 		plasma.Rate = if entering and s >= T.reentry and s < T.braking + 0.4 then 140 else 0
 		smoke.Rate = if falling and s >= T.reentry then 15 elseif falling then 0 else (if s >= T.impact and s < T.impact + 4 then 12 else 0)
@@ -785,6 +801,9 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end
 		smokeTrail.Enabled = falling and s >= T.reentry and (kind ~= "full" or s > T.space + 0.3)
 		heatLight.Brightness = if burns then 7 else 0
+		if sheath then
+			(sheath :: ParticleEmitter).Rate = if streak then 10 else 0
+		end
 		if flare then
 			local fk = if kind == "full" then (if s < T.space + 0.3 then 0 else smooth((s - T.space - 0.3) / 0.8)) else 1
 			fk *= if s < T.braking then 1 else 1 - clamp01((s - T.braking) / 0.4)

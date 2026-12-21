@@ -38,14 +38,21 @@ return {
 		smoke = { texture = "", layout = Enum.ParticleFlipbookLayout.Grid8x8, mode = Enum.ParticleFlipbookMode.OneShot, fps = 24, additive = false },
 		-- Fireball on black, plays once: the hatch's explosive-bolt flash. Empty: the stock fire.
 		explosion = { texture = "", layout = Enum.ParticleFlipbookLayout.Grid8x8, mode = Enum.ParticleFlipbookMode.OneShot, fps = 30, additive = true },
+		-- plasma wrapping OUR capsule (Blender wind-tunnel sim around the Titan-Hawk's game meshes,
+		-- Assets/VFX/SheathFlipbook_v02_8x8.png): grayscale on black, the shield at the frame's bottom, the wake at the top
+		sheath = { texture = "", layout = Enum.ParticleFlipbookLayout.Grid8x8, mode = Enum.ParticleFlipbookMode.Loop, fps = 30, additive = true },
 	} :: { [string]: Flipbook },
 
-	-- Optional pre-rendered space + entry clip (VideoFrame). At most 4.4 s, ending on full white.
-	-- Not loaded by clipLoadTimeout (story seconds): the live space shots play instead.
+	-- the sheath frame in the sim's Blender units (make_plasma_sheath_v02.py): the frame is `size` square, centred
+	-- `centre` downstream of the shield's centre; the shield is `shieldWidth` across (scaled to the game's Shield part)
+	sheathFrame = { size = 7.8, centre = 2.815, shieldWidth = 1.34 },
+
 	-- re-entry look (user reference 2026-12-20): white on transparent PNGs, tinted in code
 	flare = "", -- 512x512 glare with short rays around the heat-shield rim (BillboardGui); empty: particle glow only
 	trailStreak = "", -- 1024x128 fine lengthwise streaks for the plasma wake (Trail, Stretch); empty: smooth wake
 
+	-- Optional pre-rendered space + entry clip (VideoFrame). At most 4.4 s, ending on full white.
+	-- Not loaded by clipLoadTimeout (story seconds): the live space shots play instead.
 	entryClip = "",
 	clipLoadTimeout = 2,
 

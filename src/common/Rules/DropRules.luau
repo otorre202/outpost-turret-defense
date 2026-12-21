@@ -94,4 +94,22 @@ function DropRules.landingIndex(taken: { [number]: boolean }, count: number): nu
 	return 1
 end
 
+-- Seconds the order-th pod waits before launching with the group (chance: 0-1, rolled by the
+-- server), so two pods never fall in step.
+function DropRules.launchDelay(order: number, chance: number): number
+	return (order - 1) * (1.2 + 0.8 * chance)
+end
+
+export type Variation = { side: number, roll: number, phase: number }
+
+-- How a partner's pod comes in: studs off to one side at the top of the fall, radians of roll it
+-- works off, and where its buffeting starts. Seeded by the drop's start time, which every client gets.
+function DropRules.variation(seed: number): Variation
+	local rng = Random.new(math.floor(seed * 1000))
+	local function sign(): number
+		return if rng:NextNumber() < 0.5 then -1 else 1
+	end
+	return { side = sign() * rng:NextNumber(40, 90), roll = sign() * rng:NextNumber(0.6, 1.6), phase = rng:NextNumber(0, 2 * math.pi) }
+end
+
 return table.freeze(DropRules)

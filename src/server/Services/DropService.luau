@@ -5,7 +5,8 @@
 -- accepted DropDone (skip, or the client finished), so a frozen or slow client can
 -- never hold anyone up. Clients only animate (Outpost/Drop.client).
 -- Player attributes: Dropping (true while held), DropSkippable (skip button allowed),
--- DropKind ("full" | "short") and DropStart (server time the drop began).
+-- DropKind ("full" | "short"), DropStart (server time the drop began) and Aboard (on the
+-- Long Watch, waiting to deploy). Players arrive aboard; PhaseService decides when they deploy.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
@@ -19,21 +20,31 @@ local DataService = require(script.Parent:WaitForChild("DataService"))
 local DropService = { Priority = 60 }
 
 local TAG = "DropSpot" -- Parts on the ground; attribute Index; LookVector = the way the soldier faces
+local SHIP_TAG = "ShipSpot" -- arrival spots on the Long Watch (tools/build_long_watch.luau), same attributes
 local HOLD_DEPTH = 20 -- studs under the spot while the capsule falls (keeps streaming around it)
 local STEP_OUT = 6 -- studs in front of the hatch where the soldier lands
 
 type Drop = { kind: string, start: number, land: number, index: number, seen: boolean, carved: boolean? }
 
 local drops: { [Player]: Drop } = {}
-local joined: { [Player]: boolean } = {} -- has had the join drop this session
+local joined: { [Player]: boolean } = {} -- has deployed at least once this session
+local aboard: { [Player]: boolean } = {} -- on the Long Watch, not deployed
 local spotOf: { [Player]: number } = {} -- each player keeps one spot for the session
 local state: Folder
 
-local function spotCFrame(index: number): CFrame
-	for _, p in CollectionService:GetTagged(TAG) do
+local function tagged(tag: string, index: number): CFrame?
+	for _, p in CollectionService:GetTagged(tag) do
 		if p:IsA("BasePart") and p:GetAttribute("Index") == index then
 			return p.CFrame
 		end
+	end
+	return nil
+end
+
+local function spotCFrame(index: number): CFrame
+	local cf = tagged(TAG, index)
+	if cf then
+		return cf
 	end
 	local arena = Workspace:FindFirstChild("OutpostArena")
 	local base = if arena and arena:IsA("Model") then arena:GetPivot() else CFrame.new()
@@ -58,6 +69,33 @@ local function rootOf(player: Player): BasePart?
 	local char = player.Character
 	local r = char and char:FindFirstChild("HumanoidRootPart")
 	return if r and r:IsA("BasePart") then r else nil
+end
+
+-- Stand the character on its spot, facing along the spot's LookVector.
+local function standAt(player: Player, cf: CFrame)
+	local char, r = player.Character, rootOf(player)
+	if not char or not r then
+		return
+	end
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	local up = (if humanoid then humanoid.HipHeight else 2) + r.Size.Y / 2
+	local pos = cf.Position + Vector3.new(0, up, 0)
+	char:PivotTo(CFrame.lookAt(pos, pos + cf.LookVector * Vector3.new(1, 0, 1)))
+	r.Anchored = false
+end
+
+-- On the Long Watch (persistent model, so it is loaded on every client before the teleport).
+local function toShip(player: Player)
+	aboard[player] = true
+	player:SetAttribute("Aboard", true)
+	player:SetAttribute("Dropping", false)
+	local index = indexOf(player)
+	local cf = tagged(SHIP_TAG, index)
+	if not cf then
+		local ship = Workspace:FindFirstChild("LongWatch")
+		cf = if ship and ship:IsA("Model") then ship:GetPivot() * CFrame.new((index - 1) * 6, 0, 20) else CFrame.new(0, 1000, 700)
+	end
+	standAt(player, cf :: CFrame)
 end
 
 local function hold(player: Player)
@@ -91,15 +129,8 @@ local function land(player: Player, d: Drop)
 	end
 	drops[player] = nil
 	carve(d) -- skipped before the slam: dig it now
-	local char, r = player.Character, rootOf(player)
-	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-	if char and r then
-		local cf = spotCFrame(d.index)
-		local up = (if humanoid then humanoid.HipHeight else 2) + r.Size.Y / 2
-		local pos = cf.Position + cf.LookVector * STEP_OUT + Vector3.new(0, up, 0)
-		char:PivotTo(CFrame.lookAt(pos, pos + cf.LookVector * Vector3.new(1, 0, 1)))
-		r.Anchored = false
-	end
+	local cf = spotCFrame(d.index)
+	standAt(player, cf + cf.LookVector * STEP_OUT)
 	player:SetAttribute("Dropping", false)
 	if not d.seen then
 		DataService.update(player, function(data)
@@ -108,8 +139,8 @@ local function land(player: Player, d: Drop)
 	end
 end
 
--- Start a drop for a loaded player: "join" on arrival, "restart" after Play again.
-function DropService.drop(player: Player, reason: "join" | "restart")
+-- Start a drop for a loaded player: "join" for the first deploy of the session, "restart" after.
+local function drop(player: Player, reason: "join" | "restart")
 	local data = DataService.get(player)
 	if not data or player.Parent ~= Players then
 		return
@@ -135,8 +166,30 @@ function DropService.playCapsule(kind: "supply", spot: CFrame): number
 	return now + DropRules.DURATION.short
 end
 
+-- Leave the ship in a capsule. False if the player isn't aboard or their save isn't loaded.
+function DropService.deploy(player: Player): boolean
+	if not aboard[player] or not DataService.isLoaded(player) then
+		return false
+	end
+	aboard[player] = nil
+	player:SetAttribute("Aboard", false)
+	drop(player, if joined[player] then "restart" else "join")
+	joined[player] = true
+	return true
+end
+
+function DropService.returnToShip(player: Player)
+	drops[player] = nil
+	toShip(player)
+end
+
+function DropService.aboard(player: Player): boolean
+	return aboard[player] == true
+end
+
+-- Not on the ground yet: aboard the ship or inside a falling capsule.
 function DropService.dropping(player: Player): boolean
-	return drops[player] ~= nil or not joined[player]
+	return drops[player] ~= nil or aboard[player] == true
 end
 
 -- True when every present player has had their join drop and is on the ground.
@@ -149,29 +202,24 @@ function DropService.allLanded(): boolean
 	return true
 end
 
-local function tryJoin(player: Player)
-	if joined[player] or not DataService.isLoaded(player) or not rootOf(player) then
-		return
-	end
-	joined[player] = true
-	DropService.drop(player, "join")
-end
-
 local function onCharacter(player: Player, char: Model)
 	char:WaitForChild("HumanoidRootPart", 10)
 	if player.Character ~= char then
 		return
 	end
-	if drops[player] or not joined[player] then
+	if drops[player] then
 		player:SetAttribute("Dropping", true)
-		hold(player) -- out of sight until the drop (or a respawn mid-drop) lands
+		hold(player) -- a respawn mid-drop stays out of sight until the capsule lands
+	elseif aboard[player] then
+		toShip(player)
 	end
-	tryJoin(player)
 end
 
 function DropService:Start()
 	state = ReplicatedStorage:WaitForChild("GameState") :: Folder
 	local function added(player: Player)
+		aboard[player] = true -- everyone arrives on the Long Watch
+		player:SetAttribute("Aboard", true)
 		player.CharacterAdded:Connect(function(char)
 			onCharacter(player, char)
 		end)
@@ -183,10 +231,10 @@ function DropService:Start()
 	for _, p in Players:GetPlayers() do
 		added(p)
 	end
-	DataService.onLoaded:Connect(tryJoin)
 	Players.PlayerRemoving:Connect(function(player)
 		drops[player] = nil -- not landed, so SeenIntro stays false
 		joined[player] = nil
+		aboard[player] = nil
 		spotOf[player] = nil
 	end)
 	Net.on("DropDone", {}, function(player: Player)

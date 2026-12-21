@@ -178,15 +178,18 @@ section("Battle HUD", function()
         waveValue.Text = "WAVE " .. wave
         salvageValue.Text = tostring(math.floor(salvage))
         if startButton then
-            startButton.Visible = phase() ~= "Wave" and state:GetAttribute("Paused") ~= true
+            local aboard = player:GetAttribute("Aboard") == true
+            startButton.Visible = (phase() ~= "Wave" or aboard) and state:GetAttribute("Paused") ~= true
             upgradeButton.Visible = phase() == "Intermission" or phase() == "Tutorial" -- nothing can be bought in a wave or after a defeat
-            if startWord then startWord.Text = if phase() == "Defeat" then "Play again" else "Start Wave" end
+            if startWord then startWord.Text = if phase() == "Defeat" then "Play again" elseif aboard then "Deploy" else "Start Wave" end
         end
         pointsValue.Text = tostring(math.floor(pnum("Score", 0))) .. " SCORE"
         healthValue.Text = string.format("%d / %d", math.ceil(current), math.ceil(maximum))
         TweenService:Create(healthFill, TweenInfo.new(0.2), {Size = UDim2.fromScale(math.clamp(current / maximum, 0, 1), 1)}):Play()
         local currentPhase = phase()
-        if currentPhase == "Intermission" then
+        if player:GetAttribute("Aboard") == true and currentPhase ~= "Defeat" then
+            phaseLabel.Text = "ABOARD THE LONG WATCH - PRESS DEPLOY"
+        elseif currentPhase == "Intermission" then
             phaseLabel.Text = "WAVE " .. (wave + 1) .. " READY - PRESS START"
         elseif currentPhase == "Tutorial" then
             phaseLabel.Text = "TUTORIAL WAVE READY - PRESS START"
@@ -205,6 +208,7 @@ section("Battle HUD", function()
     end
     player:GetAttributeChangedSignal("Points"):Connect(updateHud)
     player:GetAttributeChangedSignal("Score"):Connect(updateHud)
+    player:GetAttributeChangedSignal("Aboard"):Connect(updateHud)
     state:GetAttributeChangedSignal("Paused"):Connect(updateHud)
 end)
 

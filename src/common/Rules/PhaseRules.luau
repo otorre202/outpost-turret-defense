@@ -40,4 +40,15 @@ function PhaseRules.robotCount(wave: number, playerCount: number): number
 	return math.floor(math.min(5 + 2 * wave, 28) * GameConfig.coopScale(playerCount).budget)
 end
 
+-- Deploy from the Long Watch: when every present player is aboard, they ready up and drop
+-- together ("gather"); a player joining a partner who is already on the planet drops at once ("now").
+function PhaseRules.deployMode(aboard: { [number]: boolean }, userIds: { number }): "gather" | "now"
+	for _, id in userIds do
+		if not aboard[id] then
+			return "now"
+		end
+	end
+	return "gather"
+end
+
 return PhaseRules

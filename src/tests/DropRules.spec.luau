@@ -74,5 +74,22 @@ return function(Shared: any)
 			t.eq(DropRules.landingIndex({ [1] = true, [2] = true }, 2), 1)
 			t.eq(DropRules.landingIndex({}, 0), 1)
 		end,
+		["pods launch one after another, never together (owner, 2026-12-21)"] = function(t)
+			t.eq(DropRules.launchDelay(1, 0.5), 0)
+			t.near(DropRules.launchDelay(2, 0), 1.2)
+			t.near(DropRules.launchDelay(2, 1), 2)
+			t.ok(DropRules.DURATION.full + DropRules.launchDelay(2, 1) < DropRules.MAX_WAIT, "the late pod still lands inside the limit")
+		end,
+		["each pod falls its own way: same seed same path, another seed another path"] = function(t)
+			local a, again, b = DropRules.variation(1000.25), DropRules.variation(1000.25), DropRules.variation(1001.6)
+			t.eq(a.side, again.side)
+			t.eq(a.roll, again.roll)
+			t.ok(a.side ~= b.side and a.roll ~= b.roll and a.phase ~= b.phase, "different pods differ")
+			for i = 1, 50 do
+				local v = DropRules.variation(1000 + i * 1.37)
+				t.ok(math.abs(v.side) >= 40 and math.abs(v.side) <= 90, "comes in clearly off the other pod's line")
+				t.ok(math.abs(v.roll) >= 0.6 and math.abs(v.roll) <= 1.6, "visible roll, no spinning top")
+			end
+		end,
 	}
 end

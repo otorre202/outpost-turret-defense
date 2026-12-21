@@ -43,5 +43,11 @@ return function(Shared: any)
 			t.eq(R.robotCount(1, 2), 11) -- 7 x 1.6 = 11.2 -> 11
 			t.eq(R.robotCount(20, 1), 28)
 		end,
+		["deploy: everyone aboard gathers and drops together; joining a partner on the planet drops at once"] = function(t)
+			t.eq(R.deployMode({ [1] = true, [2] = true }, { 1, 2 }), "gather")
+			t.eq(R.deployMode({ [1] = true }, { 1 }), "gather") -- solo
+			t.eq(R.deployMode({ [2] = true }, { 1, 2 }), "now") -- player 1 is already down there
+			t.eq(R.deployMode({ [3] = true, [1] = true }, { 1 }), "gather") -- flags of players who left are ignored
+		end,
 	}
 end

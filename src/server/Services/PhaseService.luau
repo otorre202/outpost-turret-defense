@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local GameConfig = require(Shared:WaitForChild("Config"):WaitForChild("GameConfig"))
 local PhaseRules = require(Shared:WaitForChild("Rules"):WaitForChild("PhaseRules"))
+local DropRules = require(Shared:WaitForChild("Rules"):WaitForChild("DropRules"))
 local Timing = require(Shared:WaitForChild("Rules"):WaitForChild("Timing"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
@@ -253,6 +254,69 @@ local function tryBegin()
 	end
 end
 
+-- Start the wave once everyone is on the ground (or the drop time limit passes; tryBegin
+-- re-checks every condition).
+local function beginWhenLanded()
+	local myRun = run
+	task.spawn(function()
+		local deadline = os.clock() + DropRules.MAX_WAIT + 2
+		while run == myRun and not DropService.allLanded() and os.clock() < deadline do
+			task.wait(0.25)
+		end
+		if run == myRun then
+			tryBegin()
+		end
+	end)
+end
+
+-- Everyone present is ready: whoever is still aboard drops, one pod after another, then the wave starts.
+local function launchIfReady()
+	if PhaseRules.canStart(phase(), state:GetAttribute("Paused") == true) and PhaseRules.allReady(ready, presentIds()) then
+		local pods = 0
+		for _, p in present() do
+			if DropService.aboard(p) then
+				pods += 1
+				task.delay(DropRules.launchDelay(pods, math.random()), DropService.deploy, p)
+			end
+		end
+		beginWhenLanded()
+	end
+end
+
+-- The Start button reads "Deploy" while the player is aboard the Long Watch.
+local function onDeploy(player: Player)
+	if not DataService.isLoaded(player) then
+		Net.fireClient(player, "UINotice", "Loading your save, try again in a moment.")
+		return
+	end
+	local aboard: { [number]: boolean } = {}
+	for _, p in present() do
+		aboard[p.UserId] = DropService.aboard(p)
+	end
+	local ids = presentIds()
+	local betweenWaves = PhaseRules.canStart(phase(), false)
+	if betweenWaves and PhaseRules.allReady(ready, ids) then
+		return -- the pods are already launching; a second press must not jump the queue
+	end
+	if betweenWaves then
+		ready[player.UserId] = true -- pressing Deploy counts as ready for the next wave
+	end
+	if PhaseRules.deployMode(aboard, ids) == "now" or not betweenWaves then
+		DropService.deploy(player) -- join the partner on the planet
+		beginWhenLanded()
+	elseif PhaseRules.allReady(ready, ids) then
+		launchIfReady()
+	else
+		local n = 0
+		for _, id in ids do
+			if ready[id] then
+				n += 1
+			end
+		end
+		notifyAll(`{player.DisplayName} is ready to deploy ({n}/{#ids}). Waiting for everyone to press Deploy.`)
+	end
+end
+
 local function onStartWave(player: Player)
 	local p = phase()
 	if p == "Defeat" then
@@ -260,6 +324,9 @@ local function onStartWave(player: Player)
 		return
 	elseif state:GetAttribute("Paused") then
 		Net.fireClient(player, "UINotice", "Resume the match before starting a wave.")
+		return
+	elseif DropService.aboard(player) then
+		onDeploy(player)
 		return
 	elseif not PhaseRules.canStart(p, false) then
 		Net.fireClient(player, "UINotice", "Wait for the current wave to end.")
@@ -294,7 +361,7 @@ local function onSetPaused(_player: Player, paused: boolean)
 	RobotSpawner.setPaused(paused)
 	notifyAll(if paused then "Match paused" else "Match resumed")
 	if not paused then
-		tryBegin()
+		launchIfReady()
 	end
 end
 
@@ -310,9 +377,9 @@ local function onRestartRun(_player: Player)
 	setPhase("Intermission")
 	settleIdle()
 	for _, player in present() do
-		DropService.drop(player, "restart") -- "Play again": everyone drops back in (short)
+		DropService.returnToShip(player) -- "Play again": back aboard the Long Watch
 	end
-	notifyAll("Press Start Wave when ready.")
+	notifyAll("Back aboard the Long Watch. Press Deploy when ready.")
 end
 
 function PhaseService:Start()
@@ -347,7 +414,7 @@ function PhaseService:Start()
 				return
 			end
 			settleIdle()
-			tryBegin() -- the remaining players may all be ready now (Review Focus 5)
+			launchIfReady() -- the remaining players may all be ready now, aboard or landed (Review Focus 5)
 		end)
 	end)
 end

@@ -710,11 +710,13 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		return 90 * (1 - clamp01(s / T.impact)) -- short/supply: last stretch, constant speed
 	end
 
+	-- a partner's pod takes its own line; your own keeps the path its shots are framed on
+	local vary: DropRules.Variation = if own then { side = 0, roll = 0, phase = 0 } else DropRules.variation(startTime)
 	local function podPos(s: number): Vector3
 		local off = Vector3.zero
 		if kind == "full" and s < T.braking then
 			local x = clamp01((s - T.fallFrom) / (T.braking - T.fallFrom))
-			off = -front * 260 * (1 - x) ^ 2 -- comes in from far behind, flattening to vertical
+			off = (right * vary.side - front * 260) * (1 - x) ^ 2 -- comes in from far behind, flattening to vertical
 		end
 		return landCF.Position + up * capsuleHeight(s) + off
 	end
@@ -722,7 +724,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		local p = podPos(s)
 		local v = podPos(s + 0.02) - p
 		local axis = if s < T.impact and v.Magnitude > 1e-3 then -v.Unit else up -- shield leads the way
-		return CFrame.fromMatrix(p, right, axis)
+		local side = (right - axis * right:Dot(axis)).Unit -- square to the axis when the path leans sideways
+		return CFrame.fromMatrix(p, side, axis) * CFrame.Angles(0, vary.roll * (1 - smooth(s / T.impact)), 0)
 	end
 
 	local function shake(amp: number, dur: number, now: number)
@@ -788,7 +791,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end
 		-- capsule
 		local h = capsuleHeight(s)
-		local wobble = if s < T.impact then CFrame.Angles(math.sin(s * 9) * 0.02, 0, math.cos(s * 7) * 0.02) else CFrame.identity
+		local wobble = if s < T.impact then CFrame.Angles(math.sin(s * 9 + vary.phase) * 0.02, 0, math.cos(s * 7 + vary.phase) * 0.02) else CFrame.identity
 		capsule:PivotTo(if s >= T.fallFrom or kind ~= "full" then podCF(s) * wobble else landCF + up * 2000)
 		local falling = s >= T.fallFrom and s < T.impact
 		local entering = falling and (kind ~= "full" or s >= T.space + 0.2) -- no fire in space

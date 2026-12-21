@@ -11,13 +11,19 @@ export type Grade = {
 	saturation: number,
 	tint: Color3,
 	atmosphere: number, -- 0..1 of the map's Atmosphere density and haze
+	sun: Sun?, -- space shots: their own sun (used with the space sky); nil keeps the map's
 }
+export type Sun = { clock: number, latitude: number }
 
 local CinematicGrade = {}
 
 -- White flash, in story seconds around the cut: ease-in rise (heat building), a short hold
 -- of full white so the cut happens unseen, then a fast ease-out decay into the live shot.
 CinematicGrade.FLASH = { rise = 0.35, hold = 0.06, decay = 0.30 }
+
+-- High and on the camera's side, so the hull reads and the planet gets a day and a night side. The map's
+-- own low sun left the pod black.
+local SPACE_SUN: Sun = { clock = 16, latitude = 60 }
 
 local COLD = Color3.fromRGB(232, 238, 255)
 local NEUTRAL = Color3.fromRGB(252, 250, 248)
@@ -47,7 +53,7 @@ end
 -- Grade for shot `id`; `u` (0..1) is progress through the shot, used by the entry's heat ramp.
 function CinematicGrade.shot(id: string, u: number): Grade
 	if id == "establish" or id == "space" then
-		return { clock = "night", exposure = 0, brightness = 0, contrast = 0.35, saturation = 0.05, tint = COLD, atmosphere = 0 }
+		return { clock = "night", exposure = 0, brightness = 0, contrast = 0.15, saturation = 0.05, tint = COLD, atmosphere = 0, sun = SPACE_SUN }
 	elseif id == "entry" then
 		-- user reference (2026-12-20): still in space, the planet's blue edge below; the heat lives in the
 		-- glow and the trail, so no orange cast and no map haze before the white-flash cut
@@ -57,11 +63,15 @@ function CinematicGrade.shot(id: string, u: number): Grade
 			clock = "night",
 			exposure = lerp(-0.1, 0.5, heat),
 			brightness = lerp(0, 0.15, heat),
-			contrast = 0.3,
+			contrast = 0.2,
 			saturation = lerp(0.1, 0.25, k),
 			tint = COLD:Lerp(NEUTRAL, k),
 			atmosphere = 0,
+			sun = SPACE_SUN,
 		}
+	elseif id == "hero" then
+		-- a close-up beside the rim light: hold it back, or a light avatar clips to white
+		return { clock = "map", exposure = -0.3, brightness = 0, contrast = 0.08, saturation = 0.1, tint = WARM, atmosphere = 1 }
 	end
 	-- live shots (hero wide, slam, hatch, boots, hero): the map's twilight, warm grade
 	return { clock = "map", exposure = 0, brightness = 0.02, contrast = 0.2, saturation = 0.12, tint = WARM, atmosphere = 1 }

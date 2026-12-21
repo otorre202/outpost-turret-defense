@@ -30,6 +30,7 @@ return function(Shared: any)
 				t.eq(g.clock, "night", id)
 				t.eq(g.atmosphere, 0, id)
 				t.ok(g.tint.B > g.tint.R, id .. " is cold")
+				t.ok(g.sun ~= nil and g.contrast <= 0.2, id .. ": a real sun on the hull, and shadows that aren't crushed to black")
 			end
 		end,
 		["entry stays in space; the heat is in the effects, not the grade (user reference 2026-12-20)"] = function(t)
@@ -46,10 +47,15 @@ return function(Shared: any)
 			for _, id in { "herowide", "slam", "hatch", "hero", "unknown" } do
 				local g = G.shot(id, 0)
 				t.eq(g.clock, "map", id)
-				t.eq(g.exposure, 0, id)
+				t.eq(g.sun, nil, id .. " keeps the map's own sun")
+				t.ok(g.exposure <= 0, id .. " is never pushed brighter than the map")
 				t.eq(g.atmosphere, 1, id)
 				t.ok(g.tint.R >= g.tint.B, id .. " is warm")
 			end
+		end,
+		["the close-up on the soldier is held back so a light avatar isn't blown out (2026-12-21)"] = function(t)
+			local g = G.shot("hero", 0)
+			t.ok(g.exposure <= -0.2 and g.contrast <= 0.1, "darker and softer than the wide shots")
 		end,
 	}
 end

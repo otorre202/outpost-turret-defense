@@ -43,8 +43,40 @@ local STOCK_TO_PIVOT = 0.47 -- along the bore: stock butt (MainReceiver z -1.49)
 function GunRig.restC0(upperTorso: BasePart): CFrame
 	local s = upperTorso.Size
 	local bore = Vector3.new(-math.sin(GunRig.BLADE), 0, -math.cos(GunRig.BLADE)) -- body-forward, seen from the turned chest
-	local butt = Vector3.new(0.2 * s.X, 0.42 * s.Y, -0.5 * s.Z + 0.12)
+	local butt = Vector3.new(0.2 * s.X, 0.33 * s.Y, -0.5 * s.Z + 0.12)
 	return CFrame.new(butt + bore * STOCK_TO_PIVOT) * CFrame.Angles(0, GunRig.BLADE, 0)
+end
+
+-- Pull a target back along the shoulder-to-wrist ray only when needed.
+function GunRig.reachCorrection(origin: Vector3, target: Vector3, limit: number): Vector3
+	local delta = target - origin
+	local distance = delta.Magnitude
+	if distance <= limit or distance < 1e-5 then return Vector3.zero end
+	return delta * (limit / distance - 1)
+end
+
+local motion = require(game:GetService("ReplicatedStorage").Shared.Config.WeaponMotion)
+type Sample = {offset: CFrame, elbow: number}
+
+local function sample(clip: {Sample}, progress: number): (CFrame, number)
+	local cursor = math.clamp(progress, 0, 1) * (#clip - 1)
+	local index = math.min(math.floor(cursor) + 1, #clip - 1)
+	local a, b = clip[index], clip[index + 1]
+	local fraction = cursor - (index - 1)
+	return a.offset:Lerp(b.offset, fraction), a.elbow + (b.elbow - a.elbow) * fraction
+end
+
+function GunRig.drawC0(ready: CFrame, progress: number): (CFrame, number)
+	local delta, elbow = sample(motion.Raise, progress)
+	return ready * delta, elbow
+end
+
+function GunRig.kick(seconds: number): (CFrame, number)
+	return sample(motion.Kick, seconds / 0.2)
+end
+
+function GunRig.breathe(seconds: number): (CFrame, number)
+	return sample(motion.Breathe, (seconds % 3.6) / 3.6)
 end
 
 -- hand frame: fingers (hand -Y) along `fingers`, hand +X as close to `x` as possible
@@ -57,10 +89,10 @@ end
 -- the barrel just ahead of the ammo box (further forward is out of R15 arm reach).
 GunRig.GRIPS = {
 	Right = handCF(Vector3.new(-0.06, -0.26, -0.97), Vector3.new(0.3, -0.35, 0.9), Vector3.new(-1, 0, 0)),
-	Left = handCF(Vector3.new(0.02, -0.33, 0.12), Vector3.new(-0.55, 0.1, 0.85), Vector3.new(0, 1, 0)),
+	Left = handCF(Vector3.new(0.04, -0.35, 0.065), Vector3.new(-0.55, 0.1, 0.85), Vector3.new(0, 1, 0)),
 }
 -- elbow hints in UpperTorso space: right elbow out to the side, left elbow under the gun
-GunRig.HOLD_POLES = { Right = Vector3.new(1, -0.6, 0.4), Left = Vector3.new(-0.3, -1, 0.1) }
+GunRig.HOLD_POLES = { Right = Vector3.new(0.28, -1, 0.1), Left = Vector3.new(-0.18, -1, 0.05) }
 
 local JOINT_PARENT: { [string]: string } = {
 	FeedCover = "MainReceiver",
@@ -344,11 +376,16 @@ end
 -- Places the hand on handGoal (world CFrame of the hand part's centre).
 -- pole: world-space direction the elbow should point toward.
 -- Returns how far the hand had to be pulled back to stay in reach (0 = exact).
-function GunRig.solveArm(arm: Arm, handGoal: CFrame, pole: Vector3): number
+local function solve(arm: Arm, handGoal: CFrame, pole: Vector3, firstPerson: boolean?, passes: number): number
 	local torsoCF = arm.torso.CFrame
 	local S = (torsoCF * arm.shoulder.c0).Position
 	local wristTarget = (handGoal * arm.wrist.c1).Position
 	local L1, L2 = arm.upperLen, arm.lowerLen
+	-- First person hides the upper arms. Move the virtual shoulder with the camera
+	-- when aiming beyond normal reach, keeping the visible forearm and wrist intact.
+	if firstPerson then
+		S -= GunRig.reachCorrection(S, wristTarget, (L1 + L2) * 0.94)
+	end
 	local toW = wristTarget - S
 	local dist = toW.Magnitude
 	local dir = if dist > 1e-4 then toW / dist else -torsoCF.UpVector
@@ -359,11 +396,29 @@ function GunRig.solveArm(arm: Arm, handGoal: CFrame, pole: Vector3): number
 
 	-- elbow in the plane of (dir, pole)
 	local perp = pole - dir * pole:Dot(dir)
-	if perp.Magnitude < 1e-4 then perp = -torsoCF.UpVector - dir * (-torsoCF.UpVector):Dot(dir) end
+	if perp.Magnitude < 1e-4 then
+		local fallback = if math.abs(dir.Y) < 0.9 then Vector3.yAxis else Vector3.xAxis
+		perp = dir:Cross(fallback)
+	end
 	perp = perp.Unit
 	local cosA = math.clamp((L1 * L1 + reach * reach - L2 * L2) / (2 * L1 * reach), -1, 1)
 	local sinA = math.sqrt(1 - cosA * cosA)
 	local E = S + dir * (cosA * L1) + perp * (sinA * L1)
+
+	-- Rotate about the grip centre, then refine the changed wrist position.
+	-- Share excessive flexion with the forearm without letting the palm slide.
+	if passes > 0 then
+		local axis = -handGoal.UpVector
+		local fore = (W - E).Unit
+		local bend = math.acos(math.clamp(axis:Dot(fore), -1, 1))
+		local excess = bend - math.rad(24)
+		if excess > math.rad(1) then
+			local amount = math.min(excess * 0.82, math.rad(42)) / bend
+			local correction = CFrame.identity:Lerp(rotationBetween(axis, fore), amount)
+			local adjusted = CFrame.new(handGoal.Position) * correction * handGoal.Rotation
+			return solve(arm, adjusted, pole, firstPerson, passes - 1)
+		end
+	end
 
 	-- the inside of the elbow faces back toward the shoulder-wrist line
 	local upperCF = limbCFrame(S, E, -perp, arm.shoulder.c1.Position)
@@ -377,6 +432,10 @@ function GunRig.solveArm(arm: Arm, handGoal: CFrame, pole: Vector3): number
 	setTransform(arm.elbow, arm.elbow.c0:Inverse() * upperCF:Inverse() * lowerCF * arm.elbow.c1)
 	setTransform(arm.wrist, arm.wrist.c0:Inverse() * lowerCF:Inverse() * hand * arm.wrist.c1)
 	return pulled
+end
+
+function GunRig.solveArm(arm: Arm, handGoal: CFrame, pole: Vector3, firstPerson: boolean?): number
+	return solve(arm, handGoal, pole, firstPerson, 3)
 end
 
 -- ===== the held pose on any R15 rig (other players, the drop's avatar copy) =====
@@ -412,18 +471,36 @@ function GunRig.getHold(character: Model, container: Instance): Hold?
 	}
 end
 
+-- In an external view the shoulders are fixed. Fit the weapon to both wrists
+-- in torso space, starting from the authored pose each frame to prevent drift.
+local function fitGrip(arm: Arm, attachment: Attachment, root: CFrame): Vector3
+	local wrist = (root * attachment.CFrame * arm.wrist.c1).Position
+	return GunRig.reachCorrection(arm.shoulder.c0.Position, wrist, (arm.upperLen + arm.lowerLen) * 0.965)
+end
+
 -- Every PreSimulation: chest turned by weight x BLADE and the head turned back (on top of
 -- waistBase/neckBase, the rig's own pose for those joints), hands on the grips. Roblox
 -- IKControl can't do this: it obeys the avatar joint limits (wrist 30 degrees, shoulder
 -- cone) and stops short of the grips.
-function GunRig.poseHold(h: Hold, weight: number, waistBase: CFrame?, neckBase: CFrame?)
+function GunRig.poseHold(h: Hold, weight: number, waistBase: CFrame?, neckBase: CFrame?, desired: CFrame?, opening: number?)
 	local turn = GunRig.BLADE * weight
 	if h.waist then setTransform(h.waist, (waistBase or CFrame.identity) * CFrame.Angles(0, -turn, 0)) end
 	if h.neck then setTransform(h.neck, (neckBase or CFrame.identity) * CFrame.Angles(0, turn, 0)) end
+	local pose = desired
+	local flex = opening or 0
+	if not pose then
+		local breath, elbow = GunRig.breathe(time())
+		pose = GunRig.restC0(h.torso) * breath
+		flex = elbow
+	end
+	local root = pose * h.grip.C1:Inverse()
+	local shift = fitGrip(h.left, h.leftAtt, root)
+	shift += fitGrip(h.right, h.rightAtt, root + shift)
+	h.grip.C0 = pose + shift
 	local torsoCF = h.torso.CFrame
 	local rootCF = torsoCF * h.grip.C0 * h.grip.C1:Inverse()
-	GunRig.solveArm(h.right, rootCF * h.rightAtt.CFrame, torsoCF:VectorToWorldSpace(GunRig.HOLD_POLES.Right))
-	GunRig.solveArm(h.left, rootCF * h.leftAtt.CFrame, torsoCF:VectorToWorldSpace(GunRig.HOLD_POLES.Left))
+	GunRig.solveArm(h.right, rootCF * h.rightAtt.CFrame, torsoCF:VectorToWorldSpace(GunRig.HOLD_POLES.Right + Vector3.xAxis * flex))
+	GunRig.solveArm(h.left, rootCF * h.leftAtt.CFrame, torsoCF:VectorToWorldSpace(GunRig.HOLD_POLES.Left - Vector3.xAxis * flex))
 end
 
 return GunRig

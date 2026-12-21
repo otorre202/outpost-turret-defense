@@ -464,7 +464,9 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local aimC0 = CFrame.identity
 	local gunModel: Instance? = nil
 	local hold: GunRig.Hold? = nil
-	local holdW = 0 -- chest turn into the held pose, eased in with the draw
+	local holdW = 0 -- torso leads the muzzle into the final pose
+	local drawPose = CFrame.identity
+	local elbowOpening = 0
 	local poseConn: RBXScriptConnection? = nil
 	local currentPose: { [string]: CFrame } = {}
 	local gunOn = false
@@ -504,7 +506,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 					end
 				end
 				if gunOn and not gunAnim and hold then
-					GunRig.poseHold(hold :: GunRig.Hold, holdW, currentPose.Waist, currentPose.Neck)
+					GunRig.poseHold(hold :: GunRig.Hold, holdW, currentPose.Waist, currentPose.Neck, drawPose, elbowOpening)
 				end
 			end)
 		end)
@@ -940,10 +942,14 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			end
 			if gunJoint and not gunAnim then
 				local x = clamp01((s - T.draw) / math.max(0.01, T.ready - T.draw))
-				local u = 1 + 2.70158 * (x - 1) ^ 3 + 1.70158 * (x - 1) ^ 2 -- ease out with a small overshoot
-				holdW = u
-				local low = CFrame.new(0.15, -0.9, 0.35) * aimC0 * CFrame.Angles(-0.9, 0, 0) -- slung low, muzzle down
-				;(gunJoint :: Motor6D).C0 = low:Lerp(aimC0, u)
+				holdW = 0.55 + 0.45 * smooth(math.min(1, x * 1.25))
+				drawPose, elbowOpening = GunRig.drawC0(aimC0, x)
+				if s > T.ready then
+					local breath, flex = GunRig.breathe(s - T.ready)
+					drawPose *= breath
+					elbowOpening = flex
+				end
+				if not hold then (gunJoint :: Motor6D).C0 = drawPose end
 			end
 		end
 		-- camera (own drop). Each shot: a lens in mm (full-frame equivalent), a focus point, a feel.
@@ -998,16 +1004,16 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				pos = (ground + right * 12 + front * 15 + up * 5):Lerp(ground + right * 10.5 + front * 13 + up * 5.3, u)
 				look, mm, focus, dof, hand = doorRest, 35, doorRest, { 4, 0.35, 0.55 }, 0.15
 			else
-				-- 8 BOOTS -> 9 HERO, 50 mm: starts at boot height 5 studs out (only boots and shins in frame),
+				-- 8 BOOTS -> 9 HERO, 50 to 43 mm: starts at boot height 5 studs out (only boots and shins in frame),
 				-- focus pulls from the boots to the face as the camera cranes up to chest height and back,
 				-- so the raised weapon reads level, not aimed at the sky; a slow push into the final frame
 				id = "hero"
 				local u = smooth((s - T.rise) / math.max(0.01, T.ready + 0.3 - T.rise))
 				local push = smooth((s - T.ready) / math.max(0.01, T.finish - T.ready))
 				local dist = 5 + 5 * u - 1.5 * push
-				pos = landPos + front * dist + right * (1.2 + 2.4 * u) + up * (0.25 + 2.95 * u)
-				look = landPos + up * (0.25 + 3.85 * u)
-				mm, focus, dof, hand, lag = 50, landPos + up * (0.3 + 4.1 * u), { 1 + 1.5 * u, 0.55, 0 }, 0.1, 12
+				pos = landPos + front * dist + right * (1.2 + 4.1 * u) + up * (0.25 + 3.3 * u)
+				look = landPos + up * (0.25 + 3.72 * u)
+				mm, focus, dof, hand, lag = 50 - 7 * u, landPos + up * (0.3 + 4.1 * u), { 1 + 1.5 * u, 0.55, 0 }, 0.1, 12
 			end
 			-- the operator: a cut snaps, otherwise the aim trails a moving subject a little
 			local dt = math.max(ds / math.max(speed, 0.05), 1 / 240)

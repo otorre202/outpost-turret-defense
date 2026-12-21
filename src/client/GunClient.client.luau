@@ -40,16 +40,16 @@ player.CameraMode = Enum.CameraMode.LockFirstPerson
 -- ===== tuning =====
 -- gun pivot (bore line above the pistol grip) in camera space: low and forward,
 -- so the R15 arms reach forward/down to it (upper arms stay below the view)
--- and both grip points stay inside R15 arm reach (~1.7 studs from the shoulder)
+-- and virtual shoulders absorb any extra reach at steep camera angles
 local GUN_CAM_OFFSET = CFrame.new(0.34, -0.48, -0.70) * CFrame.Angles(math.rad(1.5), math.rad(2), 0)
 local FPS_CAMERA_OFFSET = Vector3.new(0, 0, -0.8) -- eye forward of the shoulders (HRP space)
 -- blocky R15 arms are ~1 stud thick and fill the screen this close to the eye:
 -- locally slim their width/depth while the gun is out (joints are unaffected,
 -- other players still see the normal arms)
-local ARM_THIN = 0.35
+local ARM_THIN = 0.42
 -- elbow pole directions in UpperTorso space: down, outward, a little back
-local RIGHT_POLE = Vector3.new(0.7, -1, 0.3)
-local LEFT_POLE = Vector3.new(-0.7, -1, 0.3)
+local RIGHT_POLE = Vector3.new(0.38, -1, 0.12)
+local LEFT_POLE = Vector3.new(-0.42, -1, 0.12)
 -- chest turned right, like the held pose others see (GunRig.BLADE, 40), but less so the
 -- left shoulder stays out of the camera: it brings the left hand under the barrel within
 -- R15 arm reach. The upper arms are hidden in this view (they'd fill the bottom corners).
@@ -61,10 +61,6 @@ local SWAY_RETURN = 10 -- per second
 local BOB_AMOUNT = Vector2.new(0.035, 0.025)
 local RECOIL_CAMERA_PITCH = math.rad(1.6)
 local RECOIL_CAMERA_RECOVER = math.rad(12) -- rad/sec
-local RECOIL_KICK_BACK = 0.16
-local RECOIL_KICK_PITCH = math.rad(5)
-local RECOIL_DECAY = 7
-
 -- ===== per-equip state =====
 type Equipped = {
 	tool: Tool,
@@ -300,7 +296,8 @@ player:GetAttributeChangedSignal("CurrentAmmo"):Connect(refreshBelt)
 
 -- ===== motion state =====
 local recoilPitch = 0 -- camera kick (radians), recovers over time
-local recoilKick = 0 -- 0..1 gun kick
+local shotTime = -math.huge
+local elbowOpening = 0
 local swayX, swayY = 0, 0 -- gun lag (radians)
 local bobPhase = 0
 local lastClock = os.clock()
@@ -389,7 +386,7 @@ local function playMuzzleEffects()
 	sound("FireSound")
 	GunRig.cycleBelt(e.rig, GunneryConfig.GetFireCooldown(player:GetAttribute("FireRateLevel") or 0))
 	recoilPitch = math.min(recoilPitch + RECOIL_CAMERA_PITCH, RECOIL_CAMERA_PITCH * 3)
-	recoilKick = 1
+	shotTime = os.clock()
 end
 
 -- ===== per-frame: after the camera, before render =====
@@ -423,7 +420,6 @@ local function onRender()
 	-- camera recoil kick: an additive offset the camera module overwrites next
 	-- frame, so it recovers on its own as recoilPitch decays
 	recoilPitch = math.max(0, recoilPitch - RECOIL_CAMERA_RECOVER * dt)
-	recoilKick = math.max(0, recoilKick - RECOIL_DECAY * dt)
 	if recoilPitch > 0 then
 		camera.CFrame = camera.CFrame * CFrame.Angles(recoilPitch, 0, 0)
 	end
@@ -452,11 +448,16 @@ local function onRender()
 	bobPhase += dt * (4 + speed * 0.45)
 	local bob = CFrame.new(math.sin(bobPhase) * BOB_AMOUNT.X * bobScale, -math.abs(math.cos(bobPhase)) * BOB_AMOUNT.Y * bobScale, 0)
 	local sway = CFrame.Angles(swayX, swayY, swayY * 0.6)
-	local recoil = CFrame.new(0, 0, RECOIL_KICK_BACK * recoilKick) * CFrame.Angles(RECOIL_KICK_PITCH * recoilKick, 0, 0)
+	local recoil, kickFlex = GunRig.kick(now - shotTime)
+	local breath, restFlex = GunRig.breathe(time())
+	if reloadActive or debugReloadT() then
+		breath, restFlex = CFrame.identity, 0
+	end
+	elbowOpening = kickFlex + restFlex
 
 	local grip = e.rig.grip
 	if grip then
-		local goal = camera.CFrame * GUN_CAM_OFFSET * bob * sway * stepReload() * recoil
+		local goal = camera.CFrame * GUN_CAM_OFFSET * bob * sway * breath * stepReload() * recoil
 		grip.C0 = e.upperTorso.CFrame:ToObjectSpace(goal)
 	end
 	GunRig.step(e.rig, dt)
@@ -477,7 +478,7 @@ local function solveHands()
 	local torsoCF = e.upperTorso.CFrame
 	local rootCF = torsoCF * grip.C0 * grip.C1:Inverse()
 	if e.rightArm and e.rightAtt then
-		GunRig.solveArm(e.rightArm, rootCF * e.rightAtt.CFrame, torsoCF:VectorToWorldSpace(RIGHT_POLE))
+		GunRig.solveArm(e.rightArm, rootCF * e.rightAtt.CFrame, torsoCF:VectorToWorldSpace(RIGHT_POLE + Vector3.xAxis * elbowOpening), true)
 	end
 	if e.leftArm and e.leftAtt then
 		local leftGoal = rootCF * e.leftAtt.CFrame
@@ -499,7 +500,7 @@ local function solveHands()
 				return rootCF * leftAtt.CFrame
 			end)
 		end
-		GunRig.solveArm(e.leftArm, leftGoal, torsoCF:VectorToWorldSpace(LEFT_POLE))
+		GunRig.solveArm(e.leftArm, leftGoal, torsoCF:VectorToWorldSpace(LEFT_POLE - Vector3.xAxis * elbowOpening), true)
 	end
 end
 

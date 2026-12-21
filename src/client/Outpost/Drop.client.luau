@@ -10,7 +10,7 @@
 	|-------------|---------------|-------------------------------------------|--------------------------------------------|
 	| 0 - 1.5     | ESTABLISH     | 35 mm                                     | the pod small against the planet's curve   |
 	| 1.5 - 3     | SPACE         | 85 mm, slow track                         | the pod alone, cold, heading down          |
-	| 3 - 4.4     | ENTRY         | 135 mm, rolled                            | shield heats orange, peaks in a WHITE FLASH|
+	| 3 - 4.4     | ENTRY         | 135 mm, side-on, planet edge below        | white-hot shield, plasma wake; WHITE FLASH |
 	| 4.4 - 7     | HERO WIDE     | 85 mm from the beach, focus on the pod    | live cut under the flash; the cyan braking |
 	|             |               |                                           | burn coming at you                         |
 	Look: Shared/Rules/CinematicGrade (per-shot grade, flash curve). Assets: Shared/Config/CinematicAssets
@@ -93,28 +93,47 @@ local function emitter(list: { ParticleEmitter }, parent: Instance, props: { [st
 	table.insert(list, e)
 	return e
 end
--- Reentry streaks on a capsule, placed while it sits at `pivot`: a broken-up fire tail and a long
--- smoke trail. The hot core is the flipbook plasma particles, not a trail: a solid trail read as a laser.
-local STREAKS = {
-	{ w = 1.6, life = 0.6, glow = 0.6, alpha = 0.35, taper = 0.2, tex = FIRE_TEX, color = ColorSequence.new(HEAT, Color3.fromRGB(200, 70, 20)) },
-	{ w = 1.6, life = 2.4, glow = 0, alpha = 0.4, taper = 3, tex = SMOKE_TEX, color = ColorSequence.new(Color3.fromRGB(60, 56, 52)) },
-}
-local function addStreaks(hull: BasePart, pivot: CFrame): { Trail }
-	local list = {}
-	for _, st in STREAKS do
-		local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
-		a0.Parent, a1.Parent = hull, hull
-		a0.WorldCFrame, a1.WorldCFrame = pivot * CFrame.new(-st.w, 0.6, 0), pivot * CFrame.new(st.w, 0.6, 0)
-		local tr = Instance.new("Trail")
-		tr.Attachment0, tr.Attachment1, tr.FaceCamera, tr.Enabled = a0, a1, true, false
-		tr.Texture, tr.TextureMode, tr.TextureLength = st.tex, Enum.TextureMode.Wrap, 6 -- repeats along the trail, so it breaks up
-		tr.Color, tr.Lifetime, tr.LightEmission = st.color, st.life, st.glow
-		tr.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, st.alpha), NumberSequenceKeypoint.new(0.35, math.max(st.alpha, 0.25)), NumberSequenceKeypoint.new(1, 1) })
-		tr.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, st.taper) })
-		tr.Parent = hull
-		table.insert(list, tr)
+local function cs(points: { { number } }): ColorSequence -- { time, r, g, b }
+	local k = {}
+	for _, pt in points do
+		table.insert(k, ColorSequenceKeypoint.new(pt[1], Color3.fromRGB(pt[2], pt[3], pt[4])))
 	end
-	return list
+	return ColorSequence.new(k)
+end
+local function ns(points: { { number } }): NumberSequence -- { time, value }
+	local k = {}
+	for _, pt in points do
+		table.insert(k, NumberSequenceKeypoint.new(pt[1], pt[2]))
+	end
+	return NumberSequence.new(k)
+end
+-- Re-entry wake (user reference 2026-12-20, a capsule entering the atmosphere): one smooth, continuous wake
+-- in layers, white-yellow core -> orange body -> a wide translucent pink-violet fringe (glowing air; not red,
+-- red is enemies), spreading as it ages. Trails, not Beams: a trail follows the pod's curved path.
+-- w = half width (studs), life = seconds (~107 studs/s in the entry, so the fringe runs ~9 pod lengths).
+local WAKE = {
+	{ w = 2.2, life = 0.3, glow = 1, spread = 1.3, color = cs({ { 0, 255, 250, 232 }, { 1, 255, 205, 120 } }), alpha = ns({ { 0, 0 }, { 0.5, 0.35 }, { 1, 1 } }) },
+	{ w = 3.6, life = 0.65, glow = 0.85, spread = 1.8, color = cs({ { 0, 255, 185, 90 }, { 0.5, 255, 120, 45 }, { 1, 205, 80, 70 } }), alpha = ns({ { 0, 0.15 }, { 0.6, 0.55 }, { 1, 1 } }) },
+	{ w = 5.5, life = 1.1, glow = 0.5, spread = 2.4, color = cs({ { 0, 255, 175, 150 }, { 0.4, 235, 115, 175 }, { 1, 150, 95, 205 } }), alpha = ns({ { 0, 0.55 }, { 0.5, 0.72 }, { 1, 1 } }) },
+}
+-- lower down (after the cut): a long dark smoke trail
+local SMOKE_TRAIL = { w = 1.6, life = 2.4, glow = 0, spread = 3, color = cs({ { 0, 60, 56, 52 }, { 1, 60, 56, 52 } }), alpha = ns({ { 0, 0.4 }, { 0.35, 0.4 }, { 1, 1 } }) }
+-- one trail on the capsule, its attachments placed while the pod sits at `pivot` (across the shield)
+local function addTrail(hull: BasePart, pivot: CFrame, st: any, streaks: boolean): Trail
+	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+	a0.Parent, a1.Parent = hull, hull
+	a0.WorldCFrame, a1.WorldCFrame = pivot * CFrame.new(-st.w, 0.6, 0), pivot * CFrame.new(st.w, 0.6, 0)
+	local tr = Instance.new("Trail")
+	tr.Attachment0, tr.Attachment1, tr.FaceCamera, tr.Enabled = a0, a1, true, false
+	if streaks and CinematicAssets.trailStreak ~= "" then
+		tr.Texture, tr.TextureMode = CinematicAssets.trailStreak, Enum.TextureMode.Stretch -- fine streaks along the whole wake
+	elseif not streaks then
+		tr.Texture, tr.TextureMode, tr.TextureLength = SMOKE_TEX, Enum.TextureMode.Wrap, 6
+	end
+	tr.Color, tr.Lifetime, tr.LightEmission, tr.Transparency = st.color, st.life, st.glow, st.alpha
+	tr.WidthScale = NumberSequence.new(1, st.spread)
+	tr.Parent = hull
+	return tr
 end
 
 local function lowQuality(): boolean
@@ -274,10 +293,22 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	shieldAtt.Parent = hull
 	shieldAtt.WorldCFrame = landCF * CFrame.new(0, 0.3, 0)
 	-- re-entry plasma: a bow-shock layer locked to the shield, and streaks that pour back past the hull (the pod's speed draws them out)
-	local heat = emitter(emitters, shieldAtt, { Color = ColorSequence.new(Color3.fromRGB(255, 235, 200), HEAT), LightEmission = 0.8, Rate = 0,
+	local heat = emitter(emitters, shieldAtt, { Color = ColorSequence.new(Color3.fromRGB(255, 245, 220), Color3.fromRGB(255, 200, 120)), LightEmission = 0.8, Rate = 0,
 		LockedToPart = true, Lifetime = NumberRange.new(0.12, 0.2), Speed = NumberRange.new(0, 0), Rotation = NumberRange.new(0, 360),
 		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4.2), NumberSequenceKeypoint.new(1, 5) }), -- sits on the shield and wraps it
-		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) }), EmissionDirection = Enum.NormalId.Bottom })
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) }), EmissionDirection = Enum.NormalId.Bottom })
+	-- glare around the shield rim (the stagnation glow), bigger than the pod: a billboard once CinematicAssets.flare is uploaded
+	local flare: BillboardGui? = nil
+	local flareImg: ImageLabel? = nil
+	if CinematicAssets.flare ~= "" then
+		local bb = Instance.new("BillboardGui")
+		bb.Name, bb.Size, bb.LightInfluence, bb.Brightness, bb.Enabled = "HeatFlare", UDim2.fromScale(26, 26), 0, 2, false
+		local img = Instance.new("ImageLabel")
+		img.Size, img.BackgroundTransparency, img.Image, img.ImageColor3 = UDim2.fromScale(1, 1), 1, CinematicAssets.flare, Color3.fromRGB(255, 228, 170)
+		img.Parent = bb
+		bb.Parent = shieldAtt
+		flare, flareImg = bb, img
+	end
 	local plasma = emitter(emitters, shieldAtt, { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 225, 170)), ColorSequenceKeypoint.new(0.4, HEAT), ColorSequenceKeypoint.new(1, Color3.fromRGB(140, 55, 20)) }),
 		LightEmission = 0.7, Rate = 0, Orientation = Enum.ParticleOrientation.VelocityParallel,
 		Lifetime = NumberRange.new(0.35, 0.6), Speed = NumberRange.new(30, 45), SpreadAngle = Vector2.new(14, 14),
@@ -286,9 +317,13 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local smoke = emitter(emitters, shieldAtt, { Color = ColorSequence.new(Color3.fromRGB(70, 66, 62)), Rate = 0, Lifetime = NumberRange.new(2, 3),
 		Speed = NumberRange.new(2, 4), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 7) }),
 		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) }), EmissionDirection = Enum.NormalId.Top })
-	local trails = addStreaks(hull, landCF)
-	local heatLight = Instance.new("PointLight")
-	heatLight.Color, heatLight.Range, heatLight.Brightness = HEAT, 18, 0
+	local wake = {}
+	for _, st in WAKE do
+		table.insert(wake, addTrail(hull, landCF, st, true))
+	end
+	local smokeTrail = addTrail(hull, landCF, SMOKE_TRAIL, false)
+	local heatLight = Instance.new("PointLight") -- the glow lights the hull warm white
+	heatLight.Color, heatLight.Range, heatLight.Brightness = Color3.fromRGB(255, 225, 180), 26, 0
 	heatLight.Parent = shieldAtt
 	local jets = {}
 	for _, name in { "ThrusterL", "ThrusterR" } do
@@ -316,7 +351,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	if shield then
 		local g = shield:Clone()
 		g:ClearAllChildren()
-		g.Name, g.Material, g.Color = "HeatGlow", Enum.Material.Neon, HEAT -- heat orange (not red: red is enemies); see-through, so the scorched shield shows
+		g.Name, g.Material, g.Color = "HeatGlow", Enum.Material.Neon, Color3.fromRGB(255, 225, 170) -- white-hot (reference); see-through, so the scorched shield shows
 		g.Size, g.CFrame, g.Transparency, g.CastShadow = shield.Size * 1.04, shield.CFrame, 1, false
 		g.Parent = capsule
 		heatShell = g
@@ -383,6 +418,11 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end
 		pl.CFrame = CFrame.new(0, -9000, 0)
 		local atmo = sphere(false) -- thin cyan rim of atmosphere
+		if atmo:IsA("MeshPart") then
+			pcall(function()
+				(atmo :: MeshPart).TextureID = "" -- the copied planet texture hid the glow: the rim was never cyan
+			end)
+		end
 		atmo.Name, atmo.Anchored, atmo.CanCollide, atmo.CanQuery, atmo.CanTouch, atmo.CastShadow = "Atmosphere", false, false, false, false, false
 		atmo.Size, atmo.Material, atmo.Color, atmo.Transparency, atmo.Massless = Vector3.new(335, 335, 335), Enum.Material.Neon, Color3.fromRGB(120, 200, 255), 0.86, true
 		atmo.CFrame = pl.CFrame
@@ -735,13 +775,23 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		local falling = s >= T.fallFrom and s < T.impact
 		local entering = falling and (kind ~= "full" or s >= T.space + 0.2) -- no fire in space
 		heat.Rate = if entering and s < T.braking + 0.4 then 90 else 0
-		plasma.Rate = if entering and s < T.braking + 0.4 then 140 else 0
+		-- flame licks only in the lower air (after the cut); up high it's the smooth wake (reference)
+		plasma.Rate = if entering and s >= T.reentry and s < T.braking + 0.4 then 140 else 0
 		smoke.Rate = if falling and s >= T.reentry then 15 elseif falling then 0 else (if s >= T.impact and s < T.impact + 4 then 12 else 0)
-		local streak = falling and (if kind == "full" then s > T.space + 0.3 else s > 0.05) -- the trail comes in once it burns
-		for _, tr in trails do
+		local burns = entering and s < T.braking + 0.4
+		local streak = burns and (if kind == "full" then s > T.space + 0.3 else s > 0.05) -- the wake comes in once it burns
+		for _, tr in wake do
 			tr.Enabled = streak
 		end
-		heatLight.Brightness = if entering and s < T.braking + 0.4 then 4 else 0
+		smokeTrail.Enabled = falling and s >= T.reentry and (kind ~= "full" or s > T.space + 0.3)
+		heatLight.Brightness = if burns then 7 else 0
+		if flare then
+			local fk = if kind == "full" then (if s < T.space + 0.3 then 0 else smooth((s - T.space - 0.3) / 0.8)) else 1
+			fk *= if s < T.braking then 1 else 1 - clamp01((s - T.braking) / 0.4)
+			;(flare :: BillboardGui).Enabled = burns and fk > 0.01
+			;(flare :: BillboardGui).Size = UDim2.fromScale(26 * (0.96 + 0.06 * math.sin(s * 37)), 26 * (0.96 + 0.06 * math.sin(s * 37))) -- flicker
+			;(flareImg :: ImageLabel).ImageTransparency = 1 - fk * 0.9
+		end
 		local burning = kind == "full" and s >= T.braking and s < T.impact
 		for _, j in jets do
 			j.Rate = if burning then 180 else 0
@@ -879,7 +929,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end
 		-- camera (own drop). Each shot: a lens in mm (full-frame equivalent), a focus point, a feel.
 		if own then
-			local id, pos, look, mm, roll = "", Vector3.zero, Vector3.zero, 35, 0
+			local id, pos, look, mm = "", Vector3.zero, Vector3.zero, 35
+			local basis: CFrame? = nil -- a shot that sets its own camera axes (rotation only)
 			local focus: Vector3? = nil
 			local dof = { 0, 0, 0 } -- in-focus radius, far blur, near blur
 			local hand, lag = 0.1, 0 -- handheld drift (degrees); lag > 0: the operator trails the subject
@@ -898,10 +949,16 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				pos = p - front * 150 - right * (95 - 25 * u) - up * 31 -- sun side: the low sun lights the hull
 				look, mm, hand = p, 85, 0.015
 			elseif kind == "full" and s < T.reentry then
-				-- 3 ENTRY, 135 mm: long-lens tracking, rolled; the buffeting grows with the heat
+				-- 3 ENTRY, 135 mm: long-lens tracking, side-on; the buffeting grows with the heat
 				id = "entry"
 				local u = (s - T.space) / (T.reentry - T.space)
-				pos, look, mm, roll, hand = p - right * 220 + up * 10, p - lead * 6, 135, 22, 0.03 + 0.12 * u -- sun side
+				-- user reference (2026-12-20): side-on, the pod crossing the frame right-and-down at 20 degrees, the wake
+				-- trailing up-left, the planet's edge below (placed from this frame). Built from the motion, so it holds
+				-- on any map; the path runs in the up/front plane, so `right` looks straight across it (sun side).
+				local a = math.rad(20)
+				local y0 = (-right):Cross(lead)
+				basis = CFrame.fromMatrix(Vector3.zero, lead * math.cos(a) + y0 * math.sin(a), -lead * math.sin(a) + y0 * math.cos(a))
+				pos, look, mm, hand = p - right * 300, p, 135, 0.03 + 0.12 * u
 			elseif s < T.impact then
 				-- 4 HERO WIDE (live, after the white-flash cut), 85 mm from the beach: focus on the pod, the foreground soft; the operator trails it down
 				id = "herowide"
@@ -941,7 +998,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				lagLook = lagLook:Lerp(look, 1 - math.exp(-lag * dt))
 			end
 			shotId = id
-			local cf = CFrame.lookAt(pos, lagLook) * CFrame.Angles(0, 0, math.rad(roll))
+			local cf = if basis then CFrame.new(pos) * basis else CFrame.lookAt(pos, lagLook)
+			local framed = cf -- before the handheld drift: set pieces placed from the frame don't shake with it
 			-- handheld: slow drift, plus fast rumble on the rough shots
 			local hz = if hand > 0.5 then 9 else 1.2
 			local k = math.rad(hand)
@@ -967,6 +1025,10 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 					local flat = ((p - pos) * Vector3.new(1, 0, 1)).Unit
 					-- 500 studs out (inside draw distance on low graphics), 12 degrees below the eye line
 					;(planet :: BasePart).CFrame = CFrame.new(pos + flat * 500 * math.cos(math.rad(12)) - up * 500 * math.sin(math.rad(12)))
+				elseif entering2 then
+					-- the planet's edge just under the pod in frame, 500 studs out (behind the pod at 300)
+					local r = (planet :: BasePart).Size.Y / 2
+					;(planet :: BasePart).CFrame = CFrame.new(pos + framed.LookVector * 500 - framed.UpVector * (r + 500 * math.tan(math.rad(1))))
 				else
 					(planet :: BasePart).CFrame = CFrame.new(0, -9000, 0)
 				end
@@ -975,8 +1037,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				local toPod = (p - pos).Unit
 				;(spaceLights[1].Parent :: BasePart).Position = p + toPod * 10 + up * 5 -- rim: the sun behind the pod
 				;(spaceLights[2].Parent :: BasePart).Position = p - toPod * 12 + up * 6
-				spaceLights[1].Brightness = if inSpace then 40 else 0
-				spaceLights[2].Brightness = if inSpace then 45 else 0
+				spaceLights[1].Brightness = if inSpace or entering2 then 40 else 0
+				spaceLights[2].Brightness = if inSpace or entering2 then 45 else 0
 			end
 			local g = CinematicGrade.shot(id, eu) -- tune the look in Shared/Rules/CinematicGrade
 			if atmo then
@@ -1118,8 +1180,12 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		for _, e in emitters do
 			e.TimeScale = 1
 		end
-		for _, tr in trails do
+		for _, tr in wake do
 			tr.Enabled = false -- a skip mid-fall must not streak from the sky to the ground
+		end
+		smokeTrail.Enabled = false
+		if flare then
+			(flare :: BillboardGui).Enabled = false
 		end
 		-- leave the landed capsule (and hatch) a few seconds, then sink and remove it
 		capsule:PivotTo(landCF)

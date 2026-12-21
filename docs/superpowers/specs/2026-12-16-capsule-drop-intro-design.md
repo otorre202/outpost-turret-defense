@@ -32,7 +32,7 @@ Players see their own soldier arrive: sealed in a drop capsule, falling from orb
 |---|---|
 | 0-1.5 | Establish *(user, 2026-12-20: the player is not seen until the end, so no cabin shot)*: 35 mm, the pod small against the planet's curve |
 | 1.5-3 | Space: 85 mm slow track, only your pod, cold and dark |
-| 3-4.4 | Entry *(user reference)*: 135 mm, rolled: the shield heats orange, the plasma trail comes in, and the heat peaks in a **white flash** *(user, 2026-12-20: hybrid pipeline)* |
+| 3-4.4 | Entry *(user reference photo 2026-12-20: a capsule entering the atmosphere)*: 135 mm, side-on, the pod crossing the frame right-and-down at 20 degrees; still in space (black sky, stars), the planet's curve and blue atmosphere band below. A white-yellow glare wraps the shield rim; one smooth continuous wake trails up-left: white-yellow core, orange body, a wide translucent pink-violet fringe (glowing air, not red: red is enemies); no smoke or puffs up here. No orange grade: the heat lives in the glow and the wake. The heat peaks in a **white flash** *(hybrid pipeline)* |
 | 4.4-7 | Hero wide *(live cut under the flash; replaces the chase shot, user 2026-12-20)*: 85 mm from the beach, focus on the pod, the operator trails it down through the cyan braking burn |
 | 7-7.45 (0.35x) | Hard cut closer, still at ground level, for the slam: white flash, camera punch-in, shake, a dust shockwave racing along the ground, dirt chunks and embers hanging in the air |
 | 7.45-8.6 (eject 0.5x) | Close from the side on the hatch through smoke and steam (user); the bolts flash and the hatch blasts clear |
@@ -89,7 +89,9 @@ Blender makes offline assets; Roblox plays everything live. Asset slots live in 
 | `flipbooks.fire` | grayscale flame on black, 8x8, additive (LightEmission 1) | stock fire |
 | `flipbooks.smoke` | RGBA smoke and dust, 8x8 | stock smoke |
 | `flipbooks.explosion` | fireball on black, 8x8, one shot (hatch bolts) | stock fire |
-| `entryClip` | optional pre-rendered space + entry, max 4.4 s, ends on white | live space shots if not loaded by story 2 s |
+| `flare` | glare with short rays around the shield rim, white on transparent (BillboardGui) | the particle glow only |
+| `trailStreak` | 1024x128 soft-edged wake ribbon with fine lengthwise streaks (Trail, Stretch) | a smooth hard-edged wake |
+| `entryClip` | optional pre-rendered space + entry, max 4.4 s, ends on white. **On hold** (user 2026-12-20): each video upload costs 2,000 Robux and needs ID verification, so every tweak would cost again; Blender makes assets for the live shot instead | live space shots if not loaded by story 2 s |
 | `gunRaiseAnim` | R15 draw animation for the avatar copy | coded draw pose (steps aside while an animation plays) |
 
 ### Lighting and colour

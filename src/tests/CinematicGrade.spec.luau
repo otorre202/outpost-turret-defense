@@ -32,13 +32,15 @@ return function(Shared: any)
 				t.ok(g.tint.B > g.tint.R, id .. " is cold")
 			end
 		end,
-		["entry heats from cold to white-hot exposure as it nears the cut"] = function(t)
+		["entry stays in space; the heat is in the effects, not the grade (user reference 2026-12-20)"] = function(t)
 			local a, b = G.shot("entry", 0), G.shot("entry", 1)
-			t.near(a.exposure, -0.3, 1e-6)
-			t.near(b.exposure, 1.0, 1e-6)
-			t.near(b.atmosphere, 1, 1e-6)
-			t.ok(b.tint.R > b.tint.B, "hot at the cut")
-			t.eq(a.clock, "map")
+			for _, g in { a, b } do
+				t.eq(g.clock, "night", "space sky and the planet's edge, still above the atmosphere")
+				t.eq(g.atmosphere, 0, "no map haze before the cut")
+				t.ok(math.abs(g.tint.R - g.tint.B) < 0.1, "no orange cast over the whole frame")
+			end
+			t.ok(b.exposure > a.exposure and b.exposure <= 0.6, "brightens toward the flash")
+			t.ok(b.saturation >= 0.2, "colour comes back: blue planet edge, orange-pink plasma")
 		end,
 		["live shots use the map's twilight with a warm grade"] = function(t)
 			for _, id in { "herowide", "slam", "hatch", "hero", "unknown" } do

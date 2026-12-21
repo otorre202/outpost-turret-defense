@@ -20,7 +20,7 @@ local CinematicGrade = {}
 CinematicGrade.FLASH = { rise = 0.35, hold = 0.06, decay = 0.30 }
 
 local COLD = Color3.fromRGB(232, 238, 255)
-local HOT = Color3.fromRGB(255, 214, 170)
+local NEUTRAL = Color3.fromRGB(252, 250, 248)
 local WARM = Color3.fromRGB(255, 236, 218)
 
 local function clamp01(x: number): number
@@ -49,16 +49,18 @@ function CinematicGrade.shot(id: string, u: number): Grade
 	if id == "establish" or id == "space" then
 		return { clock = "night", exposure = 0, brightness = 0, contrast = 0.35, saturation = 0.05, tint = COLD, atmosphere = 0 }
 	elseif id == "entry" then
+		-- user reference (2026-12-20): still in space, the planet's blue edge below; the heat lives in the
+		-- glow and the trail, so no orange cast and no map haze before the white-flash cut
 		local k = clamp01(u)
 		local heat = k * k * k -- builds late, peaks at the cut
 		return {
-			clock = "map",
-			exposure = lerp(-0.3, 1.0, heat),
-			brightness = lerp(0, 0.35, heat),
-			contrast = 0.35,
-			saturation = lerp(0.05, 0.2, k),
-			tint = COLD:Lerp(HOT, k),
-			atmosphere = k,
+			clock = "night",
+			exposure = lerp(-0.1, 0.5, heat),
+			brightness = lerp(0, 0.15, heat),
+			contrast = 0.3,
+			saturation = lerp(0.1, 0.25, k),
+			tint = COLD:Lerp(NEUTRAL, k),
+			atmosphere = 0,
 		}
 	end
 	-- live shots (hero wide, slam, hatch, boots, hero): the map's twilight, warm grade

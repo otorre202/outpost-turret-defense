@@ -3,19 +3,15 @@
 -- ReplicatedStorage.GunneryAssets.PlasmaMG. The old gun's six jointed parts stay, invisible, because the rig, the sounds
 -- and the muzzle hang on them; its other meshes go. New parts are named <joint>_Tideline<look>, so GunRig.buildJoints
 -- welds each to its joint and the drum follows AmmoBox in the reload.
--- Import: Assets/Plasma MG v16/Tideline_MG_v16_Gun.fbx (asset 110401825753634) as ServerStorage.TidelineGunImport.
+-- Import: Assets/Tideline Soldier v01/TidelineMG.fbx (asset 130570035848140) as ServerStorage.TidelineGunImport.
 local SS, tool = game:GetService("ServerStorage"), game:GetService("ReplicatedStorage").GunneryAssets.PlasmaMG
 local CENTRE = { -- in the gun's frame: on the bore above the grip, +X right, +Y up, muzzle -Z
-	AmmoBox_TidelineAmber = Vector3.new(0, -0.2843, -0.5304), AmmoBox_TidelineDark = Vector3.new(0, -0.3378, -0.5304),
-	AmmoBox_TidelineLight = Vector3.new(0, -0.3184, -0.5304), AmmoBox_TidelineSteel = Vector3.new(0, -0.2843, -0.5304),
-	MainReceiver_TidelineAmber = Vector3.new(0, -0.0056, -0.9557), MainReceiver_TidelineDark = Vector3.new(0, -0.0846, -0.7199),
-	MainReceiver_TidelineGlow = Vector3.new(0, -0.0057, -1.1373), MainReceiver_TidelineLight = Vector3.new(0, -0.1822, -0.771),
-	MainReceiver_TidelineSteel = Vector3.new(0, -0.0526, -0.738),
+	MainReceiver_TidelineBody = Vector3.new(0, -0.094, -0.7206), MainReceiver_TidelineGlow = Vector3.new(0, -0.0057, -1.1373),
+	AmmoBox_TidelineDrum = Vector3.new(0, -0.3264, -0.5305),
 }
-local LOOK: { [string]: { any } } = {
-	Light = { Enum.Material.SmoothPlastic, Color3.fromRGB(122, 128, 134) }, Steel = { Enum.Material.SmoothPlastic, Color3.fromRGB(64, 73, 84) },
-	Dark = { Enum.Material.SmoothPlastic, Color3.fromRGB(30, 34, 41) }, Amber = { Enum.Material.SmoothPlastic, Color3.fromRGB(206, 142, 26) },
-	Glow = { Enum.Material.Neon, Color3.fromRGB(69, 210, 245) },
+local MAPS: { [string]: { [string]: number } } = {
+	MainReceiver_TidelineBody = { ColorMap = 101187373554337, NormalMap = 83323329288534, RoughnessMap = 110174432421045, MetalnessMap = 91393165029780 },
+	AmmoBox_TidelineDrum = { ColorMap = 73355776715842, NormalMap = 139525518714195, RoughnessMap = 91781285023148, MetalnessMap = 112718917168562 },
 }
 if not SS:FindFirstChild("PlasmaMG_belt_backup") then
 	local backup = tool:Clone()
@@ -40,8 +36,18 @@ end
 local n = 0
 for name, centre in CENTRE do
 	local p = (import:FindFirstChild(name, true) :: MeshPart):Clone()
-	local look = LOOK[name:match("Tideline(%a+)$") :: string]
-	p.Material, p.Color, p.Anchored, p.CanCollide = look[1], look[2], true, false
+	p.Anchored, p.CanCollide = true, false
+	if MAPS[name] then
+		p.Material, p.Color = Enum.Material.SmoothPlastic, Color3.fromRGB(64, 73, 84) -- seen until the maps load
+		local look = Instance.new("SurfaceAppearance")
+		look.Color = Color3.fromRGB(175, 181, 190) -- paler blows out on low graphics, darker goes black on high
+		for map, id in MAPS[name] do
+			(look :: any)[map] = "rbxassetid://" .. id
+		end
+		look.Parent = p
+	else
+		p.Material, p.Color = Enum.Material.Neon, Color3.fromRGB(69, 210, 245)
+	end
 	p.CFrame = pivot * CFrame.new(centre) * CFrame.Angles(0, math.pi, 0) -- the importer turned the mesh round
 	p.Parent = tool
 	n += 1

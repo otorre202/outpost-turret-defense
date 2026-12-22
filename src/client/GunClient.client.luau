@@ -2,7 +2,7 @@
 -- GunClient — first-person (R15) controller for the Plasma Machine Gun.
 --
 --  * Locked first-person camera; the player walks freely.
---  * You see the Tideline gloves and sleeves (Shared.GunView), not your avatar's arms. They and the real gun follow
+--  * You see the Tideline block arms (Shared.GunView), not your avatar's arms. They and the real gun follow
 --    one motion, authored in Blender: the gun by re-aiming its GunGrip.C0 each frame, the drum by its AmmoBox joint.
 --    Other players see your avatar hold the gun, posed by GunHold.client.
 --  * Humanoid.CameraOffset pushes the eye forward of the shoulders.

@@ -1,6 +1,6 @@
 --!strict
--- Your own first-person arms: the Tideline gloves and sleeves, posed from the approved Blender motion
--- (Config/TidelineMotion). GunClient puts the real gun on the same motion, so gloves, gun and drum always agree.
+-- Your own first-person arms: two solid Tideline blocks, posed from the approved Blender motion
+-- (Config/TidelineMotion). GunClient puts the real gun on the same motion, so arms, gun and drum always agree.
 -- The model is ReplicatedStorage.GunneryAssets.TidelineArms, built by tools/PrepareTidelineArms.luau.
 local motion = require(script.Parent:WaitForChild("Config"):WaitForChild("TidelineMotion"))
 local Encoding = game:GetService("EncodingService")
@@ -13,7 +13,6 @@ local SHOTS = { 10, 27, 44 } -- three takes of the recoil, used in turn
 local SHOT_FRAMES = 16
 local RELOAD_FROM, RELOAD_TO = 65, 155
 local SWAP_FROM, SWAP_TO = 99, 102 -- the drum changes below the view
-local TURN = CFrame.Angles(0, math.pi, 0) -- the importer turns meshes to face the other way
 
 type Track = { CFrame }
 local tracks: { [string]: Track } = {}
@@ -50,38 +49,23 @@ function GunView.drumHidden(frame: number): boolean
 end
 
 export type View = { model: Model, pose: (view: CFrame, frame: number) -> (), destroy: () -> () }
-type Joint = { bone: Bone, rest: CFrame, back: CFrame, track: string }
+type Piece = { part: BasePart, seat: CFrame, hand: string, fore: string }
 
 -- `view` is the camera, with any sway already applied.
 function GunView.build(source: Model): View
 	local model = source:Clone()
-	local root = model:WaitForChild("RootPart") :: BasePart
-	local joints: { Joint } = {}
-	for _, d in model:GetDescendants() do
-		if d:IsA("Bone") then
-			local name = (if d.Name:sub(1, 1) == "L" then "Left" else "Right") .. d.Name:sub(2)
-			if tracks[name] then
-				local rest = root.CFrame:ToObjectSpace(d.WorldCFrame)
-				table.insert(joints, { bone = d, rest = TURN * rest, back = rest:Inverse() * TURN:Inverse(), track = name })
-			end
+	local pieces: { Piece } = {}
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") then -- stored at its place from the wrist
+			local side = p.Name:match("_(%a+)$") :: string
+			table.insert(pieces, { part = p, seat = p.CFrame, hand = side .. "Hand", fore = side .. "Fore" })
 		end
-	end
-	local glows: { [string]: BasePart } = {}
-	local seats: { [string]: CFrame } = {}
-	for _, side in { "Left", "Right" } do
-		local p = model:WaitForChild("Glow_" .. side) :: BasePart
-		glows[side], seats[side] = p, TURN * root.CFrame:ToObjectSpace(p.CFrame)
 	end
 	return {
 		model = model,
 		pose = function(view, frame)
-			root.CFrame = view * TURN
-			-- a bone moves by its track (in unturned space) around its rest place
-			for _, j in joints do
-				j.bone.Transform = j.back * GunView.sample(j.track, frame) * j.rest
-			end
-			for side, p in glows do
-				p.CFrame = view * GunView.sample(side .. "Hand", frame) * GunView.sample(side .. "Fore", frame) * seats[side]
+			for _, p in pieces do
+				p.part.CFrame = view * GunView.sample(p.hand, frame) * GunView.sample(p.fore, frame) * p.seat
 			end
 		end,
 		destroy = function()

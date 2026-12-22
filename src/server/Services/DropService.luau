@@ -202,10 +202,27 @@ function DropService.allLanded(): boolean
 	return true
 end
 
+-- Death: the soldier comes apart at the limbs. The engine's own version also breaks the armour's welds, and it falls through
+-- the ground, so StarterCharacter has BreakJointsOnDeath off.
+local function comeApart(char: Model)
+	for _, limb in char:GetChildren() do
+		local joint = limb:FindFirstChildOfClass("Motor6D")
+		if joint and limb:IsA("BasePart") then
+			joint:Destroy()
+		end
+	end
+end
+
 local function onCharacter(player: Player, char: Model)
 	char:WaitForChild("HumanoidRootPart", 10)
 	if player.Character ~= char then
 		return
+	end
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.Died:Once(function()
+			comeApart(char)
+		end)
 	end
 	if drops[player] then
 		player:SetAttribute("Dropping", true)

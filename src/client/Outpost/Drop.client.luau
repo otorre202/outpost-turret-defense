@@ -205,23 +205,11 @@ local function poseCF(pose: { [string]: Vector3 }, joint: string): CFrame
 end
 
 local function makeAvatarCopy(): Model?
-	local char = player.Character
-	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-	if not humanoid then
+	local soldier = game:GetService("StarterPlayer"):WaitForChild("StarterCharacter", 10) -- everyone wears the same suit
+	if not soldier then
 		return nil
 	end
-	local ok, desc = pcall(function()
-		return humanoid:GetAppliedDescription()
-	end)
-	if not ok then
-		return nil
-	end
-	local ok2, model = pcall(function()
-		return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
-	end)
-	if not ok2 or not model then
-		return nil
-	end
+	local model = soldier:Clone() :: Model
 	local h = model:FindFirstChildOfClass("Humanoid")
 	if h then
 		h.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None

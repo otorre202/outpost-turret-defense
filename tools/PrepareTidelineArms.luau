@@ -1,39 +1,37 @@
 --!strict
--- Run in Studio Edit (first done 2026-12-22). Builds ReplicatedStorage.GunneryAssets.TidelineArms, the first-person
--- block arms GunView poses, from the import of Assets/Tideline Soldier v01/TidelineArms.fbx (asset 129101644907921)
--- placed in ServerStorage as BlockArmsImport.
-local MAPS = { ColorMap = 93363581399693, NormalMap = 101850890404779, RoughnessMap = 107927401105882, MetalnessMap = 101882506662548 }
-local CENTRE = { -- in the hand's frame: the wrist at the origin, axes as the camera's
-	Arm_Left = Vector3.new(-0.2614, -0.161, 0.4977),
-	Arm_Right = Vector3.new(0.3866, -0.1582, 0.4617),
-	Glow_Left = Vector3.new(-0.0925, 0.1036, 0.1692),
-	Glow_Right = Vector3.new(0.1285, 0.0574, 0.1586),
+-- Run in Studio Edit after PrepareTidelineSoldier (first done 2026-12-22). Builds
+-- ReplicatedStorage.GunneryAssets.TidelineArms, the first-person arms GunView poses, from the soldier's own arm pieces:
+-- same size, same look (owner: "keep them thick like the actual avatar").
+local SEAT = { -- where the standing soldier goes in the hand's frame so his hand block ends under the gun
+	Left = CFrame.new(1.1794, -1.1999, -2.1864, 0.1363, -0.4494, -0.8829, -0.9666, -0.2557, -0.0190, -0.2172, 0.8559, -0.4693),
+	Right = CFrame.new(-1.4682, -1.5453, -1.7978, 0.0752, 0.6355, 0.7684, 0.9898, -0.1412, 0.0199, 0.1211, 0.7591, -0.6396),
 }
+local soldier = game:GetService("StarterPlayer"):FindFirstChild("StarterCharacter") :: Model
 local assets = game:GetService("ReplicatedStorage"):FindFirstChild("GunneryAssets") :: Instance
-local import = game:GetService("ServerStorage"):FindFirstChild("BlockArmsImport") :: Model
 local arms = Instance.new("Model")
 arms.Name = "TidelineArms"
-for name, centre in CENTRE do
-	local p = (import:FindFirstChild(name) :: MeshPart):Clone()
-	p.CFrame = CFrame.new(centre) * CFrame.Angles(0, math.pi, 0) -- the importer turned the mesh round
-	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
-	if name:find("^Glow") then
-		p.Material, p.Color = Enum.Material.Neon, Color3.fromRGB(69, 210, 245)
-	else
-		p.Material, p.Color = Enum.Material.SmoothPlastic, Color3.fromRGB(96, 99, 108) -- seen until the maps load
-		local look = Instance.new("SurfaceAppearance")
-		look.Color = Color3.fromRGB(140, 143, 150) -- the ship's lights blow out the plain maps
-		for map, id in MAPS do
-			(look :: any)[map] = "rbxassetid://" .. id
+for side, seat in SEAT do
+	for _, limb in { "Hand", "LowerArm", "UpperArm" } do
+		for _, glow in { "", "Glow_" } do
+			local source = soldier:FindFirstChild("Suit_" .. glow .. side .. limb) :: MeshPart?
+			if source then
+				local p = source:Clone()
+				p:ClearAllChildren()
+				local look = source:FindFirstChildOfClass("SurfaceAppearance")
+				if look then
+					look:Clone().Parent = p
+				end
+				p.Name = glow .. limb .. "_" .. side
+				p.CFrame = seat * source.CFrame
+				p.Anchored, p.CastShadow = true, false
+				p.Parent = arms
+			end
 		end
-		look.Parent = p
 	end
-	p.Parent = arms
 end
 local old = assets:FindFirstChild("TidelineArms")
 if old then
 	old:Destroy()
 end
 arms.Parent = assets
-import:Destroy()
 return #arms:GetChildren()

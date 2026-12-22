@@ -1,5 +1,5 @@
 --!strict
--- Your own first-person arms: two solid Tideline blocks, posed from the approved Blender motion
+-- Your own first-person arms: copies of the soldier's own, posed from the approved Blender motion
 -- (Config/TidelineMotion). GunClient puts the real gun on the same motion, so arms, gun and drum always agree.
 -- The model is ReplicatedStorage.GunneryAssets.TidelineArms, built by tools/PrepareTidelineArms.luau.
 local motion = require(script.Parent:WaitForChild("Config"):WaitForChild("TidelineMotion"))

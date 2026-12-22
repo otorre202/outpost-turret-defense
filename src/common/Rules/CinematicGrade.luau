@@ -30,6 +30,13 @@ local SPACE_SUN: Sun = { clock = 16, latitude = 60 }
 -- (the map's orange one painted the pod pink).
 local SPACE = { Ambient = Color3.fromRGB(13, 16, 26), OutdoorAmbient = Color3.fromRGB(13, 16, 26), Brightness = 4.5, ColorShift_Top = Color3.new(), ColorShift_Bottom = Color3.new() }
 
+-- Inside the Long Watch the room's own lamps do the work: no sun, a dim fill. ShipLight uses it while you walk around.
+CinematicGrade.INDOORS = table.freeze({
+	Ambient = Color3.fromRGB(70, 75, 88), OutdoorAmbient = Color3.fromRGB(70, 75, 88), Brightness = 0, ColorShift_Top = Color3.new(), ColorShift_Bottom = Color3.new(),
+	EnvironmentSpecularScale = 0.45, EnvironmentDiffuseScale = 0.3,
+}) :: { [string]: any }
+CinematicGrade.INDOOR_EXPOSURE = -0.55 -- added to the map's
+
 local COLD = Color3.fromRGB(232, 238, 255)
 local NEUTRAL = Color3.fromRGB(252, 250, 248)
 local WARM = Color3.fromRGB(255, 236, 218)
@@ -57,7 +64,9 @@ end
 
 -- Grade for shot `id`; `u` (0..1) is progress through the shot, used by the entry's heat ramp.
 function CinematicGrade.shot(id: string, u: number): Grade
-	if id == "launch" or id == "pass" or id == "ship" or id == "belly" then
+	if id == "board" or id == "seal" or id == "release" or id == "chase" or id == "mouth" then
+		return { clock = "map", exposure = CinematicGrade.INDOOR_EXPOSURE, brightness = 0, contrast = 0.08, saturation = 0.08, tint = NEUTRAL, atmosphere = 0, space = CinematicGrade.INDOORS }
+	elseif id == "exit" or id == "pass" then
 		return { clock = "night", exposure = 0, brightness = 0, contrast = 0.035, saturation = 0.05, tint = COLD, atmosphere = 0, sun = SPACE_SUN, space = SPACE }
 	elseif id == "entry" then
 		-- user reference (2026-12-20): still in space, the planet's blue edge below; the heat lives in the

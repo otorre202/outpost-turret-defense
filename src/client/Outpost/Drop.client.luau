@@ -5,14 +5,16 @@
 	late client joins mid-shot and a skip just ends it. Control comes back when the server clears "Dropping".
 
 	SHOT LIST (full drop: 22.5 s real, story starts at -6.5; short drop: 3 s, the ground shots compressed).
-	The space half (LAUNCH, PASS, ENTRY) is one staged place: path and cameras in Shared/Rules/DropFilm, the set in DropSet.
-	The soldier is unseen until he drops into the boots shot (user, 2026-12-20).
+	The part inside the ship is Shared/Rules/DropRide (shots, the slide) and PodRide (the real room). The space half (EXIT, PASS, ENTRY) is one staged place: path and cameras in Shared/Rules/DropFilm, the set in DropSet.
+	After the hatch shuts the soldier is unseen until he drops into the boots shot (user, 2026-12-20).
 	| story s      | shot          | lens / focus                              | idea                                       |
 	|--------------|---------------|-------------------------------------------|--------------------------------------------|
-	| -6.5 - -4.75 | LONG WATCH    | 32 -> 33 mm                               | establish the ship in orbit |
-	| -4.75 - 0    | BOARD         | 30 -> 33 mm, then 21 -> 23 mm            | board, seal and lower through the lock |
-	| 0 - 1.06     | LAUNCH        | 20 mm, inside the cradle                  | clamps snap open, the pod drops away, the sun breaks over the planet |
-	| 1.06 - 2.4   | BELLY         | 26 -> 31 mm                               | track away from the collar |
+	| -6.5 - -4.15 | BOARD         | 24 -> 28 mm, across the platform          | he runs in and climbs into the pod |
+	| -4.15 - -2.85| SEAL          | 26 -> 29 mm, close on the hatch           | it swings shut and slams |
+	| -2.85 - -1.55| RELEASE       | 22 mm, low at the rim of the pit          | the clamps let go, the pod drops out of sight |
+	| -1.55 - -0.62| CHASE         | 13 mm, right behind the engines           | down the chute after it |
+	| -0.62 - 0    | MOUTH         | 17 mm, waiting at the bottom              | the shield comes at the lens; cut |
+	| 0 - 2.4      | EXIT          | 22 -> 46 mm, just under the keel          | outside: it bursts out, the tilt after it finds the planet |
 	| 2.4 - 4.6    | PASS          | 24 -> 45 mm, fixed beside the path   | it tears past the lens and dwindles toward the light |
 	| 4.6 - 7.2    | ENTRY         | 27 -> 31 mm, close alongside, pushing in  | thin air streaks by, the shield lights up; WHITE FLASH |
 	| 7.2 - 9.8    | BEACH         | 48 -> 35 mm at a soldier's eye height  | looking up as it burns in, tilting down with it to the surf line |
@@ -39,7 +41,10 @@ local CinematicGrade = require(Shared.Rules:WaitForChild("CinematicGrade"))
 local DropFilm = require(Shared.Rules:WaitForChild("DropFilm"))
 local CinematicAssets = require(Shared:WaitForChild("Config"):WaitForChild("CinematicAssets"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
+local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
 local Yard = require(script.Parent:WaitForChild("LaunchYard"))
+local PodRide = require(script.Parent:WaitForChild("PodRide"))
+local DropRide = require(Shared.Rules:WaitForChild("DropRide"))
 local DropSet = require(script.Parent:WaitForChild("DropSet"))
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
 
@@ -295,6 +300,9 @@ type Run = { stop: () -> () }
 local ownRun: Run? = nil
 
 local function play(kind: string, spot: CFrame, startTime: number, own: boolean): Run
+	if own then
+		ShipLight.off() -- the map's own light is what gets read and put back below
+	end
 	local T = TIMES[kind] or TIMES.short
 	local mapKind = if kind == "full" then "full" else "short"
 	local landCF = spot * CFrame.new(0, -GROUND_OFFSET, 0)
@@ -553,9 +561,11 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local baseExposure = Lighting.ExposureCompensation
 	local baseClock, baseLatitude = Lighting.ClockTime, Lighting.GeographicLatitude
 	local dim = lowQuality()
-	local baseLight = { Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient, Brightness = Lighting.Brightness, ColorShift_Top = Lighting.ColorShift_Top, ColorShift_Bottom = Lighting.ColorShift_Bottom }
+	local baseLight = { Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient, Brightness = Lighting.Brightness, ColorShift_Top = Lighting.ColorShift_Top, ColorShift_Bottom = Lighting.ColorShift_Bottom,
+		EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale, EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale }
 	local mapSky = Lighting:FindFirstChildOfClass("Sky")
-	local bay: Yard.Bay? = nil
+	local ride: PodRide.Ride? = nil -- the boarding and the chute, in the real room
+	local lane: DropRide.Side = "left"
 	local carrier: Model? = nil
 	local hatchLocal = capsule:GetPivot():ToObjectSpace(hatch:GetPivot())
 	local set: DropSet.Set? = nil -- the space stage (own full drop)
@@ -668,17 +678,21 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			table.insert(grade, rays)
 		end
 		camera.CameraType = Enum.CameraType.Scriptable
-		if kind == "full" then
-			local sun = CinematicGrade.shot("launch", 0).sun :: CinematicGrade.Sun
+		if kind ~= "full" then
+			ShipLight.present(false)
+		else
+			local sun = CinematicGrade.shot("exit", 0).sun :: CinematicGrade.Sun
 			Lighting.ClockTime, Lighting.GeographicLatitude = sun.clock, sun.latitude
 			local orbit = DropSet.build(fx, g, Lighting:GetSunDirection(), STAGE_AT, lowQuality())
 			set = orbit
-			carrier = Yard.ship(fx, orbit.stage)
+			carrier = Yard.ship(fx, orbit.stage * DropFilm.SHIP)
 			local arena = Workspace:FindFirstChild("OutpostArena")
 			local spots = arena and arena:FindFirstChild("DropSpots")
 			local first = spots and spots:FindFirstChild("DropSpot1")
-			local side = if first and first:IsA("BasePart") and (first.Position - spot.Position).Magnitude > 1 then -1 else 1
-			bay = Yard.bay(fx, template, side)
+			if first and first:IsA("BasePart") and (first.Position - spot.Position).Magnitude > 1 then
+				lane = "right"
+			end
+			ride = PodRide(fx, lane, lowQuality())
 			Lighting.ClockTime, Lighting.GeographicLatitude = baseClock, baseLatitude
 			-- the war on the horizon behind the landing: standing smoke columns, each lit from below by its fire
 			for _, spec in { { -330, -210, 26 }, { -430, 40, 34 }, { -300, 250, 22 } } do
@@ -883,28 +897,25 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			set.destroy()
 			set = nil
 		end
-		local indoors = own and bay ~= nil and s >= -4.75 and s < 0
-		local bayView: CFrame? = nil
-		local bayLens = 30
+		local indoors = own and ride ~= nil and s < 0
 		if carrier then
 			if s >= DropFilm.T.pass then
 				carrier:Destroy()
 				carrier = nil
 			else
-				carrier.Parent = if s < -4.75 or s >= 1.06 then fx else nil
+				carrier.Parent = if indoors then nil else fx
 			end
 		end
-		if indoors and bay then
-			local transfer, view, lens = bay.step(s)
-			bayView, bayLens = view, lens
-			capsule:PivotTo(transfer)
-			local hinge = CFrame.new(0,10.55,-3.35)
-			local open = 1 - smooth((s + 2.82) / 0.55)
-			hatch:PivotTo(transfer * hinge * CFrame.Angles(math.rad(99) * open,0,0) * hinge:Inverse() * hatchLocal)
-		elseif bay and s >= 0 then
+		if indoors and ride then
+			local cf = ride.pod(s)
+			capsule:PivotTo(cf)
+			ride.step(s, cf)
+			local hinge = CFrame.new(0, 10.55, -3.35)
+			hatch:PivotTo(cf * hinge * CFrame.Angles(math.rad(99) * ride.hatch(s), 0, 0) * hinge:Inverse() * hatchLocal)
+		elseif ride and s >= 0 then
 			hatch:PivotTo(capsule:GetPivot() * hatchLocal)
-			bay.destroy()
-			bay = nil
+			ride.destroy()
+			ride = nil
 		end
 		local falling = staged or (s >= T.fallFrom and s < T.impact)
 		local entering = falling and (kind ~= "full" or s >= T.space + 0.2) -- no fire in space
@@ -970,9 +981,22 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			if once("space") then
 				bed = SoundRecipes.play("SpaceBed")
 			end
-			if s >= DropFilm.T.release and once("release") then
+			if indoors and s >= DropRide.T.seal + 0.42 and once("seal") then
+				SoundRecipes.play("HatchSeal")
+				shake(0.25, 0.25, now)
+			end
+			if indoors and s >= DropRide.T.release and once("release") then
 				SoundRecipes.play("CapsuleRelease")
-				shake(0.5, 0.35, now)
+				SoundRecipes.play("SteamHiss", nil, 0.6)
+				shake(0.5, 0.4, now)
+			end
+			if indoors and s >= DropRide.T.chase - 0.5 and once("ride") then
+				roar = SoundRecipes.play("ChuteRide")
+			end
+			if s >= DropFilm.T.out - 0.1 and once("exit") then
+				SoundRecipes.fade(roar, 0.15)
+				SoundRecipes.play("ChuteExit")
+				shake(1, 0.6, now)
 			end
 			if s >= DropFilm.T.pass - 0.1 and once("passby") then
 				SoundRecipes.play("PassBy")
@@ -1065,7 +1089,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end
 		-- avatar copy and gun
 		if avatar then
-			local seen = s >= T.jump or (indoors and s < -2.32)
+			local seen = s >= T.jump or (indoors and s < DropRide.T.release)
 			if seen ~= avatarSeen then
 				avatarSeen = seen
 				for _, d in (avatar :: Model):GetDescendants() do
@@ -1077,8 +1101,10 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			local root = (avatar :: Model):FindFirstChild("HumanoidRootPart") :: BasePart?
 			if root then
 				local cf, pa, pb, u = avatarAt(s)
-				if indoors and bay then
-					cf, pa, pb, u = bay.pose(s)
+				if indoors and ride and seatAtt then
+					local pod = capsule:GetPivot()
+					local seat = CFrame.new(seatAtt.WorldPosition + pod.UpVector * 0.9 - pod.LookVector * 0.4) * pod.Rotation
+					cf, pa, pb, u = ride.soldier(s, seat)
 				end
 				root.CFrame = cf
 				for name in joints do
@@ -1135,11 +1161,15 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			local dof = { 0, 0, 0 } -- in-focus radius, far blur, near blur
 			local hand, lag = 0.1, 0 -- handheld drift (degrees); lag > 0: the operator trails the subject
 			local p = capsule:GetPivot().Position
-			if bayView then
-				id, pos, basis, look, mm = "boarding", bayView.Position, bayView.Rotation, p, bayLens
-				focus, dof, hand = p + up * 6, {7,0.14,0.1}, 0.06
+			if indoors and ride then
+				local shot = DropRide.shot(s, lane)
+				local cf = ride.ship * shot.cf
+				id, pos, look, mm, hand, basis = shot.id, cf.Position, p, shot.mm, shot.hand, cf.Rotation
+				if id == "board" or id == "seal" then
+					focus, dof = p + up * 7, { 7, 0.16, 0.1 }
+				end
 			elseif set and s < T.reentry then
-				-- LAUNCH, PASS, ENTRY: DropFilm places the camera on the stage
+				-- EXIT, PASS, ENTRY: DropFilm places the camera on the stage
 				local shot = DropFilm.shot(s)
 				local cf = set.stage * shot.cf
 				id, pos, look, mm, hand, basis = shot.id, cf.Position, p, shot.mm, shot.hand, cf.Rotation
@@ -1186,7 +1216,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			shotId = id
 			local cf = if basis then CFrame.new(pos) * basis else CFrame.lookAt(pos, lagLook)
 			-- handheld: slow drift, plus fast rumble on the rough shots
-			local hz = if id == "entry" or id == "slam" then 9 else 1.2
+			local hz = if id == "entry" or id == "slam" or id == "chase" or id == "mouth" then 9 else 1.2
 			local k = math.rad(hand) * (if reduced then 0.2 else 1)
 			cf *= CFrame.Angles(math.noise(now * hz, 1.7) * k, math.noise(now * hz, 5.3) * k, math.noise(now * hz * 0.7, 9.1) * k * 0.4)
 			if now < shakeUntil then
@@ -1194,7 +1224,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				cf *= CFrame.new(math.noise(now * 25, 1) * kk, math.noise(now * 25, 2) * kk, 0)
 			end
 			camera.CFrame = cf
-			camera.Focus = CFrame.new(focus or (if set then (set.stage * CFrame.new(DropFilm.middle(s))).Position else p)) -- the engine culls and lights around the Focus: left on the ground, low graphics never drew the pod in space
+			camera.Focus = CFrame.new(focus or (if set and not indoors then (set.stage * CFrame.new(DropFilm.middle(s))).Position else p)) -- the engine culls and lights around the Focus: left on the ground, low graphics never drew the pod in space
 			camera.FieldOfView = 2 * math.deg(math.atan(12 / mm)) -- lens -> vertical field of view
 			if dofFx then
 				local d = dofFx :: DepthOfFieldEffect
@@ -1218,15 +1248,11 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			for k, v in g.space or baseLight do
 				(Lighting :: any)[k] = v
 			end
-			if id == "boarding" then
-				Lighting.Brightness = 0.45
-				Lighting.Ambient, Lighting.OutdoorAmbient = Color3.fromRGB(113,121,144), Color3.fromRGB(115,122,141)
-			elseif id == "ship" or id == "belly" then
-				local bounce = Color3.fromRGB(138,157,181)
-				Lighting.Ambient, Lighting.OutdoorAmbient = bounce, bounce
-			elseif id == "launch" then
-				-- Cold planetary bounce on the upper shell, falling off as the cradle clears.
-				local bounce = Color3.fromRGB(94, 110, 136):Lerp(Color3.fromRGB(52, 64, 82), smooth((s - 0.65) / 1.5))
+			if indoors then
+				-- the grade's own light: the room and its lamps
+			elseif id == "exit" then
+				-- Cold planetary bounce on the ship's underside, falling off as the pod leaves it.
+				local bounce = Color3.fromRGB(138, 157, 181):Lerp(Color3.fromRGB(60, 72, 92), smooth((s - 0.6) / 1.5))
 				Lighting.Ambient, Lighting.OutdoorAmbient = bounce, bounce
 			elseif id == "pass" then
 				-- Earthlight on the rear cap as the silhouette crosses the dark hemisphere.
@@ -1299,7 +1325,10 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	end)
 
 	local function stopCinematicOnly()
-		if bay then bay.destroy() bay = nil end
+		if ride then
+			ride.destroy()
+			ride = nil
+		end
 		if carrier then carrier:Destroy() carrier = nil end
 		for _, inst in { gui, skipGui, inputCtx } :: { Instance? } do
 			if inst then

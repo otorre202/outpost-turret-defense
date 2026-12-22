@@ -4,19 +4,13 @@ return function(Shared: any)
 	local F = require(Shared.Rules.DropFilm) :: any
 	local T = F.T
 	return {
-		["load both lanes through the same lock before release"] = function(t)
-			for _,side in {-1,1} do
-				local a = F.transfer(-3,side)
-				t.near(a.X,9*side,0.001,"boarding stand")
-				local b = F.transfer(-0.05,side)
-				t.near(b.X,0,0.001,"inside collar")
-				t.ok((F.transfer(0,side).Position-F.pod(0).Position).Magnitude<0.001,"aligned")
-				for i=0,120 do
-					local v=F.transfer(-2+i/60,side)
-					t.ok(v.Y>=0 and math.abs(v.X)<=9.01,"no overshoot")
-					if v.Y<5 then t.ok(math.abs(v.X)<0.01,"centred before lowering") end
-				end
-			end
+		["it starts hidden in the hull and clears the keel at T.out, at the chute's speed"] = function(t)
+			local keel = F.SHIP.Position.Y + 9.8
+			t.ok(F.position(0).Y > keel + 10, "inside at the cut")
+			t.near(F.position(T.out).Y, keel, 0.5, "the shield is in the opening")
+			t.near(F.position(0).Z, F.SHIP.Position.Z, 0.01, "in the middle of it")
+			local R = require(Shared.Rules.DropRide) :: any
+			t.near(F.speed(0), R.speed(0), 4, "no jump in speed over the cut")
 		end,
 		["entry keeps losing altitude until the flash"] = function(t)
 			local h = math.huge
@@ -49,8 +43,7 @@ return function(Shared: any)
 				end
 			end
 		end,
-		["the pod sits still until release, then only gets faster"] = function(t)
-			t.ok((F.position(T.release) - F.position(0)).Magnitude < 1e-3, "clamped")
+		["out of the ship it only gets faster"] = function(t)
 			local last = -1
 			for i = 0, 100 do
 				local v = F.speed(i / 100 * T.cut)
@@ -71,7 +64,7 @@ return function(Shared: any)
 		end,
 		["every camera sees the pod, right way in front, and stays out of the planet"] = function(t)
 			for i = 0, 72 do
-				local s = i / 72 * (T.cut - 0.01)
+				local s = T.out + i / 72 * (T.cut - T.out - 0.01) -- before that it is still in the hull
 				local shot = F.shot(s)
 				local mid = F.middle(s)
 				local rel = shot.cf:PointToObjectSpace(mid)

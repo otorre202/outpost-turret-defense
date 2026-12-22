@@ -2,11 +2,11 @@
 -- The space half of the capsule drop, staged as one real place: one flight path, a planet and a sun that
 -- never move, and cameras set around them (2026-12-21; before this the planet was re-hung on the camera
 -- every frame, so nothing travelled). Pure data and maths; Drop.client builds the set and applies the shots.
--- Stage space: the pod is released at the origin, -Y is straight down to the planet, -Z is toward the sun.
+-- Stage space: -Y is straight down to the planet, -Z is toward the sun. The boarding and the chute come first: DropRide.
 local DropFilm = {}
 
--- Story seconds. RELEASE: the clamps open. Shots: LAUNCH 0-pass, PASS pass-entry, ENTRY entry-cut (white flash).
-local T = table.freeze({ release = 0.5, pass = 2.4, entry = 4.6, cut = 7.2 })
+-- Story seconds. OUT: the shield clears the hull. Shots: EXIT 0-pass, PASS pass-entry, ENTRY entry-cut (white flash).
+local T = table.freeze({ out = 0.3, pass = 2.4, entry = 4.6, cut = 7.2 })
 DropFilm.T = T
 
 local PLANET_RADIUS = 600
@@ -38,23 +38,18 @@ local function smooth(a: number, b: number, s: number): number
 	return u * u * (3 - 2 * u)
 end
 
--- Transfer from an upright bay stand to the centre of the launch trunk.
--- The door faces -Z. Lift clear of the stand before traversing the rail.
-function DropFilm.transfer(s: number, side: number): CFrame
-	local lift = smooth(-2.08, -1.73, s)
-	local cross = smooth(-1.74, -0.82, s)
-	local down = smooth(-0.82, -0.08, s)
-	return CFrame.new(9 * side * (1 - cross), (9.5 + 1.35 * lift) * (1 - down), 0)
-		* CFrame.Angles(0, 0.35 * down, 0)
-end
+-- Where it starts, inside the hull, and where the ship hangs so its keel opening is there at T.out. START is solved so
+-- that the pass and the entry are the ones already framed and approved.
+local START = Vector3.new(0, 91.909, 1.964)
+DropFilm.SHIP = CFrame.new(0, 64.3, 1.964)
 
--- Studs per second: pushed out by the clamps, then only ever faster.
-local SPEED: { Key } = { { T.release, 0 }, { 0.9, 14 }, { 1.6, 45 }, { T.pass, 80 }, { T.entry, 110 }, { T.cut, 150 } }
+-- Studs per second: it comes out of the chute at speed, then only ever faster.
+local SPEED: { Key } = { { 0, 58 }, { T.pass, 80 }, { T.entry, 110 }, { T.cut, 150 } }
 -- Heading in degrees below level: straight down out of the bay, then a long dive over the planet's edge.
-local DIVE: { Key } = { { T.release, 90 }, { 1.4, 90 }, { 3, 45 }, { 5.1, 35 }, { T.cut, 47 } }
+local DIVE: { Key } = { { 0, 90 }, { 1.4, 90 }, { 3, 45 }, { 5.1, 35 }, { T.cut, 47 } }
 
 local STEP = 1 / 120
-local TRACK: { Vector3 } = { Vector3.zero }
+local TRACK: { Vector3 } = { START }
 for i = 1, math.ceil(T.cut / STEP) + 60 do
 	local s = (i - 0.5) * STEP
 	local a = math.rad(key(DIVE, s, true))
@@ -118,20 +113,14 @@ end
 function DropFilm.shot(s: number): Shot
 	local p = DropFilm.position(s)
 	local mid = DropFilm.middle(s)
-	if s < -4.75 then
-		local u = smooth(-6.5, -4.75, s)
-		local pos = Vector3.new(-168 + 23 * u, 201 - 20 * u, -117 + 9 * u)
-		return {id="ship", cf=aim(pos, Vector3.new(0,22,-8), Vector3.yAxis, -9 + u*3), mm=32 + u, hand=0.015}
-	elseif s >= 1.06 and s < T.pass then
-		-- Underside reverse. Begin on the marked launch collar then follow the falling shield.
-		local u = smooth(1.06, T.pass, s)
-		local pos = Vector3.new(55 - u*14,-22 - u*27,-55 + u*20)
-		return {id="belly",cf=aim(pos,mid:Lerp(Vector3.new(0,11,0),0.22*(1-u)),Vector3.yAxis,5),mm=26+5*u,hand=0.065}
-	elseif s < T.pass then
-		-- LAUNCH, 20 mm (wide enough to hold the falling pod and the sunrise together), inside the cradle right above the pod: it drops out from under us toward the dark
-		-- planet, and the camera lifts to the sun breaking over the edge
-		local pos = Vector3.new(4.1, 25.7, 5.8)
-		return { id = "launch", cf = aim(pos, mid:Lerp(pos + far(40), 0.25 * smooth(0.9, T.pass - 0.1, s)), -Vector3.zAxis, 0), mm = 20, hand = 0.12 }
+	if s < T.pass then
+		-- EXIT, 22 to 46 mm, close under the keel: we wait on the empty opening, the pod bursts out of it past the lens,
+		-- and the tilt after it finds the planet's burning edge below. The longer lens holds it as it falls away.
+		local ship = DropFilm.SHIP.Position
+		local u = smooth(0.6, T.pass, s)
+		local pos = ship + Vector3.new(21, 2 - 6 * u, 28)
+		local look = (ship + Vector3.new(0, 10, 0)):Lerp(mid, smooth(0.05, 0.6, s))
+		return { id = "exit", cf = aim(pos, look, Vector3.yAxis, 5 * u), mm = 22 + 24 * u, hand = 0.16 }
 	elseif s < T.entry then
 		-- Fixed observer off the flight line. Lead the nose on arrival and let it
 		-- pull past the pan. A longer exit lens holds scale against the limb.

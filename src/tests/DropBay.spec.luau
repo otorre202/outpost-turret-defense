@@ -14,7 +14,7 @@ return function(_Shared: any)
 				g.Parent, groups[m[1]] = kit, g
 			end
 			local p = Instance.new("Part")
-			p.Name, p.Size = name, Vector3.new(m[6], m[7], m[8]) * scale
+			p.Name, p.Size = name .. ".001", Vector3.new(m[6], m[7], m[8]) * scale -- named the way the real import came in
 			p.CFrame = CFrame.new(300, 5, 40) * CFrame.new(turn:VectorToWorldSpace(Vector3.new(m[3], m[4], m[5])) * scale)
 			p.Parent = g
 		end
@@ -49,6 +49,16 @@ return function(_Shared: any)
 					end
 				end
 				t.eq(spots, 2)
+				local solid = RaycastParams.new()
+				solid.FilterType, solid.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { ship }
+				solid.RespectCanCollide = true
+				ship.Parent = workspace
+				for x = -26, 26, 2 do
+					for z = -28, 28, 2 do
+						t.ok(workspace:Raycast(ship:GetPivot() * Vector3.new(x, 16, z), Vector3.new(0, -19, 0), solid), `a hole at {x}, {z}`)
+					end
+				end
+				ship.Parent = nil
 				local deck = ship:FindFirstChild("Deck_Plate_Deck", true) :: BasePart
 				t.near(deck.Size.X, L.meshes.Deck_Plate_Deck[6], 0.01, "size restored")
 			end)

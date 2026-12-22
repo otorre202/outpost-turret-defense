@@ -12,6 +12,15 @@ local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio", 10)) :: an
 type Layer = { id: number, volume: number, pitch: number, delay: number? }
 
 local RECIPES: { [string]: { Layer } } = {
+	HatchSeal = {
+		{ id = 9114776906, volume = 0.6, pitch = 0.95 }, -- the same clank, lighter: the door slams
+		{ id = 9118883081, volume = 0.6, pitch = 1.2, delay = 0.12 }, -- the seal takes pressure
+	},
+	ChuteRide = {
+		{ id = 9114344096, volume = 2.4, pitch = 0.6 }, -- Energy Presence 6, slowed: the tunnel's roar
+		{ id = 9114428742, volume = 0.9, pitch = 1.15 }, -- a rush of air over it
+	},
+	ChuteExit = { { id = 9126233944, volume = 1.6, pitch = 1.1 } }, -- Whoosh Slam: out of the keel
 	CapsuleRelease = { { id = 9114776906, volume = 0.9, pitch = 0.6 } }, -- Hard Metal Clanking Impact 11: the clamps let go
 	SpaceBed = {
 		{ id = 9112879951, volume = 1.4, pitch = 1 }, -- Subwoofer Ointment 1: constant deep rumble (18 s; the caller fades it)

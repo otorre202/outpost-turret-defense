@@ -25,7 +25,7 @@ return function(Shared: any)
 			end
 		end,
 		["space shots: night sky, no atmosphere, cold"] = function(t)
-			for _, id in { "launch", "pass" } do
+			for _, id in { "exit", "pass" } do
 				local g = G.shot(id, 0.5)
 				t.eq(g.clock, "night", id)
 				t.eq(g.atmosphere, 0, id)

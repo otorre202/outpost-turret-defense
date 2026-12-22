@@ -292,6 +292,16 @@ section("Upgrade Menu", function()
         end
     end
     state:GetAttributeChangedSignal("Phase"):Connect(function() if phase() == "Defeat" and dialog.isOpen() then dialog.close() end end)
+    -- The Weaponsmith's bench on the ship opens the same menu.
+    game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
+        local station = prompt.Parent
+        if not station or station.Name ~= "Gunsmith" or not station:HasTag("ShipStation") then return end
+        if phase() == "Intermission" or phase() == "Tutorial" then
+            toggleUpgrades()
+        elseif showNotice then
+            showNotice("Upgrades open between waves")
+        end
+    end)
     updateUpgrades()
 end)
 

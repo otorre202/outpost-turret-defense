@@ -1,6 +1,6 @@
 --!strict
 -- The set for the space half of the capsule drop: the planet with the war on its dark side, the sunlit edge
--- of its air, the launch cradle, ice, thin air rushing past, and the lens flare. Everything is placed once in
+-- of its air, ice, thin air rushing past, and the lens flare. Everything is placed once in
 -- DropFilm's stage and stays put; only the cameras and the pod move. Own drop, this client only.
 -- Miniature-photography rules: one hard sun, near-black fill, small loose things for scale.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -74,36 +74,6 @@ local function fires(parent: Instance, stage: CFrame): { Fire }
 	return list
 end
 
--- The cradle under the Long Watch the pod drops out of. Stand-in shapes, near-black: the ship overhaul
--- brings the real mesh. Open on the sun side, so the planet's edge shows past the pod.
-local function cradle(parent: Instance, stage: CFrame): { BasePart }
-	local function part(size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material): BasePart
-		local p = Instance.new("Part")
-		still(p)
-		p.Name, p.Size, p.CFrame, p.Color, p.Material = "Cradle", size, stage * cf, color, mat
-		p.Parent = parent
-		return p
-	end
-	for i = 0, 7 do
-		if i < 3 or i > 5 then
-			local a = CFrame.Angles(0, i * math.pi / 4, 0)
-			part(Vector3.new(8.2, 3, 2), a * CFrame.new(0, 13, 9.4), Color3.fromRGB(74, 78, 86), Enum.Material.Concrete) -- matt: on metal the sun burns a white patch
-			part(Vector3.new(9.4, 0.8, 4), a * CFrame.new(0, 11.2, 10.6), Color3.fromRGB(52, 55, 62), Enum.Material.DiamondPlate)
-			part(Vector3.new(1.2, 0.08, 0.06), a * CFrame.new(0, 14.2, 8.38), Color3.fromRGB(150, 88, 18), Enum.Material.Neon)
-		end
-	end
-	local arms = {}
-	for _, x in { -1, 1 } do
-		table.insert(arms, part(Vector3.new(4.6, 0.7, 0.9), CFrame.new(x * 6.4, 12.6, 0.6), Color3.fromRGB(58, 54, 50), Enum.Material.Metal))
-		-- the work lights, up by the lens and out of frame: the reason the pod is warm in here
-		local lamp = part(Vector3.new(0.5, 0.5, 0.5), CFrame.lookAt(Vector3.new(x * 8, 23, 7), Vector3.new(0, 4, 0)), Color3.fromRGB(40, 42, 48), Enum.Material.Metal)
-		local l = Instance.new("SpotLight")
-		l.Color, l.Range, l.Brightness, l.Angle, l.Face, l.Shadows = Color3.fromRGB(255, 200, 140), 40, if x > 0 then 9 else 3, 54, Enum.NormalId.Front, false
-		l.Parent = lamp
-	end
-	return arms
-end
-
 function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: Vector3, low: boolean): Set
 	local stage = DropFilm.stage(sun, origin)
 	local folder = Instance.new("Folder")
@@ -125,24 +95,6 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 	local centre = planet.Position
 	local plane = edgeGlow(folder)
 	local burning = fires(folder, stage)
-	local arms = cradle(folder, stage)
-	-- Each release piston purges separately. Local fixtures travel with the jaws.
-	for i, arm in arms do
-		local side = if i == 1 then -1 else 1
-		local tip = Instance.new("Attachment")
-		tip.Position = Vector3.new(-side * 1.85, 0.38, 0)
-		tip.Parent = arm
-		local lamp = Instance.new("PointLight")
-		lamp.Color = if i == 1 then Color3.fromRGB(122,191,255) else Color3.fromRGB(255,175,101)
-		lamp.Range, lamp.Brightness, lamp.Shadows, lamp.Parent = 14, 3, false, tip
-		local purge = Instance.new("ParticleEmitter")
-		purge.Name, purge.Texture, purge.Rate = "Purge", SOFT, 0
-		purge.Lifetime, purge.Speed = NumberRange.new(0.18,0.43), NumberRange.new(12,21)
-		purge.SpreadAngle, purge.Drag = Vector2.new(18,18), 4
-		purge.Color = ColorSequence.new(Color3.fromRGB(190,222,255))
-		purge.Size, purge.Transparency = NumberSequence.new(0.18,1.9), NumberSequence.new(0.27,1)
-		purge.LightInfluence, purge.LightEmission, purge.Parent = 0, 0.45, tip
-	end
 	-- A pair of recessed running lights gives the rear silhouette a scale cue
 	-- against the night side. Both travel with the capsule, never the lens.
 	local markers: {BasePart} = {}
@@ -157,11 +109,6 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 		spill.Parent = marker
 		table.insert(markers, marker)
 	end
-	local armRest = {}
-	for i, a in arms do
-		armRest[i] = a.CFrame
-	end
-
 	-- a weak cool fill on the camera's side, so the pod's near face reads against the black
 	local fillPart = Instance.new("Part")
 	still(fillPart)
@@ -170,10 +117,10 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 	fill.Color, fill.Range, fill.Angle, fill.Face = Color3.fromRGB(205, 215, 235), 60, 55, Enum.NormalId.Front
 	fill.Parent, fillPart.Parent = fillPart, folder
 
-	-- frost and gas shaken loose as the clamps open: drifts, never falls
+	-- frost and gas blown out of the keel with the pod: drifts, never falls
 	local vent = Instance.new("Part")
 	still(vent)
-	vent.Name, vent.Transparency, vent.Size, vent.CFrame = "Vent", 1, Vector3.new(9, 1, 9), stage * CFrame.new(0, 11, 0)
+	vent.Name, vent.Transparency, vent.Size, vent.CFrame = "Vent", 1, Vector3.new(9, 1, 9), stage * DropFilm.SHIP * CFrame.new(0, 11, 0)
 	vent.Parent = folder
 	local ice = Instance.new("ParticleEmitter")
 	ice.Texture, ice.Rate, ice.LightEmission, ice.LightInfluence, ice.Brightness = SOFT, 0, 1, 0, 4
@@ -230,10 +177,10 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 		local pod = stage * DropFilm.pod(s)
 		for i,marker in markers do
 			marker.CFrame = pod * CFrame.new(if i == 1 then -3.32 else 3.32, 13.63, -0.08)
-			marker.Transparency = if s < T.release then 0.45 else 0
+			marker.Transparency = 0
 		end
 		fillPart.CFrame = CFrame.lookAt(mid + (cam.Position - mid).Unit * 16 + (if s < T.pass then cam.RightVector * 7 + cam.UpVector * 3 else cam.UpVector * 9 - cam.RightVector * 7), mid)
-		fill.Brightness = if s < T.pass then 6.0 - 2.0 * math.clamp(s - T.release, 0, 1) elseif s < T.entry then 4.2 else 1.55
+		fill.Brightness = if s < T.pass then 6.0 - 2.0 * math.clamp(s - T.out, 0, 1) elseif s < T.entry then 4.2 else 1.55
 		for _, f in burning do
 			local n = math.noise(s * (if f.flash then 9 else 3), f.seed)
 			if (f.part.Position - cam.Position).Magnitude < 200 then
@@ -242,20 +189,10 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 			end
 			f.part.Transparency = if f.flash then (if n > 0.28 then 0 else 1) else 0.25 - n * 0.6
 		end
-		if s >= T.release and s < T.pass then
-			if not released then
-				released = true
-				for _, arm in arms do
-					local purge = arm:FindFirstChild("Purge", true)
-					if purge and purge:IsA("ParticleEmitter") then purge:Emit(if low then 5 else 12) end
-				end
-				ice:Emit(if low then 40 else 140)
-				gas:Emit(if low then 14 else 34)
-			end
-			local u = math.clamp((s - T.release) / 0.22, 0, 1)
-			for i, a in arms do
-				a.CFrame = armRest[i] * CFrame.new((if i == 1 then -3.2 else 3.2) * (1 - (1 - u) ^ 3), 0, 0)
-			end
+		if s >= T.out - 0.05 and s < T.pass and not released then
+			released = true
+			ice:Emit(if low then 40 else 140)
+			gas:Emit(if low then 14 else 34)
 		end
 		local thin = if s < T.entry then 0 else math.clamp((s - T.entry - 0.3) / 1.6, 0, 1)
 		air.Rate = thin * (if low then 25 else 90)

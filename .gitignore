@@ -9,3 +9,6 @@ sourcemap.json
 
 # Claude plan scratch (ledgers, briefs)
 .superpowers/
+
+# Temporary Studio preview of imported models
+src/tests/Tools/BayKit/

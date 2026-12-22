@@ -95,6 +95,36 @@ local function settleIdle()
 	setPhase(if needsTutorial then "Tutorial" else "Intermission")
 end
 
+-- Stop whatever is running and go back to waiting, at the last wave survived.
+local function standDown()
+	run += 1
+	table.clear(ready)
+	RobotSpawner.clear()
+	state:SetAttribute("Paused", false)
+	state:SetAttribute("TutorialActive", false)
+	state:SetAttribute("WaveTimeLeft", 0)
+	state:SetAttribute("OutpostHealth", CORE_MAX)
+	setPhase("Intermission")
+	settleIdle()
+end
+
+local function aboardMap(): { [number]: boolean }
+	local aboard: { [number]: boolean } = {}
+	for _, p in present() do
+		aboard[p.UserId] = DropService.aboard(p)
+	end
+	return aboard
+end
+
+-- Nobody left on the planet: the wave is called off, or it would beat an empty outpost.
+local function callOffIfAbandoned()
+	local ids = presentIds()
+	if phase() == "Wave" and #ids > 0 and PhaseRules.deployMode(aboardMap(), ids) == "gather" then
+		standDown()
+		notifyAll("You're back aboard the Long Watch. Press Deploy to try the wave again.")
+	end
+end
+
 local function defeat()
 	run += 1
 	RobotSpawner.clear()
@@ -289,10 +319,6 @@ local function onDeploy(player: Player)
 		Net.fireClient(player, "UINotice", "Loading your save, try again in a moment.")
 		return
 	end
-	local aboard: { [number]: boolean } = {}
-	for _, p in present() do
-		aboard[p.UserId] = DropService.aboard(p)
-	end
 	local ids = presentIds()
 	local betweenWaves = PhaseRules.canStart(phase(), false)
 	if betweenWaves and PhaseRules.allReady(ready, ids) then
@@ -301,7 +327,7 @@ local function onDeploy(player: Player)
 	if betweenWaves then
 		ready[player.UserId] = true -- pressing Deploy counts as ready for the next wave
 	end
-	if PhaseRules.deployMode(aboard, ids) == "now" or not betweenWaves then
+	if PhaseRules.deployMode(aboardMap(), ids) == "now" or not betweenWaves then
 		DropService.deploy(player) -- join the partner on the planet
 		beginWhenLanded()
 	elseif PhaseRules.allReady(ready, ids) then
@@ -369,13 +395,7 @@ local function onRestartRun(_player: Player)
 	if phase() ~= "Defeat" then
 		return
 	end
-	run += 1
-	table.clear(ready)
-	RobotSpawner.clear()
-	state:SetAttribute("OutpostHealth", CORE_MAX)
-	state:SetAttribute("Wave", 0)
-	setPhase("Intermission")
-	settleIdle()
+	standDown() -- defeat already set everyone's run back to wave 0
 	for _, player in present() do
 		DropService.returnToShip(player) -- "Play again": back aboard the Long Watch
 	end
@@ -400,20 +420,27 @@ function PhaseService:Start()
 	DataService.onLoaded:Connect(function()
 		settleIdle()
 	end)
+	local function watch(player: Player)
+		player:GetAttributeChangedSignal("Aboard"):Connect(function()
+			if DropService.aboard(player) then
+				ready[player.UserId] = nil -- they press Deploy again
+				callOffIfAbandoned()
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, p in present() do
+		watch(p)
+	end
 	Players.PlayerRemoving:Connect(function(player)
 		ready[player.UserId] = nil
 		task.defer(function() -- after the player is gone from GetPlayers()
 			if #present() == 0 then
-				run += 1
-				table.clear(ready)
-				RobotSpawner.clear()
-				state:SetAttribute("Paused", false)
-				state:SetAttribute("TutorialActive", false)
-				state:SetAttribute("OutpostHealth", CORE_MAX)
-				setPhase("Intermission")
+				standDown()
 				return
 			end
 			settleIdle()
+			callOffIfAbandoned() -- the one who left may have been the last on the ground
 			launchIfReady() -- the remaining players may all be ready now, aboard or landed (Review Focus 5)
 		end)
 	end)

@@ -6,7 +6,7 @@
 -- never hold anyone up. Clients only animate (Outpost/Drop.client).
 -- Player attributes: Dropping (true while held), DropSkippable (skip button allowed),
 -- DropKind ("full" | "short"), DropStart (server time the drop began) and Aboard (on the
--- Long Watch, waiting to deploy). Players arrive aboard; PhaseService decides when they deploy.
+-- Long Watch, waiting to deploy). Players arrive aboard, and wake up aboard after dying; PhaseService decides when they deploy.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
@@ -210,8 +210,8 @@ local function onCharacter(player: Player, char: Model)
 	if drops[player] then
 		player:SetAttribute("Dropping", true)
 		hold(player) -- a respawn mid-drop stays out of sight until the capsule lands
-	elseif aboard[player] then
-		toShip(player)
+	else
+		toShip(player) -- arriving, or died on the planet (ship loop spec: "back on the ship")
 	end
 end
 

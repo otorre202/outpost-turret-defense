@@ -15,8 +15,8 @@ local RECIPES: { [string]: { Layer } } = {
 	CapsuleRelease = { { id = 9114776906, volume = 0.9, pitch = 0.6 } }, -- Hard Metal Clanking Impact 11: the clamps let go
 	SpaceBed = {
 		{ id = 9112879951, volume = 1.4, pitch = 1 }, -- Subwoofer Ointment 1: constant deep rumble (18 s; the caller fades it)
-		{ id = 9114344096, volume = 1.2, pitch = 0.7 }, -- Energy Presence 6: rumble pass-by
 	},
+	PassBy = { { id = 9114344096, volume = 2.2, pitch = 0.8 } }, -- Energy Presence 6: rumble pass-by
 	CapsuleReentry = { { id = 9114428742, volume = 1.6, pitch = 0.75 } }, -- Fireball Burning Whoosh By 1
 	CapsuleBurn = { { id = 9114431677, volume = 1.8, pitch = 0.9 } }, -- Fire Burst 2: rumbling air release
 	CapsuleImpact = {
@@ -44,6 +44,7 @@ local RECIPES: { [string]: { Layer } } = {
 local LEAD_IN: { [number]: number } = {
 	[9114776906] = 2.42,
 	[9126233944] = 0.75,
+	[9114344096] = 2.35,
 	[9120730275] = 0.8,
 	[9118768545] = 0.17,
 	[9113469641] = 0.88,

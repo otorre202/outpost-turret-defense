@@ -25,13 +25,14 @@ return function(Shared: any)
 			end
 		end,
 		["space shots: night sky, no atmosphere, cold"] = function(t)
-			for _, id in { "establish", "space" } do
+			for _, id in { "launch", "pass" } do
 				local g = G.shot(id, 0.5)
 				t.eq(g.clock, "night", id)
 				t.eq(g.atmosphere, 0, id)
 				t.ok(g.tint.B > g.tint.R, id .. " is cold")
 				t.ok(g.sun ~= nil and g.contrast <= 0.2, id .. ": a real sun on the hull, and shadows that aren't crushed to black")
-				t.ok(g.exposure >= 0.2, id .. ": lifted, or Realistic lighting loses the heat shield in the dark")
+				t.ok(g.space.Ambient.B < 0.15 and g.space.Brightness >= 4, id .. ": one hard sun on black")
+				t.eq(g.space.ColorShift_Top, Color3.new(), id .. ": the map's orange shift doesn't tint the pod")
 			end
 		end,
 		["entry stays in space; the heat is in the effects, not the grade (user reference 2026-12-20)"] = function(t)
@@ -49,6 +50,7 @@ return function(Shared: any)
 				local g = G.shot(id, 0)
 				t.eq(g.clock, "map", id)
 				t.eq(g.sun, nil, id .. " keeps the map's own sun")
+				t.eq(g.space, nil, id .. " keeps the map's own light")
 				t.ok(g.exposure <= 0, id .. " is never pushed brighter than the map")
 				t.eq(g.atmosphere, 1, id)
 				t.ok(g.tint.R >= g.tint.B, id .. " is warm")

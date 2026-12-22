@@ -39,6 +39,18 @@ Players see their own soldier arrive: sealed in a drop capsule, falling from orb
 | 8.6-9.5 | Boots: 35 mm on the ground with part of the pod behind; the soldier (first seen here) drops into frame and all you see are his boots (user) |
 | 9.5-12 | Hero: focus pulls from the boots to the face as the camera cranes up (35 -> 50 mm); he rises and raises his weapon toward the enemy, turned 30 degrees so the rifle reads in profile; then first person |
 
+**Cinema pass (user, 2026-12-21: "the flow of the craft in space needs to make sense, camera angles, positions, distance, focal length")** replaces everything before the slam and moves the rest 2.8 s later. The full drop is now 16 s real, 14.8 s story (control limit 21 s). The old space shots hung the planet on the camera and used 85-135 mm lenses, so nothing travelled and the stars turned into blobs. Space is now one real place (`Shared/Rules/DropFilm` = flight path and cameras, `client/Outpost/DropSet` = the set): one path, one sun, one planet, all fixed; only the pod and the cameras move.
+
+| Story time | Shot |
+|---|---|
+| 0-2.4 | Launch: 20 mm inside the cradle, right above the pod. The clamps snap open at 0.5, ice shakes loose, the pod drops away toward the dark planet and the sun breaks over its edge |
+| 2.4-4.6 | Pass: 28 mm, a camera hanging still beside the path. The pod tears past the lens and dwindles toward the sunrise; fires and gun flashes on the dark side show where it is going |
+| 4.6-7.2 | Entry: 27 to 31 mm flying close alongside, pushing in as the heat builds: thin air, glowing shield, bow shock, flames along the hull, wake. White flash at 7.2 |
+| 7.2-9.8 | Beach: 28 to 35 mm at a soldier's eye height, 112 studs out, wet rocks by the lens, smoke columns on the horizon; tilts down with the pod through the cyan burn |
+| 9.8 on | Slam, hatch (bolts at 11), boots (11.4), hero (12.3) as in the table above, 2.8 s later |
+
+Rules from this pass: put the camera in the world, never the world on the camera. A wide lens close to the subject makes it huge and keeps the stars small. One hard sun, near-black fill, small loose things for scale. In space the brightness stays 0 (lifting it turns black to grey); push with exposure. On phones the set's lamps and far glow are culled, so ambient is raised and the edge glow hangs 320 studs from the lens.
+
 Sound *(2026-12-21)*: clamps release and a deep rumble in space, the re-entry roar, near silence at the white flash, the braking burn, 0.15 s of silence, then the slam, falling dirt, steam, bolts, boots, the gun being readied. Your own drop plays flat (the cameras sit up to 300 studs away); a partner's pod is heard from where it is.
 
 Cinematography rules *(2026-12-20, "AAA")*: every shot has a lens (full-frame mm -> field of view), per-shot depth of field (off on low graphics), eased moves with lens-scaled handheld drift, an operator that trails moving subjects, and per-shot exposure and grade. Map lighting is the spec's twilight (sun just above the horizon, cool ambient, warm haze), so the cutscene and play match.
@@ -62,7 +74,7 @@ Cinematography rules *(2026-12-20, "AAA")*: every shot has a lens (full-frame mm
 - Each player has their own landing spot, so co-op players no longer spawn on top of each other. You see your teammate's capsule land.
 - No wave can start until everyone present has landed. The server times this itself, so a frozen or slow player can't block the other one.
 - While dropping you can't move or shoot.
-- If anything fails to load, the player still gets control after 18 s at most.
+- If anything fails to load, the player still gets control after 21 s at most.
 - The empty capsule sinks into the ground after a few seconds.
 
 ## Look (approved by the user, 2026-12-17)
@@ -92,7 +104,7 @@ Blender makes offline assets; Roblox plays everything live. Asset slots live in 
 | `flipbooks.smoke` | RGBA smoke and dust, 8x8 | stock smoke |
 | `flipbooks.explosion` | fireball on black, 8x8, one shot (hatch bolts) | stock fire |
 | `flare` | glare with short rays around the shield rim, white on transparent (BillboardGui) | the particle glow only |
-| `trailStreak` | 1024x128 soft-edged wake ribbon with fine lengthwise streaks (Trail, Stretch) | a smooth hard-edged wake |
+| `trailStreak` | 1024x128 soft-edged wake ribbon with fine lengthwise streaks (Trail, Stretch) | sixteen faint trails inside each other |
 | `entryClip` | optional pre-rendered space + entry, max 4.4 s, ends on white. **On hold** (user 2026-12-20): each video upload costs 2,000 Robux and needs ID verification, so every tweak would cost again; Blender makes assets for the live shot instead | live space shots if not loaded by story 2 s |
 | `gunRaiseAnim` | R15 draw animation for the avatar copy | coded draw pose (steps aside while an animation plays) |
 
@@ -101,14 +113,14 @@ Per-shot values live in `Shared/Rules/CinematicGrade` (tested). Exposure is adde
 
 | Shot (story s) | Clock | Exposure | CC brightness / contrast / saturation | Tint | Atmosphere |
 |---|---|---|---|---|---|
-| Establish, space (0-2.4) | own sun (16 h, latitude 60) | 0.35 | 0 / 0.1 / 0.05 | 232,238,255 | off |
-| Entry (2.4-4.4) | own sun | -0.1 -> +0.5 (u^3) | 0 -> 0.15 / 0.2 / 0.1 -> 0.25 | cold -> neutral | off |
-| Live wide shots (4.4-8.6) | map (twilight) | 0 | 0.02 / 0.1 / 0.12 | 255,236,218 | full |
-| Boots and hero (8.6 on) | map (twilight) | -0.3 | 0 / 0.08 / 0.1 | 255,236,218 | full |
+| Launch, pass (0-4.6) | own sun, light 4.5, ambient 13,16,26 | -0.2 | 0 / 0.1 / 0.05 | 232,238,255 | off |
+| Entry (4.6-7.2) | as above | -0.2 -> +0.4 (u^3) | 0 / 0.2 / 0.1 -> 0.25 | cold -> neutral | off |
+| Live wide shots (7.2-11.4) | map (twilight) | 0 | 0.02 / 0.1 / 0.12 | 255,236,218 | full |
+| Boots and hero (11.4 on) | map (twilight) | -0.3 | 0 / 0.08 / 0.1 | 255,236,218 | full |
 
 Set `Camera.Focus` to the subject every frame: the engine draws and lights around the Focus, so with it left on the ground low graphics never drew the pod in space. Judge every shot at graphics level 1 and at a high level.
 
-White flash (overlay opacity, cut c = 4.4): rise u^3 over 0.35 s, hold 1 for 0.06 s (the cut happens under white), decay (1-u)^2 over 0.30 s.
+White flash (overlay opacity, cut c = 7.2): rise u^3 over 0.22 s, hold 1 for 0.06 s (the cut happens under white), decay (1-u)^2 over 0.30 s.
 
 Glow rules: only parts with heat or power glow (cyan player tech, orange heat, red enemies and damage only). No large opaque Neon: the heat shell is a tint, at most 0.22 opaque (0.48 still read as a solid orange cap under bloom and the entry exposure). Particle LightEmission at most 0.8 (sparks and additive flipbooks excepted), about 60 visible per emitter at most. Roblox has no HDRI: the Sky and ambient are the environment.
 

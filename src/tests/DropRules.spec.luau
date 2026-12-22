@@ -25,26 +25,26 @@ return function(Shared: any)
 			t.eq(DropRules.kind(seenIntro, "join", "Intermission"), "full")
 			t.eq(DropRules.canSkip(seenIntro), false)
 		end,
-		["durations match the spec and stay under the 18 s control limit"] = function(t)
-			t.eq(DropRules.DURATION.full, 13.2) -- 0.8 s less standing around at the end (2026-12-21)
+		["durations match the spec and stay under the 21 s control limit"] = function(t)
+			t.eq(DropRules.DURATION.full, 16) -- the space half got 2.8 s more, so each shot can be read (2026-12-21)
 			t.eq(DropRules.DURATION.short, 3)
-			t.eq(DropRules.MAX_WAIT, 18)
+			t.eq(DropRules.MAX_WAIT, 21)
 			t.ok(DropRules.DURATION.full < DropRules.MAX_WAIT, "full drop ends before the hard limit")
 		end,
-		["slow motion: story time 7 (the slam) lands on IMPACT, and the shots end inside the drop"] = function(t)
+		["slow motion: story time 9.8 (the slam) lands on IMPACT, and the shots end inside the drop"] = function(t)
 			t.eq(DropRules.storyTime("full", 0), 0)
-			t.ok(math.abs(DropRules.storyTime("full", DropRules.IMPACT.full) - 7) < 0.01, "slam at story 7")
+			t.ok(math.abs(DropRules.storyTime("full", DropRules.IMPACT.full) - 9.8) < 0.01, "slam at story 9.8")
 			t.ok(math.abs(DropRules.storySpeed("full", DropRules.IMPACT.full - 0.05) - 1) < 0.01, "the pod comes in at full speed")
 			t.ok(math.abs(DropRules.storySpeed("full", DropRules.IMPACT.full + 0.05) - 0.35) < 0.01, "slow motion starts on contact")
-			t.ok(math.abs(DropRules.storySpeed("full", 9.4) - 0.5) < 0.01, "hatch eject plays at 0.5x")
+			t.ok(math.abs(DropRules.storySpeed("full", 12.2) - 0.5) < 0.01, "hatch eject plays at 0.5x")
 			t.ok(math.abs(DropRules.storySpeed("full", 3) - 1) < 0.01, "the fall is real time")
 			local last = -1
-			for i = 0, 140 do
+			for i = 0, 170 do
 				local s = DropRules.storyTime("full", i / 10)
 				t.ok(s >= last, "story time never runs backwards")
 				last = s
 			end
-			t.ok(math.abs(DropRules.storyTime("full", DropRules.DURATION.full) - 11.96) < 0.01, "story ends at 11.96")
+			t.ok(math.abs(DropRules.storyTime("full", DropRules.DURATION.full) - 14.76) < 0.01, "story ends at 14.76")
 			t.eq(DropRules.storyTime("short", 2), 2)
 			t.eq(DropRules.IMPACT.short, 0.5)
 		end,

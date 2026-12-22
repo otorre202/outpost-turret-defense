@@ -13,6 +13,7 @@ export type Grade = {
 	tint: Color3,
 	atmosphere: number, -- 0..1 of the map's Atmosphere density and haze
 	sun: Sun?, -- space shots: their own sun (used with the space sky); nil keeps the map's
+	space: { [string]: any }?, -- space shots: Lighting properties for one hard white sun on black; nil keeps the map's
 }
 export type Sun = { clock: number, latitude: number }
 
@@ -20,11 +21,14 @@ local CinematicGrade = {}
 
 -- White flash, in story seconds around the cut: ease-in rise (heat building), a short hold
 -- of full white so the cut happens unseen, then a fast ease-out decay into the live shot.
-CinematicGrade.FLASH = { rise = 0.35, hold = 0.06, decay = 0.30 }
+CinematicGrade.FLASH = { rise = 0.22, hold = 0.06, decay = 0.30 }
 
--- High and on the camera's side, so the hull reads and the planet gets a day and a night side. The map's
--- own low sun left the pod black.
+-- Any sun above the world's horizon works: DropFilm turns the whole stage so this one sits on the planet's edge.
 local SPACE_SUN: Sun = { clock = 16, latitude = 60 }
+
+-- Almost no fill: the contrast is what makes the pod look big and the planet look like a mass. No colour shift
+-- (the map's orange one painted the pod pink).
+local SPACE = { Ambient = Color3.fromRGB(13, 16, 26), OutdoorAmbient = Color3.fromRGB(13, 16, 26), Brightness = 4.5, ColorShift_Top = Color3.new(), ColorShift_Bottom = Color3.new() }
 
 local COLD = Color3.fromRGB(232, 238, 255)
 local NEUTRAL = Color3.fromRGB(252, 250, 248)
@@ -53,8 +57,8 @@ end
 
 -- Grade for shot `id`; `u` (0..1) is progress through the shot, used by the entry's heat ramp.
 function CinematicGrade.shot(id: string, u: number): Grade
-	if id == "establish" or id == "space" then
-		return { clock = "night", exposure = 0.35, brightness = 0, contrast = 0.1, saturation = 0.05, tint = COLD, atmosphere = 0, sun = SPACE_SUN }
+	if id == "launch" or id == "pass" then
+		return { clock = "night", exposure = -0.2, brightness = 0, contrast = 0.1, saturation = 0.05, tint = COLD, atmosphere = 0, sun = SPACE_SUN, space = SPACE }
 	elseif id == "entry" then
 		-- user reference (2026-12-20): still in space, the planet's blue edge below; the heat lives in the
 		-- glow and the trail, so no orange cast and no map haze before the white-flash cut
@@ -62,13 +66,14 @@ function CinematicGrade.shot(id: string, u: number): Grade
 		local heat = k * k * k -- builds late, peaks at the cut
 		return {
 			clock = "night",
-			exposure = lerp(-0.1, 0.5, heat),
-			brightness = lerp(0, 0.15, heat),
+			exposure = lerp(-0.2, 0.4, heat),
+			brightness = 0, -- exposure does the push: lifted brightness turns the black of space grey
 			contrast = 0.2,
 			saturation = lerp(0.1, 0.25, k),
 			tint = COLD:Lerp(NEUTRAL, k),
 			atmosphere = 0,
 			sun = SPACE_SUN,
+			space = SPACE,
 		}
 	elseif id == "hero" then
 		-- a close-up beside the rim light: hold it back, or a light avatar clips to white

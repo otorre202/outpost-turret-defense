@@ -344,15 +344,10 @@ function Build.build(kitRoot: Instance): (Model, string)
 	if planetSrc and planetSrc:IsA("BasePart") then
 		local planet = planetSrc:Clone()
 		planet.Name, planet.Anchored, planet.CanCollide, planet.CanQuery, planet.CanTouch, planet.CastShadow = "Planet", true, false, false, false, false
-		planet.Size, planet.CFrame, planet.Parent = Vector3.one * 210, O * CFrame.new(26, -72, -150) * CFrame.Angles(0.5, 1.2, 0.2), out
-		if planet:IsA("MeshPart") then -- lit by its own map: no lamp reaches this far and the sun is off aboard
-			local skin = Instance.new("SurfaceAppearance") :: any
-			skin.ColorMap, skin.EmissiveMaskContent = planet.TextureID, Content.fromUri(planet.TextureID)
-			skin.EmissiveStrength, skin.EmissiveTint, skin.Parent = 1.3, Color3.fromRGB(150, 190, 255), planet
-		end
+		planet.Size, planet.CFrame, planet.Parent = Vector3.one * 210, O * CFrame.new(26, -72, -150) * CFrame.lookAt(Vector3.zero, Vector3.new(-0.15, 0.66, 0.74)) * CFrame.lookAt(Vector3.zero, require(ReplicatedStorage.Shared.Config.CinematicAssets).planetFace):Inverse(), out
 		local sun = drop("PlanetSun", CFrame.lookAt(Vector3.new(-45, 30, -75), Vector3.new(20, 10, -90)), Vector3.one)
 		local ray = Instance.new("SpotLight")
-		ray.Range, ray.Angle, ray.Brightness, ray.Color, sun.Transparency, ray.Parent = 60, 120, 4, Color3.fromRGB(255, 236, 210), 1, sun
+		ray.Range, ray.Angle, ray.Brightness, ray.Color, sun.Transparency, ray.Parent = 60, 120, 2.5, Color3.fromRGB(255, 236, 210), 1, sun
 		local glow = Instance.new("PointLight")
 		glow.Color, glow.Range, glow.Brightness = Color3.fromRGB(120, 180, 255), 30, 2
 		local gp = drop("PlanetShine", CFrame.new(0, 9, -37), Vector3.one)

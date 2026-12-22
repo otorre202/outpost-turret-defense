@@ -41,7 +41,9 @@ player.CameraMode = Enum.CameraMode.LockFirstPerson
 -- gun pivot (bore line above the pistol grip) in camera space: low and forward,
 -- so the R15 arms reach forward/down to it (upper arms stay below the view)
 -- and virtual shoulders absorb any extra reach at steep camera angles
-local GUN_CAM_OFFSET = CFrame.new(0.34, -0.48, -0.70) * CFrame.Angles(math.rad(1.5), math.rad(2), 0)
+-- The same place on screen as the approved v16 study (this gun is 3/4 its size, so 3/4 as far away): no jump when the
+-- study takes over in Studio.
+local GUN_CAM_OFFSET = CFrame.new(0.771, -0.371, -1.196) * CFrame.Angles(math.rad(0.37), math.rad(10.3), 0)
 local FPS_CAMERA_OFFSET = Vector3.new(0, 0, -0.8) -- eye forward of the shoulders (HRP space)
 -- blocky R15 arms are ~1 stud thick and fill the screen this close to the eye:
 -- locally slim their width/depth while the gun is out (joints are unaffected,
@@ -287,13 +289,6 @@ local function reloadT(): number
 	return debugReloadT() or (time() - reloadStart) * (GunReload.REF_DURATION / math.max(reloadDuration, 0.1))
 end
 
--- ===== belt visibility (an empty magazine has no belt left) =====
-local function refreshBelt()
-	local e = equipped
-	if e and not reloadActive then GunRig.setBeltVisible(e.rig, ammo() > 0) end
-end
-player:GetAttributeChangedSignal("CurrentAmmo"):Connect(refreshBelt)
-
 -- ===== motion state =====
 local recoilPitch = 0 -- camera kick (radians), recovers over time
 local shotTime = -math.huge
@@ -315,13 +310,7 @@ end)
 local function onMarker(name: string)
 	local snd = GunReload.MARKER_SOUNDS[name]
 	if snd then sound(snd) end
-	local e = equipped
-	if name == "MagSwap" then
-		-- the dumped box took the old belt (and any rounds left) with it
-		if e then GunRig.setBeltVisible(e.rig, false) end
-	elseif name == "MagIn" then
-		if e then GunRig.setBeltVisible(e.rig, true) end
-	elseif name == "Ready" then
+	if name == "Ready" then
 		-- cover is shut: server refills and re-enables firing
 		ReloadGun:FireServer("Commit")
 	end
@@ -331,7 +320,6 @@ local function endReload()
 	reloadActive = false
 	local e = equipped
 	if e then table.clear(e.rig.offsets) end
-	refreshBelt()
 end
 
 player:GetAttributeChangedSignal("DebugReloadT"):Connect(function()
@@ -601,7 +589,6 @@ local function onEquip(tool: Tool, character: Model)
 		handsConn = RunService.PreSimulation:Connect(solveHands),
 		armSizes = armSizes,
 	}
-	refreshBelt()
 	gunGui.Enabled = true
 	RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 1, onRender)
 end

@@ -21,7 +21,7 @@
 
 	Server: buildJoints() once per tool clone, attachGrip()/detachGrip() on
 	equip/unequip (joints must exist server-side so every client sees the gun
-	held). Client: bind() + step()/cycleBelt()/setBeltVisible() for local-only
+	held). Client: bind() + step()/cycleBelt() for local-only
 	visuals (C0/Transparency writes from the client don't replicate).
 ]]
 
@@ -205,12 +205,10 @@ export type Rig = {
 	gripBaseC0: CFrame,
 	motors: { [string]: Motor6D },
 	baseC0: { [string]: CFrame },
-	beltParts: { BasePart },
 	scale: number,
 	beltT: number, -- 0..1 progress of the current one-canister feed step (1 = idle)
 	beltStep: number,
 	shake: number,
-	beltVisible: boolean,
 	-- per-motor pose offsets (reload animation), composed after the base C0
 	offsets: { [string]: CFrame },
 }
@@ -226,10 +224,6 @@ function GunRig.bind(container: Instance): Rig
 			baseC0[d.Name] = d.C0
 		end
 	end
-	local beltParts: { BasePart } = {}
-	for _, d in container:GetDescendants() do
-		if d:IsA("BasePart") and groupOf(d.Name) == "AmmoBelt" then table.insert(beltParts, d) end
-	end
 	local grip = root:FindFirstChild(GunRig.GRIP) :: Motor6D?
 	return {
 		container = container,
@@ -238,12 +232,10 @@ function GunRig.bind(container: Instance): Rig
 		gripBaseC0 = if grip then grip.C0 else CFrame.identity,
 		motors = motors,
 		baseC0 = baseC0,
-		beltParts = beltParts,
 		scale = (container:GetAttribute("GunScale") :: number?) or 1,
 		beltT = 1,
 		beltStep = BELT_STEP_MAX,
 		shake = 0,
-		beltVisible = true,
 		offsets = {},
 	}
 end
@@ -283,15 +275,6 @@ function GunRig.step(rig: Rig, dt: number)
 	for _, name in { "FeedCover", "CoverButton" } do
 		local m = rig.motors[name]
 		if m then m.C0 = rig.baseC0[name] * (rig.offsets[name] or CFrame.identity) end
-	end
-end
-
---- Shows/hides the belt locally (an empty magazine has no belt left in it).
-function GunRig.setBeltVisible(rig: Rig, visible: boolean)
-	if rig.beltVisible == visible then return end
-	rig.beltVisible = visible
-	for _, p in rig.beltParts do
-		p.Transparency = if visible then 0 else 1
 	end
 end
 

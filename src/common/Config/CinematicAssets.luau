@@ -25,8 +25,10 @@ return {
 	},
 
 	-- Name of a MeshPart in ReplicatedStorage.Assets: the smooth planet, with its SurfaceAppearance.
-	-- Missing: a dark Ball stands in.
+	-- Missing: a dark Ball stands in. It is the enemy's world (owner, 2026-12-22): its SurfaceAppearance holds
+	-- EnemyPlanet_Color (100898847535117) and, as a red emissive mask, EnemyPlanet_Glow (87145797117744).
 	planetMesh = "Planet",
+	planetFace = Vector3.new(0.107, -0.568, 0.816), -- the way its busiest enemy region faces, in the mesh's space
 
 	-- Particle flipbooks. Emitters choose one with Flipbook = "fire" | "smoke" | "explosion" | "none";
 	-- by default glowing emitters use "fire" and the rest "smoke".

@@ -90,7 +90,8 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 	end
 	still(planet)
 	planet.Name, planet.Material, planet.Color, planet.Size = "Planet", Enum.Material.Sand, Color3.fromRGB(48, 53, 66), Vector3.one * R * 2
-	planet.CFrame = stage * CFrame.new(C)
+	-- the enemy's brightest side up, under the falling pod
+	planet.CFrame = stage * CFrame.new(C) * CFrame.lookAt(Vector3.zero, Vector3.new(0, 0.93, -0.37)) * CFrame.lookAt(Vector3.zero, CinematicAssets.planetFace):Inverse()
 	planet.Parent = folder
 	local centre = planet.Position
 	local plane = edgeGlow(folder)

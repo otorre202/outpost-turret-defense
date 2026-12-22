@@ -97,13 +97,13 @@ Blender makes offline assets; Roblox plays everything live. Asset slots live in 
 | `gunRaiseAnim` | R15 draw animation for the avatar copy | coded draw pose (steps aside while an animation plays) |
 
 ### Lighting and colour
-Per-shot values live in `Shared/Rules/CinematicGrade` (tested). Exposure is added to the map's own.
+Per-shot values live in `Shared/Rules/CinematicGrade` (tested). Exposure is added to the map's own. The place uses `Lighting.LightingStyle = Realistic` *(2026-12-21, was Soft)*, and these values are tuned for it.
 
 | Shot (story s) | Clock | Exposure | CC brightness / contrast / saturation | Tint | Atmosphere |
 |---|---|---|---|---|---|
-| Establish, space (0-2.4) | own sun (16 h, latitude 60) | 0 | 0 / 0.15 / 0.05 | 232,238,255 | off |
+| Establish, space (0-2.4) | own sun (16 h, latitude 60) | 0.35 | 0 / 0.1 / 0.05 | 232,238,255 | off |
 | Entry (2.4-4.4) | own sun | -0.1 -> +0.5 (u^3) | 0 -> 0.15 / 0.2 / 0.1 -> 0.25 | cold -> neutral | off |
-| Live wide shots (4.4-8.6) | map (twilight) | 0 | 0.02 / 0.2 / 0.12 | 255,236,218 | full |
+| Live wide shots (4.4-8.6) | map (twilight) | 0 | 0.02 / 0.1 / 0.12 | 255,236,218 | full |
 | Boots and hero (8.6 on) | map (twilight) | -0.3 | 0 / 0.08 / 0.1 | 255,236,218 | full |
 
 Set `Camera.Focus` to the subject every frame: the engine draws and lights around the Focus, so with it left on the ground low graphics never drew the pod in space. Judge every shot at graphics level 1 and at a high level.

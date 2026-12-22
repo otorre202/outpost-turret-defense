@@ -68,9 +68,9 @@ for z = -27, 27, 18 do
 	panel.CanCollide = false
 	local light = Instance.new("SurfaceLight")
 	light.Face = Enum.NormalId.Bottom
-	light.Range = 30
-	light.Brightness = 3
-	light.Angle = 120
+	light.Range = 55
+	light.Brightness = 5
+	light.Angle = 170
 	light.Color = Color3.fromRGB(220, 235, 255)
 	light.Parent = panel
 end
@@ -95,7 +95,7 @@ for _, s in stations do
 	pad.CanCollide = false
 	pad.Transparency = 0.6
 	local padLight = Instance.new("PointLight")
-	padLight.Color, padLight.Range, padLight.Brightness = CYAN, 14, 1.2
+	padLight.Color, padLight.Range, padLight.Brightness = CYAN, 14, 0.6
 	padLight.Parent = pad
 	part("Console", Vector3.new(8, 4, 2.5), face * CFrame.new(0, 2, 2.2), TRIM, Enum.Material.Metal, station)
 	part("Screen", Vector3.new(6, 2.2, 0.2), face * CFrame.new(0, 5.2, 3.2) * CFrame.Angles(math.rad(-10), 0, 0), Color3.fromRGB(20, 60, 80), Enum.Material.Glass, station)
@@ -113,7 +113,7 @@ for i, x in { -9, 9 } do
 	local ring = part("CradleRing" .. i, Vector3.new(11.4, 0.1, 11.4), CFrame.new(x, 0.62, -L / 2 + 8), CYAN, Enum.Material.Neon, bay)
 	ring.CanCollide, ring.Transparency = false, 0.5
 	local bayLight = Instance.new("PointLight")
-	bayLight.Color, bayLight.Range, bayLight.Brightness = CYAN, 16, 1.5
+	bayLight.Color, bayLight.Range, bayLight.Brightness = CYAN, 16, 0.75
 	bayLight.Parent = ring
 	if capsule and capsule:IsA("Model") then
 		local pod = capsule:Clone()

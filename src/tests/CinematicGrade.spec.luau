@@ -31,6 +31,7 @@ return function(Shared: any)
 				t.eq(g.atmosphere, 0, id)
 				t.ok(g.tint.B > g.tint.R, id .. " is cold")
 				t.ok(g.sun ~= nil and g.contrast <= 0.2, id .. ": a real sun on the hull, and shadows that aren't crushed to black")
+				t.ok(g.exposure >= 0.2, id .. ": lifted, or Realistic lighting loses the heat shield in the dark")
 			end
 		end,
 		["entry stays in space; the heat is in the effects, not the grade (user reference 2026-12-20)"] = function(t)

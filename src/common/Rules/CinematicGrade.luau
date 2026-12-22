@@ -1,6 +1,7 @@
 --!strict
 -- Cinematic grade for the capsule drop: per-shot light and colour, and the white-flash cut
 -- from the space/entry shots to the live landing. Pure data and maths; Drop.client applies it.
+-- Tuned for Lighting.LightingStyle = Realistic (2026-12-21), whose shadows are deeper than Soft's.
 -- Spec: docs/superpowers/specs/2026-12-16-capsule-drop-intro-design.md, "Lighting and colour".
 
 export type Grade = {
@@ -53,7 +54,7 @@ end
 -- Grade for shot `id`; `u` (0..1) is progress through the shot, used by the entry's heat ramp.
 function CinematicGrade.shot(id: string, u: number): Grade
 	if id == "establish" or id == "space" then
-		return { clock = "night", exposure = 0, brightness = 0, contrast = 0.15, saturation = 0.05, tint = COLD, atmosphere = 0, sun = SPACE_SUN }
+		return { clock = "night", exposure = 0.35, brightness = 0, contrast = 0.1, saturation = 0.05, tint = COLD, atmosphere = 0, sun = SPACE_SUN }
 	elseif id == "entry" then
 		-- user reference (2026-12-20): still in space, the planet's blue edge below; the heat lives in the
 		-- glow and the trail, so no orange cast and no map haze before the white-flash cut
@@ -74,7 +75,7 @@ function CinematicGrade.shot(id: string, u: number): Grade
 		return { clock = "map", exposure = -0.3, brightness = 0, contrast = 0.08, saturation = 0.1, tint = WARM, atmosphere = 1 }
 	end
 	-- live shots (hero wide, slam, hatch, boots, hero): the map's twilight, warm grade
-	return { clock = "map", exposure = 0, brightness = 0.02, contrast = 0.2, saturation = 0.12, tint = WARM, atmosphere = 1 }
+	return { clock = "map", exposure = 0, brightness = 0.02, contrast = 0.1, saturation = 0.12, tint = WARM, atmosphere = 1 }
 end
 
 return CinematicGrade

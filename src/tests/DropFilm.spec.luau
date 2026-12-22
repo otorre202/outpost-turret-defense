@@ -4,6 +4,51 @@ return function(Shared: any)
 	local F = require(Shared.Rules.DropFilm) :: any
 	local T = F.T
 	return {
+		["load both lanes through the same lock before release"] = function(t)
+			for _,side in {-1,1} do
+				local a = F.transfer(-3,side)
+				t.near(a.X,9*side,0.001,"boarding stand")
+				local b = F.transfer(-0.05,side)
+				t.near(b.X,0,0.001,"inside collar")
+				t.ok((F.transfer(0,side).Position-F.pod(0).Position).Magnitude<0.001,"aligned")
+				for i=0,120 do
+					local v=F.transfer(-2+i/60,side)
+					t.ok(v.Y>=0 and math.abs(v.X)<=9.01,"no overshoot")
+					if v.Y<5 then t.ok(math.abs(v.X)<0.01,"centred before lowering") end
+				end
+			end
+		end,
+		["entry keeps losing altitude until the flash"] = function(t)
+			local h = math.huge
+			for i = 0, 150 do
+				local s = T.entry + (T.cut - T.entry) * i / 150
+				local nextH = (F.position(s) - F.PLANET).Magnitude
+				t.ok(nextH < h, `pod climbs at {s}`)
+				h = nextH
+			end
+		end,
+		["flyby holds the capsule on screen without a whip reversal"] = function(t)
+			local last = F.shot(T.pass).cf
+			for i = 0, 131 do
+				local s = T.pass + i / 60
+				local shot = F.shot(s)
+				local m = shot.cf:PointToObjectSpace(F.middle(s))
+				t.ok(m.Z < -12 and math.abs(m.X/m.Z)*shot.mm < 13 and math.abs(m.Y/m.Z)*shot.mm < 8, `flyby frame {s}`)
+				t.ok(last.LookVector:Dot(shot.cf.LookVector) > math.cos(math.rad(5)), `whip at {s}`)
+				last = shot.cf
+			end
+		end,
+		["the beach lens holds the descending shield and crown inside the bars"] = function(t)
+			for i = 0, 56 do
+				local h = i * 5
+				local angle, mm = F.beachLens(h)
+				local half = math.atan(12 / mm * 0.76)
+				for _,y in {h - 1.65, h + 14} do
+					local a = math.atan2(y - 1.9, 120)
+					t.ok(math.abs(a-angle)<half, `pod clipped at {h}`)
+				end
+			end
+		end,
 		["the pod sits still until release, then only gets faster"] = function(t)
 			t.ok((F.position(T.release) - F.position(0)).Magnitude < 1e-3, "clamped")
 			local last = -1
@@ -30,10 +75,8 @@ return function(Shared: any)
 				local shot = F.shot(s)
 				local mid = F.middle(s)
 				local rel = shot.cf:PointToObjectSpace(mid)
-				if s < T.pass or s > T.pass + 0.55 then -- it enters from behind the camera at the start of the pass
-					local half = 12 / shot.mm
-					t.ok(rel.Z < 0 and math.abs(rel.Y / rel.Z) < half and math.abs(rel.X / rel.Z) < half * 16 / 9, `{shot.id} at {s}: in frame`)
-				end
+				local half = 12 / shot.mm
+				t.ok(rel.Z < 0 and math.abs(rel.Y / rel.Z) < half and math.abs(rel.X / rel.Z) < half * 16 / 9, `{shot.id} at {s}: in frame`)
 				t.ok((shot.cf.Position - F.PLANET).Magnitude > F.PLANET_RADIUS + 20, "camera above the surface")
 				t.near(shot.cf.RightVector:Dot(shot.cf.UpVector), 0, 1e-4, "a true rotation")
 			end

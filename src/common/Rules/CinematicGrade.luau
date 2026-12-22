@@ -57,8 +57,8 @@ end
 
 -- Grade for shot `id`; `u` (0..1) is progress through the shot, used by the entry's heat ramp.
 function CinematicGrade.shot(id: string, u: number): Grade
-	if id == "launch" or id == "pass" then
-		return { clock = "night", exposure = -0.2, brightness = 0, contrast = 0.1, saturation = 0.05, tint = COLD, atmosphere = 0, sun = SPACE_SUN, space = SPACE }
+	if id == "launch" or id == "pass" or id == "ship" or id == "belly" then
+		return { clock = "night", exposure = 0, brightness = 0, contrast = 0.035, saturation = 0.05, tint = COLD, atmosphere = 0, sun = SPACE_SUN, space = SPACE }
 	elseif id == "entry" then
 		-- user reference (2026-12-20): still in space, the planet's blue edge below; the heat lives in the
 		-- glow and the trail, so no orange cast and no map haze before the white-flash cut
@@ -68,7 +68,7 @@ function CinematicGrade.shot(id: string, u: number): Grade
 			clock = "night",
 			exposure = lerp(-0.2, 0.4, heat),
 			brightness = 0, -- exposure does the push: lifted brightness turns the black of space grey
-			contrast = 0.2,
+			contrast = 0.135,
 			saturation = lerp(0.1, 0.25, k),
 			tint = COLD:Lerp(NEUTRAL, k),
 			atmosphere = 0,

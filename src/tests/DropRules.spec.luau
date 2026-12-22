@@ -25,21 +25,23 @@ return function(Shared: any)
 			t.eq(DropRules.kind(seenIntro, "join", "Intermission"), "full")
 			t.eq(DropRules.canSkip(seenIntro), false)
 		end,
-		["durations match the spec and stay under the 21 s control limit"] = function(t)
-			t.eq(DropRules.DURATION.full, 16) -- the space half got 2.8 s more, so each shot can be read (2026-12-21)
+		["durations match the spec and stay under the control limit"] = function(t)
+			t.eq(DropRules.DURATION.full, 22.5)
 			t.eq(DropRules.DURATION.short, 3)
-			t.eq(DropRules.MAX_WAIT, 21)
+			t.eq(DropRules.MAX_WAIT, 28)
 			t.ok(DropRules.DURATION.full < DropRules.MAX_WAIT, "full drop ends before the hard limit")
 		end,
 		["slow motion: story time 9.8 (the slam) lands on IMPACT, and the shots end inside the drop"] = function(t)
-			t.eq(DropRules.storyTime("full", 0), 0)
+			t.eq(DropRules.storyTime("full", 0), -6.5)
+			t.eq(DropRules.storyTime("full", 6.5), 0)
+			t.near(DropRules.IMPACT.full, 16.3, 0.001, "boarding does not steal flight time")
 			t.ok(math.abs(DropRules.storyTime("full", DropRules.IMPACT.full) - 9.8) < 0.01, "slam at story 9.8")
 			t.ok(math.abs(DropRules.storySpeed("full", DropRules.IMPACT.full - 0.05) - 1) < 0.01, "the pod comes in at full speed")
 			t.ok(math.abs(DropRules.storySpeed("full", DropRules.IMPACT.full + 0.05) - 0.35) < 0.01, "slow motion starts on contact")
-			t.ok(math.abs(DropRules.storySpeed("full", 12.2) - 0.5) < 0.01, "hatch eject plays at 0.5x")
+			t.ok(math.abs(DropRules.storySpeed("full", 18.7) - 0.5) < 0.01, "hatch eject plays at 0.5x")
 			t.ok(math.abs(DropRules.storySpeed("full", 3) - 1) < 0.01, "the fall is real time")
-			local last = -1
-			for i = 0, 170 do
+			local last = -7
+			for i = 0, 225 do
 				local s = DropRules.storyTime("full", i / 10)
 				t.ok(s >= last, "story time never runs backwards")
 				last = s

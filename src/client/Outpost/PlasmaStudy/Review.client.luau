@@ -101,7 +101,34 @@ local replay, shot, reload = -math.huge,-math.huge,-math.huge
 local duration = config.BaseReloadTime
 local burst = 0
 local ammo = player:GetAttribute("CurrentAmmo")
+local gui = game:GetService("GuiService")
+local previousView: CFrame? = nil
+local turn = Vector2.zero
+local stride, gait = 0, 0
+
+-- Only the camera-local model trails the turn. The camera and server shot direction are unchanged.
+local function carry(cam: Camera, hum: Humanoid, dt: number, now: number): CFrame
+	local view = cam.CFrame
+	local last = previousView or view
+	previousView = view
+	local pitch,yaw = last:ToObjectSpace(view):ToOrientation()
+	local rate = Vector2.new(pitch,yaw) / math.max(dt, 1/240)
+	local target = if rate.Magnitude > 4 then rate.Unit * 4 else rate
+	turn = turn:Lerp(target, 1 - math.exp(-14 * dt))
+	local root = hum.RootPart
+	local velocity = if root then root.AssemblyLinearVelocity * Vector3.new(1,0,1) else Vector3.zero
+	local speed = if hum.FloorMaterial == Enum.Material.Air then 0 else math.min(velocity.Magnitude, 20)
+	stride = (stride + speed * dt * 0.63) % (2 * math.pi)
+	gait += (speed / 20 - gait) * (1 - math.exp(-10 * dt))
+	local scale = if gui.ReducedMotionEnabled then 0.15 else 1
+	local walk = math.sin(stride) * gait
+	local lift = 0.012 * math.sin(now * 1.9) + 0.031 * math.sin(2 * stride - 0.6) * gait
+	return CFrame.new(Vector3.new(walk * 0.04, lift, 0) * scale)
+		* CFrame.Angles(-turn.X * 0.006 * scale, -turn.Y * 0.007 * scale, (walk * 0.014 - turn.Y * 0.008) * scale)
+end
+
 local function reset()
+	previousView, turn, gait = nil, Vector2.zero, 0
 	replay,shot,reload = -math.huge,-math.huge,-math.huge
 	model.Parent = nil
 end
@@ -127,10 +154,10 @@ Input.InputBegan:Connect(function(input,processed)
 	end
 end)
 
-local function draw()
+local function draw(dt: number)
 	local cam, char = workspace.CurrentCamera, player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not (ready and cam and char and hum and hum.Health>0) or player:GetAttribute("Dropping") then
+	if not (ready and cam and char and hum and hum.Health>0) or player:GetAttribute("Dropping") or cam.CameraType == Enum.CameraType.Scriptable then
 		reset()
 		return
 	end
@@ -148,7 +175,8 @@ local function draw()
 	elseif now-shot < 0.32 then frame = 10+burst*17+(now-shot)*50 end
 	local t = math.min(174,frame)
 	local f = math.floor(t)
-	local ref = cam.CFrame * CFrame.new(.10,-.10,.29)
+	local movement = carry(cam, hum, math.min(dt,0.1), now)
+	local ref = cam.CFrame * movement * CFrame.new(.10,-.10,.29)
 	for _,item in sections do
 		local part = item.part
 		local pose = item.poses[f+1]:Lerp(item.poses[math.min(175,f+2)],t-f)

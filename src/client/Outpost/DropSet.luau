@@ -98,7 +98,7 @@ local function cradle(parent: Instance, stage: CFrame): { BasePart }
 		-- the work lights, up by the lens and out of frame: the reason the pod is warm in here
 		local lamp = part(Vector3.new(0.5, 0.5, 0.5), CFrame.lookAt(Vector3.new(x * 8, 23, 7), Vector3.new(0, 4, 0)), Color3.fromRGB(40, 42, 48), Enum.Material.Metal)
 		local l = Instance.new("SpotLight")
-		l.Color, l.Range, l.Brightness, l.Angle, l.Face, l.Shadows = Color3.fromRGB(255, 200, 140), 40, if x > 0 then 5 else 1.6, 30, Enum.NormalId.Front, x > 0
+		l.Color, l.Range, l.Brightness, l.Angle, l.Face, l.Shadows = Color3.fromRGB(255, 200, 140), 40, if x > 0 then 9 else 3, 54, Enum.NormalId.Front, false
 		l.Parent = lamp
 	end
 	return arms
@@ -126,6 +126,37 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 	local plane = edgeGlow(folder)
 	local burning = fires(folder, stage)
 	local arms = cradle(folder, stage)
+	-- Each release piston purges separately. Local fixtures travel with the jaws.
+	for i, arm in arms do
+		local side = if i == 1 then -1 else 1
+		local tip = Instance.new("Attachment")
+		tip.Position = Vector3.new(-side * 1.85, 0.38, 0)
+		tip.Parent = arm
+		local lamp = Instance.new("PointLight")
+		lamp.Color = if i == 1 then Color3.fromRGB(122,191,255) else Color3.fromRGB(255,175,101)
+		lamp.Range, lamp.Brightness, lamp.Shadows, lamp.Parent = 14, 3, false, tip
+		local purge = Instance.new("ParticleEmitter")
+		purge.Name, purge.Texture, purge.Rate = "Purge", SOFT, 0
+		purge.Lifetime, purge.Speed = NumberRange.new(0.18,0.43), NumberRange.new(12,21)
+		purge.SpreadAngle, purge.Drag = Vector2.new(18,18), 4
+		purge.Color = ColorSequence.new(Color3.fromRGB(190,222,255))
+		purge.Size, purge.Transparency = NumberSequence.new(0.18,1.9), NumberSequence.new(0.27,1)
+		purge.LightInfluence, purge.LightEmission, purge.Parent = 0, 0.45, tip
+	end
+	-- A pair of recessed running lights gives the rear silhouette a scale cue
+	-- against the night side. Both travel with the capsule, never the lens.
+	local markers: {BasePart} = {}
+	for _ = 1,2 do
+		local marker = Instance.new("Part")
+		still(marker)
+		marker.Name, marker.Size = "Aft light", Vector3.new(0.26, 0.19, 1.08)
+		marker.Color, marker.Material = Color3.fromRGB(87,215,255), Enum.Material.Neon
+		marker.Transparency, marker.Parent = 1, folder
+		local spill = Instance.new("PointLight")
+		spill.Range, spill.Brightness, spill.Color, spill.Shadows = 5, 1.7, marker.Color, false
+		spill.Parent = marker
+		table.insert(markers, marker)
+	end
 	local armRest = {}
 	for i, a in arms do
 		armRest[i] = a.CFrame
@@ -196,8 +227,13 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 		plane.Size = Vector3.new(GLOW * k * near, GLOW * k * near, 0.2)
 		plane.CFrame = CFrame.lookAt(cam.Position - dir * 320, cam.Position, (sun - dir * sun:Dot(dir)).Unit)
 		local mid = stage * DropFilm.middle(s)
-		fillPart.CFrame = CFrame.lookAt(mid + (cam.Position - mid).Unit * 16 + (if s < T.pass then Vector3.zero else cam.UpVector * 9 - cam.RightVector * 7), mid)
-		fill.Brightness = if s < T.pass then 1.6 * math.clamp((s - 0.95) / 0.5, 0, 1) elseif s < T.entry then 2.6 else 1.1 -- in the cradle the work lights do it
+		local pod = stage * DropFilm.pod(s)
+		for i,marker in markers do
+			marker.CFrame = pod * CFrame.new(if i == 1 then -3.32 else 3.32, 13.63, -0.08)
+			marker.Transparency = if s < T.release then 0.45 else 0
+		end
+		fillPart.CFrame = CFrame.lookAt(mid + (cam.Position - mid).Unit * 16 + (if s < T.pass then cam.RightVector * 7 + cam.UpVector * 3 else cam.UpVector * 9 - cam.RightVector * 7), mid)
+		fill.Brightness = if s < T.pass then 6.0 - 2.0 * math.clamp(s - T.release, 0, 1) elseif s < T.entry then 4.2 else 1.55
 		for _, f in burning do
 			local n = math.noise(s * (if f.flash then 9 else 3), f.seed)
 			if (f.part.Position - cam.Position).Magnitude < 200 then
@@ -209,6 +245,10 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 		if s >= T.release and s < T.pass then
 			if not released then
 				released = true
+				for _, arm in arms do
+					local purge = arm:FindFirstChild("Purge", true)
+					if purge and purge:IsA("ParticleEmitter") then purge:Emit(if low then 5 else 12) end
+				end
 				ice:Emit(if low then 40 else 140)
 				gas:Emit(if low then 14 else 34)
 			end

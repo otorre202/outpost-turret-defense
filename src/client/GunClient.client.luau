@@ -2,30 +2,25 @@
 -- GunClient — first-person (R15) controller for the Plasma Machine Gun.
 --
 --  * Locked first-person camera; the player walks freely.
---  * Roblox hides the whole character in first person. Every frame, right after
---    the camera updates, the R15 arms (Upper/Lower arm + hand, both sides) and
---    the gun are forced visible again; head, torso and legs stay hidden.
---  * The gun is jointed to UpperTorso (GunGrip Motor6D, built by the server via
---    GunRig). Locally, GunGrip.C0 is re-aimed to the camera each frame (plus
---    sway / recoil / reload tilt) so the gun stays steady in view.
---  * Hands: a two-bone solver (GunRig.solveArm, run in PreSimulation) pins both
---    R15 hands to the grip attachments every frame. Other players' holds are
---    posed by GunHold.client.
---  * Humanoid.CameraOffset pushes the eye forward of the shoulders so the upper
---    arms sit at the screen edges instead of filling the bottom of the view.
---  * Fire: muzzle flash/sparks/light + belt feed + recoil locally; the server
---    owns ammo, cooldown, projectile and damage.
+--  * You see the Tideline gloves and sleeves (Shared.GunView), not your avatar's arms. They and the real gun follow
+--    one motion, authored in Blender: the gun by re-aiming its GunGrip.C0 each frame, the drum by its AmmoBox joint.
+--    Other players see your avatar hold the gun, posed by GunHold.client.
+--  * Humanoid.CameraOffset pushes the eye forward of the shoulders.
+--  * Fire: muzzle flash/sparks/light + recoil locally; the server ammo, cooldown, projectile and
+--    damage.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local RS = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+local GuiService = game:GetService("GuiService")
 
 local player = Players.LocalPlayer
 local GunneryConfig = require(RS:WaitForChild("GunneryConfig"))
 local GunRig = require(RS:WaitForChild("GunRig"))
 local GunReload = require(RS:WaitForChild("GunReload"))
+local GunView = require(RS:WaitForChild("Shared"):WaitForChild("GunView"))
 local state = RS:WaitForChild("GameState")
 local Remotes = RS:WaitForChild("Remotes")
 local FireGun = Remotes:WaitForChild("FireGun") :: RemoteEvent
@@ -33,40 +28,22 @@ local ReloadGun = Remotes:WaitForChild("ReloadGun") :: RemoteEvent
 local TracerShot = Remotes:WaitForChild("TracerShot") :: RemoteEvent
 
 local TOOL_NAME = "PlasmaMG"
-local ARM_PARTS = { "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand" }
 
 player.CameraMode = Enum.CameraMode.LockFirstPerson
 
 -- ===== tuning =====
--- gun pivot (bore line above the pistol grip) in camera space: low and forward,
--- so the R15 arms reach forward/down to it (upper arms stay below the view)
--- and virtual shoulders absorb any extra reach at steep camera angles
--- The same place on screen as the approved v16 study (this gun is 3/4 its size, so 3/4 as far away): no jump when the
--- study takes over in Studio.
-local GUN_CAM_OFFSET = CFrame.new(0.771, -0.371, -1.196) * CFrame.Angles(math.rad(0.37), math.rad(10.3), 0)
+-- the whole view, gun and arms, in front of the camera
+local VIEW_OFFSET = CFrame.new(0.075, -0.075, 0.2175)
 local FPS_CAMERA_OFFSET = Vector3.new(0, 0, -0.8) -- eye forward of the shoulders (HRP space)
--- blocky R15 arms are ~1 stud thick and fill the screen this close to the eye:
--- locally slim their width/depth while the gun is out (joints are unaffected,
--- other players still see the normal arms)
-local ARM_THIN = 0.42
--- elbow pole directions in UpperTorso space: down, outward, a little back
-local RIGHT_POLE = Vector3.new(0.38, -1, 0.12)
-local LEFT_POLE = Vector3.new(-0.42, -1, 0.12)
--- chest turned right, like the held pose others see (GunRig.BLADE, 40), but less so the
--- left shoulder stays out of the camera: it brings the left hand under the barrel within
--- R15 arm reach. The upper arms are hidden in this view (they'd fill the bottom corners).
-local FP_TURN = math.rad(30)
-local FP_HIDDEN = { LeftUpperArm = true, RightUpperArm = true }
-local SWAY_PER_PIXEL = 0.0022 -- radians of gun lag per pixel of mouse movement
-local SWAY_MAX = math.rad(6)
-local SWAY_RETURN = 10 -- per second
-local BOB_AMOUNT = Vector2.new(0.035, 0.025)
 local RECOIL_CAMERA_PITCH = math.rad(1.6)
 local RECOIL_CAMERA_RECOVER = math.rad(12) -- rad/sec
 -- ===== per-equip state =====
 type Equipped = {
 	tool: Tool,
-	rig: GunRig.Rig,
+	grip: Motor6D,
+	drum: Motor6D,
+	drumC0: CFrame, -- seated
+	drumParts: { BasePart },
 	root: BasePart,
 	upperTorso: BasePart,
 	muzzle: Attachment,
@@ -76,13 +53,7 @@ type Equipped = {
 	flashLight: PointLight?,
 	gunParts: { BasePart },
 	humanoid: Humanoid?,
-	rightArm: GunRig.Arm?,
-	leftArm: GunRig.Arm?,
-	rightAtt: Attachment?,
-	leftAtt: Attachment?,
-	waist: Instance?, -- Motor6D or AnimationConstraint (both have Transform)
-	handsConn: RBXScriptConnection?,
-	armSizes: { [BasePart]: Vector3 },
+	view: GunView.View,
 }
 local equipped: Equipped? = nil
 
@@ -291,11 +262,11 @@ end
 
 -- ===== motion state =====
 local recoilPitch = 0 -- camera kick (radians), recovers over time
-local shotTime = -math.huge
-local elbowOpening = 0
-local swayX, swayY = 0, 0 -- gun lag (radians)
-local bobPhase = 0
+local shotTime, shots = -math.huge, 0
 local lastClock = os.clock()
+local lastView: CFrame? = nil
+local turn = Vector2.zero -- how fast you are looking around, smoothed
+local stride, gait = 0, 0
 
 player:GetAttributeChangedSignal("Reloading"):Connect(function()
 	if reloading() and not reloadActive then
@@ -311,35 +282,16 @@ local function onMarker(name: string)
 	local snd = GunReload.MARKER_SOUNDS[name]
 	if snd then sound(snd) end
 	if name == "Ready" then
-		-- cover is shut: server refills and re-enables firing
+		-- the new drum is locked: server refills and re-enables firing
 		ReloadGun:FireServer("Commit")
 	end
 end
 
-local function endReload()
-	reloadActive = false
-	local e = equipped
-	if e then table.clear(e.rig.offsets) end
-end
-
-player:GetAttributeChangedSignal("DebugReloadT"):Connect(function()
-	local e = equipped
-	if e and debugReloadT() == nil and not reloadActive then table.clear(e.rig.offsets) end
-end)
-
--- advances the reload: part poses + markers; returns the whole-gun offset
-local function stepReload(): CFrame
+-- plays the reload's sounds and tells the server when the drum is in
+local function stepReload(): number?
 	local dbg = debugReloadT()
-	if dbg and not reloadActive then
-		local e = equipped
-		if e then
-			for _, name in { "FeedCover", "CoverButton", "AmmoBox", "AmmoBelt" } do
-				e.rig.offsets[name] = GunReload.scaled(GunReload.sample((GunReload :: any)[name], dbg), e.rig.scale)
-			end
-		end
-		return GunReload.sample(GunReload.GUN, dbg)
-	end
-	if not reloadActive then return CFrame.identity end
+	if dbg and not reloadActive then return dbg / GunReload.REF_DURATION end
+	if not reloadActive then return nil end
 	local t = reloadT()
 	local markers = GunReload.MARKERS
 	while nextMarker <= #markers and markers[nextMarker].t <= t do
@@ -347,17 +299,28 @@ local function stepReload(): CFrame
 		nextMarker += 1
 	end
 	if t >= GunReload.REF_DURATION then
-		endReload()
-		return CFrame.identity
+		reloadActive = false
+		return nil
 	end
-	local e = equipped
-	if e then
-		local s = e.rig.scale
-		for _, name in { "FeedCover", "CoverButton", "AmmoBox", "AmmoBelt" } do
-			e.rig.offsets[name] = GunReload.scaled(GunReload.sample((GunReload :: any)[name], t), s)
-		end
-	end
-	return GunReload.sample(GunReload.GUN, t)
+	return t / GunReload.REF_DURATION
+end
+
+-- The gun trails your turns and moves with your stride and breath. Looks only: the shot follows the camera.
+local function carry(camera: CFrame, humanoid: Humanoid?, dt: number, now: number): CFrame
+	local pitch, yaw = (lastView or camera):ToObjectSpace(camera):ToOrientation()
+	lastView = camera
+	local rate = Vector2.new(pitch, yaw) / math.max(dt, 1 / 240)
+	turn = turn:Lerp(if rate.Magnitude > 4 then rate.Unit * 4 else rate, 1 - math.exp(-14 * dt))
+	local root = humanoid and humanoid.RootPart
+	local speed = if root and (humanoid :: Humanoid).FloorMaterial ~= Enum.Material.Air
+		then math.min((root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude, 20) else 0
+	stride = (stride + speed * dt * 0.63) % (2 * math.pi)
+	gait += (speed / 20 - gait) * (1 - math.exp(-10 * dt))
+	local scale = if GuiService.ReducedMotionEnabled then 0.15 else 1
+	local walk = math.sin(stride) * gait
+	local lift = 0.009 * math.sin(now * 1.9) + 0.023 * math.sin(2 * stride - 0.6) * gait
+	return CFrame.new(Vector3.new(walk * 0.03, lift, 0) * scale)
+		* CFrame.Angles(-turn.X * 0.006 * scale, -turn.Y * 0.007 * scale, (walk * 0.014 - turn.Y * 0.008) * scale)
 end
 
 local function playMuzzleEffects()
@@ -372,9 +335,9 @@ local function playMuzzleEffects()
 		task.delay(0.05, function() light.Brightness = 0 end)
 	end
 	sound("FireSound")
-	GunRig.cycleBelt(e.rig, GunneryConfig.GetFireCooldown(player:GetAttribute("FireRateLevel") or 0))
 	recoilPitch = math.min(recoilPitch + RECOIL_CAMERA_PITCH, RECOIL_CAMERA_PITCH * 3)
 	shotTime = os.clock()
+	shots += 1
 end
 
 -- ===== per-frame: after the camera, before render =====
@@ -387,14 +350,9 @@ local function onRender()
 	if player:GetAttribute("Dropping") then
 		gunGui.Enabled = false
 		hiddenForDrop = true
+		e.view.model.Parent = nil
+		lastView = nil
 		for _, p in e.gunParts do p.LocalTransparencyModifier = 1 end
-		local ch = player.Character
-		if ch then
-			for _, n in ARM_PARTS do
-				local p = ch:FindFirstChild(n)
-				if p and p:IsA("BasePart") then p.LocalTransparencyModifier = 1 end
-			end
-		end
 		return
 	end
 	if hiddenForDrop then
@@ -404,91 +362,27 @@ local function onRender()
 	local now = os.clock()
 	local dt = math.clamp(now - lastClock, 0, 0.1)
 	lastClock = now
+	local view = camera.CFrame * carry(camera.CFrame, e.humanoid, dt, now) * VIEW_OFFSET
 
 	-- camera recoil kick: an additive offset the camera module overwrites next
 	-- frame, so it recovers on its own as recoilPitch decays
 	recoilPitch = math.max(0, recoilPitch - RECOIL_CAMERA_RECOVER * dt)
 	if recoilPitch > 0 then
-		camera.CFrame = camera.CFrame * CFrame.Angles(recoilPitch, 0, 0)
+		local kick = CFrame.Angles(recoilPitch, 0, 0)
+		view = camera.CFrame * kick * camera.CFrame:ToObjectSpace(view)
+		camera.CFrame *= kick
 	end
 
-	-- arms + gun visible in first person; the camera module hides the rest
-	local character = player.Character
-	if character then
-		for _, n in ARM_PARTS do
-			local p = character:FindFirstChild(n)
-			if p and p:IsA("BasePart") then p.LocalTransparencyModifier = if FP_HIDDEN[n] then 1 else 0 end
-		end
-	end
+	local frame = GunView.frame(now - shotTime, shots, stepReload())
+	e.view.pose(view, frame)
+	e.view.model.Parent = camera
+	e.grip.C0 = e.upperTorso.CFrame:ToObjectSpace(view * GunView.sample("Gun", frame))
+	-- the drum's track is in the gun's frame; its joint sits at the drum
+	local seat = e.grip.C1:Inverse() * e.drumC0
+	e.drum.C0 = e.drumC0 * seat:Inverse() * GunView.sample("Drum", frame) * seat
 	for _, p in e.gunParts do p.LocalTransparencyModifier = 0 end
-
-	-- sway: lag behind mouse motion, spring back
-	local delta = UserInputService:GetMouseDelta()
-	swayX = math.clamp(swayX - delta.Y * SWAY_PER_PIXEL, -SWAY_MAX, SWAY_MAX)
-	swayY = math.clamp(swayY - delta.X * SWAY_PER_PIXEL, -SWAY_MAX, SWAY_MAX)
-	local k = math.exp(-SWAY_RETURN * dt)
-	swayX *= k
-	swayY *= k
-	-- walk bob
-	local hrp = character and character:FindFirstChild("HumanoidRootPart")
-	local speed = if hrp and hrp:IsA("BasePart") then Vector3.new(hrp.AssemblyLinearVelocity.X, 0, hrp.AssemblyLinearVelocity.Z).Magnitude else 0
-	local bobScale = math.clamp(speed / 16, 0, 1)
-	bobPhase += dt * (4 + speed * 0.45)
-	local bob = CFrame.new(math.sin(bobPhase) * BOB_AMOUNT.X * bobScale, -math.abs(math.cos(bobPhase)) * BOB_AMOUNT.Y * bobScale, 0)
-	local sway = CFrame.Angles(swayX, swayY, swayY * 0.6)
-	local recoil, kickFlex = GunRig.kick(now - shotTime)
-	local breath, restFlex = GunRig.breathe(time())
-	if reloadActive or debugReloadT() then
-		breath, restFlex = CFrame.identity, 0
-	end
-	elbowOpening = kickFlex + restFlex
-
-	local grip = e.rig.grip
-	if grip then
-		local goal = camera.CFrame * GUN_CAM_OFFSET * bob * sway * breath * stepReload() * recoil
-		grip.C0 = e.upperTorso.CFrame:ToObjectSpace(goal)
-	end
-	GunRig.step(e.rig, dt)
-end
-
--- Hands onto the gun. Runs in PreSimulation: R15 joints (Motor6D, or kinematic
--- AnimationConstraint with the avatar joint upgrade) take Transform during the
--- physics step, after the Animator, so a write here is the one that sticks.
--- Targets come from GunGrip.C0 (torso-relative), so hands and gun agree.
-local function solveHands()
-	local e = equipped
-	if not e then return end
-	local grip = e.rig.grip
-	if not grip then return end
-	if e.waist then
-		(e.waist :: any).Transform = CFrame.Angles(0, -FP_TURN, 0)
-	end
-	local torsoCF = e.upperTorso.CFrame
-	local rootCF = torsoCF * grip.C0 * grip.C1:Inverse()
-	if e.rightArm and e.rightAtt then
-		GunRig.solveArm(e.rightArm, rootCF * e.rightAtt.CFrame, torsoCF:VectorToWorldSpace(RIGHT_POLE + Vector3.xAxis * elbowOpening), true)
-	end
-	if e.leftArm and e.leftAtt then
-		local leftGoal = rootCF * e.leftAtt.CFrame
-		if reloadActive or debugReloadT() then
-			local rig, leftAtt = e.rig, e.leftAtt
-			local motors, base = rig.motors, rig.baseC0
-			leftGoal = GunReload.sampleHand(reloadT(), function(anchor: string): CFrame
-				if anchor == "button" and motors.CoverButton then
-					return rootCF * motors.CoverButton.C0
-				elseif anchor == "boxSeat" and base.AmmoBox then
-					return rootCF * base.AmmoBox
-				elseif (anchor == "box" or anchor == "belt") and motors.AmmoBox then
-					local box = motors.AmmoBox
-					if anchor == "box" then return rootCF * box.C0 end
-					local belt = motors.AmmoBelt
-					if belt then return rootCF * box.C0 * box.C1:Inverse() * belt.C0 end
-					return rootCF * box.C0
-				end
-				return rootCF * leftAtt.CFrame
-			end)
-		end
-		GunRig.solveArm(e.leftArm, leftGoal, torsoCF:VectorToWorldSpace(LEFT_POLE - Vector3.xAxis * elbowOpening), true)
+	if GunView.drumHidden(frame) then
+		for _, p in e.drumParts do p.LocalTransparencyModifier = 1 end
 	end
 end
 
@@ -548,30 +442,27 @@ local function onEquip(tool: Tool, character: Model)
 	if not (root and root:IsA("BasePart") and upperTorso and upperTorso:IsA("BasePart")) then return end
 	root:WaitForChild(GunRig.GRIP, 5) -- server joins the gun to UpperTorso on equip
 	if tool.Parent ~= character then return end
-	local rig = GunRig.bind(tool)
+	local grip, drum = root:FindFirstChild(GunRig.GRIP), root:WaitForChild("AmmoBox", 5)
+	if not (grip and grip:IsA("Motor6D") and drum and drum:IsA("Motor6D")) then return end
 	local muzzle = tool:FindFirstChild("Muzzle", true) :: Attachment
 	tintMuzzle(muzzle)
-	local gunParts = {}
+	local gunParts, drumParts = {}, {}
 	for _, d in tool:GetDescendants() do
-		if d:IsA("BasePart") then table.insert(gunParts, d) end
+		if d:IsA("BasePart") then
+			table.insert(gunParts, d)
+			if d.Name:find("^AmmoBox_") then table.insert(drumParts, d) end
+		end
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.CameraOffset = FPS_CAMERA_OFFSET
 	end
-	local armSizes: { [BasePart]: Vector3 } = {}
-	for _, n in ARM_PARTS do
-		local p = character:FindFirstChild(n)
-		if p and p:IsA("BasePart") then
-			armSizes[p] = p.Size
-			p.Size = Vector3.new(p.Size.X * ARM_THIN, p.Size.Y, p.Size.Z * ARM_THIN)
-		end
-	end
-	local rightAtt = root:FindFirstChild("RightGripAtt")
-	local leftAtt = root:FindFirstChild("LeftGripAtt")
 	equipped = {
 		tool = tool,
-		rig = rig,
+		grip = grip,
+		drum = drum,
+		drumC0 = drum.C0,
+		drumParts = drumParts,
 		root = root,
 		upperTorso = upperTorso,
 		muzzle = muzzle,
@@ -581,13 +472,7 @@ local function onEquip(tool: Tool, character: Model)
 		flashLight = muzzle:FindFirstChild("FlashLight") :: PointLight?,
 		gunParts = gunParts,
 		humanoid = humanoid,
-		rightArm = GunRig.getArm(character, "Right"),
-		leftArm = GunRig.getArm(character, "Left"),
-		rightAtt = if rightAtt and rightAtt:IsA("Attachment") then rightAtt else nil,
-		leftAtt = if leftAtt and leftAtt:IsA("Attachment") then leftAtt else nil,
-		waist = upperTorso:FindFirstChild("Waist"),
-		handsConn = RunService.PreSimulation:Connect(solveHands),
-		armSizes = armSizes,
+		view = GunView.build(RS.GunneryAssets:WaitForChild("TidelineArms") :: Model),
 	}
 	gunGui.Enabled = true
 	RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 1, onRender)
@@ -596,12 +481,9 @@ end
 local function onUnequip()
 	RunService:UnbindFromRenderStep(RENDER_NAME)
 	local e = equipped
-	if reloadActive then endReload() end
+	reloadActive = false
 	if e then
-		if e.handsConn then e.handsConn:Disconnect() end
-		for part, size in e.armSizes do
-			if part.Parent then part.Size = size end
-		end
+		e.view.destroy()
 		if e.humanoid and e.humanoid.Parent then e.humanoid.CameraOffset = Vector3.zero end
 	end
 	equipped = nil

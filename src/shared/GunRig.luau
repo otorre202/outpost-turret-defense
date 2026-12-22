@@ -71,10 +71,6 @@ function GunRig.drawC0(ready: CFrame, progress: number): (CFrame, number)
 	return ready * delta, elbow
 end
 
-function GunRig.kick(seconds: number): (CFrame, number)
-	return sample(motion.Kick, seconds / 0.2)
-end
-
 function GunRig.breathe(seconds: number): (CFrame, number)
 	return sample(motion.Breathe, (seconds % 3.6) / 3.6)
 end
@@ -101,16 +97,6 @@ local JOINT_PARENT: { [string]: string } = {
 	ChargingHandle = "MainReceiver",
 	AmmoBelt = "AmmoBox",
 }
-
--- one canister pitch along the belt, studs at 1:1 (24 ref px = 0.0358 m at 0.28 m/stud)
-local BELT_PITCH = 0.1279
--- the v12 belt arcs out of the box and enters the feed throat at ~41deg from
--- vertical (toward the receiver), so each feed step slides along that line
-local BELT_FEED_DIR = Vector3.new(0.75, 0.66, 0).Unit
-local BELT_STEP_MAX = 0.08
-local BELT_STEP_MIN = 0.03
-local BELT_SHAKE = 0.012
-local SHAKE_DECAY_PER_SEC = 10
 
 local function groupOf(name: string): string
 	return string.match(name, "^([%w]+)_[%w]+$") or name
@@ -196,86 +182,6 @@ function GunRig.detachGrip(container: Instance)
 	local root = container:FindFirstChild(GunRig.ROOT)
 	local grip = root and root:FindFirstChild(GunRig.GRIP)
 	if grip then grip:Destroy() end
-end
-
-export type Rig = {
-	container: Instance,
-	root: BasePart,
-	grip: Motor6D?,
-	gripBaseC0: CFrame,
-	motors: { [string]: Motor6D },
-	baseC0: { [string]: CFrame },
-	scale: number,
-	beltT: number, -- 0..1 progress of the current one-canister feed step (1 = idle)
-	beltStep: number,
-	shake: number,
-	-- per-motor pose offsets (reload animation), composed after the base C0
-	offsets: { [string]: CFrame },
-}
-
---- Client: finds the joints the server built (no creation).
-function GunRig.bind(container: Instance): Rig
-	local root = rootOf(container)
-	local motors: { [string]: Motor6D } = {}
-	local baseC0: { [string]: CFrame } = {}
-	for _, d in container:GetDescendants() do
-		if d:IsA("Motor6D") and d.Part1 and d.Name ~= GunRig.GRIP then
-			motors[d.Name] = d
-			baseC0[d.Name] = d.C0
-		end
-	end
-	local grip = root:FindFirstChild(GunRig.GRIP) :: Motor6D?
-	return {
-		container = container,
-		root = root,
-		grip = grip,
-		gripBaseC0 = if grip then grip.C0 else CFrame.identity,
-		motors = motors,
-		baseC0 = baseC0,
-		scale = (container:GetAttribute("GunScale") :: number?) or 1,
-		beltT = 1,
-		beltStep = BELT_STEP_MAX,
-		shake = 0,
-		offsets = {},
-	}
-end
-
---- One belt feed step: slide up one canister pitch, then snap back (identical
---- canister spacing hides the snap), with a short shake. `interval` = time
---- between shots, so faster fire rates feed faster.
-function GunRig.cycleBelt(rig: Rig, interval: number)
-	rig.beltStep = math.clamp(interval * 0.6, BELT_STEP_MIN, BELT_STEP_MAX)
-	rig.beltT = 0
-	rig.shake = 1
-end
-
---- Per-frame belt feed + shake (writes C0, so it layers on top of animations,
---- which write Transform).
-function GunRig.step(rig: Rig, dt: number)
-	if rig.beltT < 1 then rig.beltT = math.min(1, rig.beltT + dt / rig.beltStep) end
-	rig.shake = math.max(0, rig.shake - dt * SHAKE_DECAY_PER_SEC)
-	local belt = rig.motors.AmmoBelt
-	if belt then
-		local t = rig.beltT
-		local feed = if t < 1 then BELT_PITCH * rig.scale * (1 - (1 - t) * (1 - t)) else 0
-		local s = BELT_SHAKE * rig.scale * rig.shake
-		local jitter = if s > 0
-			then CFrame.new((math.random() - 0.5) * 2 * s, 0, (math.random() - 0.5) * 2 * s)
-				* CFrame.Angles(0, 0, (math.random() - 0.5) * 0.06 * rig.shake)
-			else CFrame.identity
-		belt.C0 = rig.baseC0.AmmoBelt * (rig.offsets.AmmoBelt or CFrame.identity) * jitter * CFrame.new(BELT_FEED_DIR * feed)
-	end
-	local box = rig.motors.AmmoBox
-	if box then
-		local s = BELT_SHAKE * 0.3 * rig.scale * rig.shake
-		box.C0 = rig.baseC0.AmmoBox
-			* (rig.offsets.AmmoBox or CFrame.identity)
-			* CFrame.new((math.random() - 0.5) * 2 * s, (math.random() - 0.5) * 2 * s, 0)
-	end
-	for _, name in { "FeedCover", "CoverButton" } do
-		local m = rig.motors[name]
-		if m then m.C0 = rig.baseC0[name] * (rig.offsets[name] or CFrame.identity) end
-	end
 end
 
 -- ===== R15 arm solver (first-person hands) =====

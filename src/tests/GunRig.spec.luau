@@ -11,15 +11,10 @@ return function(_Shared: any)
 	end
 	local SIZES = { Vector3.new(2, 1.6, 1), Vector3.new(1.85, 1.62, 1.43) } -- classic R15, deep blocky avatar
 	return {
-		["Blender clips have live elbow tracks and recover to neutral"] = function(t)
+		["Blender clips have live elbow tracks and the breath loops"] = function(t)
 			local _, start = GunRig.drawC0(CFrame.identity, 0)
 			local _, lift = GunRig.drawC0(CFrame.identity, 8/27)
 			t.ok(lift > start and start > 0, "elbow opens during lift")
-			local kick, flex = GunRig.kick(1/30)
-			t.ok(kick.Z > 0.1 and flex > 0, "gun moves back and elbows yield")
-			local recovered, endFlex = GunRig.kick(0.25)
-			t.near(recovered.Position.Magnitude, 0, 1e-5, "settled")
-			t.near(endFlex, 0, 1e-5, "relaxed")
 			local first = GunRig.breathe(0)
 			local last = GunRig.breathe(3.6)
 			t.near((first.Position - last.Position).Magnitude, 0, 1e-5, "seamless breath")

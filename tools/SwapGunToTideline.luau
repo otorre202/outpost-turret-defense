@@ -46,5 +46,7 @@ for name, centre in CENTRE do
 	p.Parent = tool
 	n += 1
 end
+-- the new barrel is shorter: the flash and light sit at its tip
+(tool:FindFirstChild("Muzzle", true) :: Attachment).WorldPosition = pivot * Vector3.new(0, 0, -2.2)
 import:Destroy()
 return n

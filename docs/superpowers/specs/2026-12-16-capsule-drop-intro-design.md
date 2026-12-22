@@ -26,18 +26,20 @@ Players see their own soldier arrive: sealed in a drop capsule, falling from orb
 | 8.5-9.5 s | The hatch **ejects like a fighter-jet canopy**: explosive bolts flash orange, the hatch rockets off and tumbles away |
 | 9.5-12 s | Your soldier climbs out of the hatchway; the camera pulls back to show them drop down and land on the ground, then moves into first person and you have control |
 
-**Landing overhaul (user, 2026-12-20: "impactful, strong, like Michael Bay")** replaces the 7-12 s shots above. The full drop is now 14 s of real time: 12.8 s of shots plus two slow-motion beats (control limit 18 s). The pod hits at full speed (the burn brakes it from ~210 to ~35 studs/s, then it drops the last few studs); slow motion starts on contact. Shots are timed in story time; `DropRules.storyTime` maps real time to it.
+**Landing overhaul (user, 2026-12-20: "impactful, strong, like Michael Bay")** replaces the 7-12 s shots above. The full drop is now 13.2 s of real time *(pacing pass 2026-12-21)*: 12 s of shots plus two slow-motion beats (control limit 18 s). The pod hits at full speed (the burn brakes it from ~210 to ~35 studs/s, then it drops the last few studs); slow motion starts on contact. Shots are timed in story time; `DropRules.storyTime` maps real time to it.
 
 | Story time | Shot |
 |---|---|
-| 0-1.5 | Establish *(user, 2026-12-20: the player is not seen until the end, so no cabin shot)*: 35 mm, the pod small against the planet's curve |
-| 1.5-3 | Space: 85 mm slow track, only your pod, cold and dark |
-| 3-4.4 | Entry *(user reference photo 2026-12-20: a capsule entering the atmosphere)*: 135 mm, side-on, the pod crossing the frame right-and-down at 20 degrees; still in space (black sky, stars), the planet's curve and blue atmosphere band below. A white-yellow glare wraps the shield rim; one smooth continuous wake trails up-left: white-yellow core, orange body, a wide translucent pink-violet fringe (glowing air, not red: red is enemies); no smoke or puffs up here. No orange grade: the heat lives in the glow and the wake. The heat peaks in a **white flash** *(hybrid pipeline)* |
+| 0-1.2 | Establish *(user, 2026-12-20: the player is not seen until the end, so no cabin shot)*: 35 mm, the pod small against the planet's curve |
+| 1.2-2.4 | Space: 85 mm slow track, only your pod, cold and dark |
+| 2.4-4.4 | Entry *(user reference photo 2026-12-20: a capsule entering the atmosphere)*: 135 mm, side-on, the pod crossing the frame right-and-down at 20 degrees; still in space (black sky, stars), the planet's curve and blue atmosphere band below. A white-yellow glare wraps the shield rim; one smooth continuous wake trails up-left: white-yellow core, orange body, a wide translucent pink-violet fringe (glowing air, not red: red is enemies); no smoke or puffs up here. No orange grade: the heat lives in the glow and the wake. The heat peaks in a **white flash** *(hybrid pipeline)* |
 | 4.4-7 | Hero wide *(live cut under the flash; replaces the chase shot, user 2026-12-20)*: 85 mm from the beach, focus on the pod, the operator trails it down through the cyan braking burn |
 | 7-7.45 (0.35x) | Hard cut closer, still at ground level, for the slam: white flash, camera punch-in, shake, a dust shockwave racing along the ground, dirt chunks and embers hanging in the air |
 | 7.45-8.6 (eject 0.5x) | Close from the side on the hatch through smoke and steam (user); the bolts flash and the hatch blasts clear |
 | 8.6-9.5 | Boots: 35 mm on the ground with part of the pod behind; the soldier (first seen here) drops into frame and all you see are his boots (user) |
-| 9.5-12.8 | Hero: focus pulls from the boots to the face as the camera cranes up (35 -> 50 mm); he rises and raises his weapon toward the enemy, turned 30 degrees so the rifle reads in profile; then first person |
+| 9.5-12 | Hero: focus pulls from the boots to the face as the camera cranes up (35 -> 50 mm); he rises and raises his weapon toward the enemy, turned 30 degrees so the rifle reads in profile; then first person |
+
+Sound *(2026-12-21)*: clamps release and a deep rumble in space, the re-entry roar, near silence at the white flash, the braking burn, 0.15 s of silence, then the slam, falling dirt, steam, bolts, boots, the gun being readied. Your own drop plays flat (the cameras sit up to 300 studs away); a partner's pod is heard from where it is.
 
 Cinematography rules *(2026-12-20, "AAA")*: every shot has a lens (full-frame mm -> field of view), per-shot depth of field (off on low graphics), eased moves with lens-scaled handheld drift, an operator that trails moving subjects, and per-shot exposure and grade. Map lighting is the spec's twilight (sun just above the horizon, cool ambient, warm haze), so the cutscene and play match.
 
@@ -99,8 +101,8 @@ Per-shot values live in `Shared/Rules/CinematicGrade` (tested). Exposure is adde
 
 | Shot (story s) | Clock | Exposure | CC brightness / contrast / saturation | Tint | Atmosphere |
 |---|---|---|---|---|---|
-| Establish, space (0-3) | own sun (16 h, latitude 60) | 0 | 0 / 0.15 / 0.05 | 232,238,255 | off |
-| Entry (3-4.4) | own sun | -0.1 -> +0.5 (u^3) | 0 -> 0.15 / 0.2 / 0.1 -> 0.25 | cold -> neutral | off |
+| Establish, space (0-2.4) | own sun (16 h, latitude 60) | 0 | 0 / 0.15 / 0.05 | 232,238,255 | off |
+| Entry (2.4-4.4) | own sun | -0.1 -> +0.5 (u^3) | 0 -> 0.15 / 0.2 / 0.1 -> 0.25 | cold -> neutral | off |
 | Live wide shots (4.4-8.6) | map (twilight) | 0 | 0.02 / 0.2 / 0.12 | 255,236,218 | full |
 | Boots and hero (8.6 on) | map (twilight) | -0.3 | 0 / 0.08 / 0.1 | 255,236,218 | full |
 

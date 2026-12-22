@@ -7,7 +7,7 @@ export type Kind = "full" | "short"
 export type Reason = "join" | "restart"
 
 -- Seconds from drop start to landing. Full: the 12 s shot list plus its slow-motion beats.
-DropRules.DURATION = table.freeze({ full = 14, short = 3 })
+DropRules.DURATION = table.freeze({ full = 13.2, short = 3 })
 -- Hard limit: control comes back by then, whatever fails on the client.
 DropRules.MAX_WAIT = 18
 -- Seconds from drop start to the slam (story time 7 in the full drop); the server digs the crater then.
@@ -18,7 +18,7 @@ DropRules.IMPACT = table.freeze({ full = 7, short = 0.5 })
 -- plays at 0.35x from the moment of contact; the hatch eject plays at 0.5x.
 local SLAM_END = 7 + 0.45 / 0.35
 local KNOTS: { [string]: { { number } } } = {
-	full = { { 0, 0 }, { 7, 7 }, { SLAM_END, 7.45 }, { SLAM_END + 0.75, 8.2 }, { SLAM_END + 0.75 + 0.8, 8.6 }, { 14, 14 - (SLAM_END + 0.75 + 0.8) + 8.6 } },
+	full = { { 0, 0 }, { 7, 7 }, { SLAM_END, 7.45 }, { SLAM_END + 0.75, 8.2 }, { SLAM_END + 0.75 + 0.8, 8.6 }, { DropRules.DURATION.full, DropRules.DURATION.full - (SLAM_END + 0.75 + 0.8) + 8.6 } },
 	short = { { 0, 0 }, { 3, 3 } },
 }
 

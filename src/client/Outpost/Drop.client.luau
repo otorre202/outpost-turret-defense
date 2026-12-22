@@ -4,13 +4,13 @@
 	real time t = server time - DropStart by DropRules.storyTime (slow motion lives there), so a
 	late client joins mid-shot and a skip just ends it. Control comes back when the server clears "Dropping".
 
-	SHOT LIST (full drop: 14 s real, 12.8 s story; short drop: 3 s, the ground shots compressed).
+	SHOT LIST (full drop: 13.2 s real, 12 s story; short drop: 3 s, the ground shots compressed).
 	The soldier is unseen until he drops into the boots shot (user, 2026-12-20).
 	| story s     | shot          | lens / focus                              | idea                                       |
 	|-------------|---------------|-------------------------------------------|--------------------------------------------|
-	| 0 - 1.5     | ESTABLISH     | 35 mm                                     | the pod small against the planet's curve   |
-	| 1.5 - 3     | SPACE         | 85 mm, slow track                         | the pod alone, cold, heading down          |
-	| 3 - 4.4     | ENTRY         | 135 mm, side-on, planet edge below        | white-hot shield, plasma wake; WHITE FLASH |
+	| 0 - 1.2     | ESTABLISH     | 35 mm                                     | the pod small against the planet's curve   |
+	| 1.2 - 2.4   | SPACE         | 85 mm, slow track                         | the pod alone, cold, heading down          |
+	| 2.4 - 4.4   | ENTRY         | 120 -> 150, side, planet edge below        | white-hot shield, plasma wake; WHITE FLASH |
 	| 4.4 - 7     | HERO WIDE     | 85 -> 50 mm from the beach, focus on pod  | live cut under the flash; the cyan braking |
 	|             |               |                                           | burn coming at you                         |
 	Look: Shared/Rules/CinematicGrade (per-shot grade, flash curve). Assets: Shared/Config/CinematicAssets
@@ -18,7 +18,7 @@
 	| 7 - 7.45    | SLAM (0.35x)  | 35 mm low, punch-in                       | flash, shockwave, dirt hangs in the air    |
 	| 7.45 - 8.6  | HATCH         | 35 mm three-quarters, focus on the hatch  | steam, then the canopy eject (0.5x)        |
 	| 8.6 - 9.5   | BOOTS         | 35 mm at ground level, shallow focus      | he drops into frame: only his boots        |
-	| 9.5 - 12.8  | HERO          | focus pulls boots -> face, 35 -> 50 mm    | camera cranes up as he aims at the enemy   |
+	| 9.5 - 12    | HERO          | focus pulls boots -> face, 35 -> 50 mm    | camera cranes up as he aims at the enemy   |
 	Others' drops and supply capsules: fall, slam and eject at their spot, no camera. ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -61,7 +61,7 @@ end)
 
 -- story-time beats per kind
 local TIMES = {
-	full = { fallFrom = 0, establish = 1.5, space = 3.0, reentry = 4.4, braking = 5.4, impact = 7, slam = 0.45, eject = 8.2, cut = 8.6, jump = 8.75, land = 9.15, rise = 9.5, stand = 10.2, draw = 10.3, ready = 11.2, finish = 12.76 },
+	full = { fallFrom = 0, establish = 1.2, space = 2.4, reentry = 4.4, braking = 5.4, impact = 7, slam = 0.45, eject = 8.2, cut = 8.6, jump = 8.75, land = 9.15, rise = 9.5, stand = 10.2, draw = 10.3, ready = 11.2, finish = 11.96 },
 	short = { fallFrom = 0, space = 0, reentry = 0, braking = 0, impact = 0.5, slam = 0.2, eject = 0.8, cut = 1.1, jump = 1.15, land = 1.4, rise = 1.55, stand = 1.95, draw = 1.95, ready = 2.5, finish = 3 },
 	supply = { fallFrom = 0, space = 0, reentry = 0, braking = 0, impact = 0.5, slam = 0.2, eject = math.huge, cut = math.huge, jump = math.huge, land = math.huge, rise = math.huge, stand = math.huge, draw = math.huge, ready = math.huge, finish = 3 },
 }
@@ -684,6 +684,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 
 	-- state for the one-off beats
 	local fired: { [string]: boolean } = {}
+	local bed: { AudioPlayer }, roar: { AudioPlayer } = {}, {}
 	local function once(key: string): boolean
 		if fired[key] then
 			return false
@@ -841,15 +842,27 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end
 		slamLight.Brightness = if s >= T.impact then 2 * (1 - clamp01((s - T.impact) / 0.6)) else 0
 		rim.Brightness = if s >= T.cut then 0.8 * smooth((s - T.cut) / 0.6) else 0
-		-- one-off beats
+		-- one-off beats. Your own drop sounds flat: its cameras sit up to 300 studs out, where a sound
+		-- placed on the pod is too quiet to hear. A partner's pod keeps its place in the world.
+		if own and kind == "full" and s < T.space and once("space") then
+			SoundRecipes.play("CapsuleRelease")
+			bed = SoundRecipes.play("SpaceBed")
+		end
 		if kind == "full" and s >= T.space and s < T.braking and once("reentry") then
-			SoundRecipes.play("CapsuleReentry", hull)
+			roar = SoundRecipes.play("CapsuleReentry", if own then nil else hull)
+		end
+		if s >= T.reentry and once("cut") then
+			SoundRecipes.fade(bed, 0.15) -- the white flash takes the roar with it, so the sky opens quiet
+			SoundRecipes.fade(roar, 0.15)
 		end
 		if kind == "full" and s >= T.braking and s < T.impact and once("burn") then
-			SoundRecipes.play("CapsuleBurn", hull)
+			roar = SoundRecipes.play("CapsuleBurn", if own then nil else hull)
+		end
+		if kind == "full" and s >= T.impact - 0.15 and once("hush") then
+			SoundRecipes.fade(roar, 0.1) -- a breath of silence makes the slam hit harder
 		end
 		if s >= T.impact and once("impact") then
-			SoundRecipes.play("CapsuleImpact", base)
+			SoundRecipes.play("CapsuleImpact", if own then nil else base, if own then 0.8 else 1)
 			dust:Emit(40)
 			embers:Emit(if lowQuality() then 20 else 45)
 			for _, e in ring do
@@ -866,10 +879,10 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			end
 		end
 		if s >= T.impact + 0.4 and s < T.eject and once("steam") then
-			SoundRecipes.play("SteamHiss", hull)
+			SoundRecipes.play("SteamHiss", if own then nil else hull, if own then 0.5 else 1)
 		end
 		if s >= T.eject and once("eject") then
-			SoundRecipes.play("DoorBlast", hatch.PrimaryPart or hull)
+			SoundRecipes.play("DoorBlast", if own then nil else hatch.PrimaryPart or hull, if own then 0.6 else 1)
 			shake(0.8, 0.5, now)
 			for i = 1, 4 do
 				local a = hull:FindFirstChild("EjectBolt" .. i)
@@ -881,6 +894,12 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			end
 			doorStart = hatch:GetPivot()
 			hatchCF = doorStart
+		end
+		if own and s >= T.land and once("boots") then
+			SoundRecipes.play("BootsLand")
+		end
+		if own and s >= T.draw and once("gun") then
+			SoundRecipes.play("GunReady")
 		end
 		-- hatch flight and debris: ballistic in story time, so slow motion slows them too
 		if hatchCF and not hatchRest then
@@ -985,7 +1004,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				pos = p - front * 150 - right * (95 - 25 * u) - up * 31 -- sun side: the low sun lights the hull
 				look, mm, hand = p, 85, 0.015
 			elseif kind == "full" and s < T.reentry then
-				-- 3 ENTRY, 135 mm: long-lens tracking, side-on; the buffeting grows with the heat
+				-- 3 ENTRY, 120 to 150 mm: long-lens tracking, side-on, closing in; the buffeting grows with the heat
 				id = "entry"
 				local u = (s - T.space) / (T.reentry - T.space)
 				-- user reference (2026-12-20): side-on, the pod crossing the frame right-and-down at 20 degrees, the wake
@@ -994,7 +1013,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				local a = math.rad(20)
 				local y0 = (-right):Cross(lead)
 				basis = CFrame.fromMatrix(Vector3.zero, lead * math.cos(a) + y0 * math.sin(a), -lead * math.sin(a) + y0 * math.cos(a))
-				pos, look, mm, hand = p - right * 300, p, 135, 0.03 + 0.12 * u
+				pos, look, mm, hand = p - right * 300, p, 120 + 30 * u, 0.03 + 0.12 * u
 			elseif s < T.impact then
 				-- 4 HERO WIDE (live, after the white-flash cut), 85 mm from the beach: focus on the pod, the foreground soft; the operator trails it down
 				id = "herowide"
@@ -1224,6 +1243,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			tr.Enabled = false -- a skip mid-fall must not streak from the sky to the ground
 		end
 		smokeTrail.Enabled = false
+		SoundRecipes.fade(bed, 0.2) -- skipped in flight
+		SoundRecipes.fade(roar, 0.2)
 		rim.Enabled = false -- it lit the first-person gun teal until the capsule sank
 		if flare then
 			(flare :: BillboardGui).Enabled = false

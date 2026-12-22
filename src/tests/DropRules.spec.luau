@@ -26,7 +26,7 @@ return function(Shared: any)
 			t.eq(DropRules.canSkip(seenIntro), false)
 		end,
 		["durations match the spec and stay under the 18 s control limit"] = function(t)
-			t.eq(DropRules.DURATION.full, 14)
+			t.eq(DropRules.DURATION.full, 13.2) -- 0.8 s less standing around at the end (2026-12-21)
 			t.eq(DropRules.DURATION.short, 3)
 			t.eq(DropRules.MAX_WAIT, 18)
 			t.ok(DropRules.DURATION.full < DropRules.MAX_WAIT, "full drop ends before the hard limit")
@@ -44,7 +44,7 @@ return function(Shared: any)
 				t.ok(s >= last, "story time never runs backwards")
 				last = s
 			end
-			t.ok(math.abs(DropRules.storyTime("full", DropRules.DURATION.full) - 12.76) < 0.01, "story ends at 12.76")
+			t.ok(math.abs(DropRules.storyTime("full", DropRules.DURATION.full) - 11.96) < 0.01, "story ends at 11.96")
 			t.eq(DropRules.storyTime("short", 2), 2)
 			t.eq(DropRules.IMPACT.short, 0.5)
 		end,

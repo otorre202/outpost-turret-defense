@@ -5,18 +5,24 @@
 -- Licences: every id below is from Pro Sound Effects' Roblox library ("Courtesy of Pro Sound
 -- Effects", free for Roblox experiences), checked 2026-12-19.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio", 10)) :: any
 
 type Layer = { id: number, volume: number, pitch: number, delay: number? }
 
 local RECIPES: { [string]: { Layer } } = {
-	CapsuleRumble = { { id = 9114344096, volume = 1.2, pitch = 0.7 } }, -- Energy Presence 6: rumble pass-by
+	CapsuleRelease = { { id = 9114776906, volume = 0.9, pitch = 0.6 } }, -- Hard Metal Clanking Impact 11: the clamps let go
+	SpaceBed = {
+		{ id = 9112879951, volume = 1.4, pitch = 1 }, -- Subwoofer Ointment 1: constant deep rumble (18 s; the caller fades it)
+		{ id = 9114344096, volume = 1.2, pitch = 0.7 }, -- Energy Presence 6: rumble pass-by
+	},
 	CapsuleReentry = { { id = 9114428742, volume = 1.6, pitch = 0.75 } }, -- Fireball Burning Whoosh By 1
 	CapsuleBurn = { { id = 9114431677, volume = 1.8, pitch = 0.9 } }, -- Fire Burst 2: rumbling air release
 	CapsuleImpact = {
 		{ id = 9126233944, volume = 2.2, pitch = 0.7 }, -- Whoosh Slam (doppler)
 		{ id = 9120730275, volume = 3, pitch = 0.5, delay = 0.04 }, -- Whoosh Impact 1, pitched down for weight
+		{ id = 9114034583, volume = 1.4, pitch = 0.8, delay = 0.7 }, -- Debris Rain 4: the dirt coming back down
 	},
 	SteamHiss = {
 		{ id = 9118883081, volume = 1, pitch = 0.75 }, -- Searing Bursts 15: hissing, airy
@@ -26,6 +32,21 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9120730275, volume = 2.4, pitch = 1.35 }, -- Whoosh Impact 1, pitched up: the bolts firing
 		{ id = 9118883081, volume = 1.2, pitch = 1.1, delay = 0.05 }, -- gas venting from the frame
 	},
+	BootsLand = {
+		{ id = 9118768545, volume = 1.6, pitch = 0.7 }, -- Sand Impacts 7
+		{ id = 9113469641, volume = 0.7, pitch = 0.8 }, -- Body Fall 3: the weight of the gear
+	},
+	GunReady = { { id = 9117889191, volume = 2.5, pitch = 0.9 } }, -- PPSH cocking and loading
+}
+
+-- Seconds of build-up before the hit inside a clip (measured with AudioPlayer:GetWaveformAsync, 2026-12-21).
+-- Skipped, or the slam is heard over a second after the pod lands.
+local LEAD_IN: { [number]: number } = {
+	[9114776906] = 2.42,
+	[9126233944] = 0.75,
+	[9120730275] = 0.8,
+	[9118768545] = 0.17,
+	[9113469641] = 0.88,
 }
 
 local MAX_LIVE = 3 -- per layer id; extra copies are skipped
@@ -39,38 +60,57 @@ local function template(id: number): Sound
 	if not s then
 		s = Instance.new("Sound")
 		s.SoundId = "rbxassetid://" .. id
+		s:SetAttribute("StartMs", (LEAD_IN[id] or 0) * 1000) -- GameAudio starts playback here
 		templates[id] = s
 	end
 	return s
 end
 
-local function playLayer(layer: Layer, at: Vector3 | Instance)
+local function playLayer(layer: Layer, at: (Vector3 | Instance)?, gain: number): AudioPlayer?
 	local n = live[layer.id] or 0
 	if n >= MAX_LIVE then
-		return
+		return nil
 	end
 	live[layer.id] = n + 1
 	task.delay(LIFETIME, function()
 		live[layer.id] = math.max(0, (live[layer.id] or 1) - 1)
 	end)
-	GameAudio.play(template(layer.id), { at = at, volume = layer.volume, pitch = layer.pitch, cooldown = 0 })
+	return GameAudio.play(template(layer.id), { at = at, volume = layer.volume * gain, pitch = layer.pitch, cooldown = 0 })
 end
 
 local SoundRecipes = {}
 
-function SoundRecipes.play(name: string, at: Vector3 | Instance)
+-- at = nil plays it flat, the same at any distance: for a cutscene filmed from far away.
+-- Returns the players started now (not the delayed layers), so a long one can be faded.
+function SoundRecipes.play(name: string, at: (Vector3 | Instance)?, gain: number?): { AudioPlayer }
+	local started: { AudioPlayer } = {}
 	local recipe = RECIPES[name]
 	if not recipe then
 		warn(`SoundRecipes: no recipe "{name}"`)
-		return
+		return started
 	end
 	for _, layer in recipe do
 		if layer.delay then
-			task.delay(layer.delay, playLayer, layer, at)
+			task.delay(layer.delay, playLayer, layer, at, gain or 1)
 		else
-			playLayer(layer, at)
+			local p = playLayer(layer, at, gain or 1)
+			if p then
+				table.insert(started, p)
+			end
 		end
 	end
+	return started
+end
+
+-- Fade out and end sounds from play().
+function SoundRecipes.fade(players: { AudioPlayer }, seconds: number)
+	for _, p in players do
+		if p.Parent then
+			TweenService:Create(p, TweenInfo.new(seconds), { Volume = 0 }):Play()
+			task.delay(seconds, p.Destroy, p)
+		end
+	end
+	table.clear(players)
 end
 
 -- Sound templates to preload (ContentProvider).

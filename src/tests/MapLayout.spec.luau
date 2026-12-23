@@ -55,7 +55,7 @@ return function(Shared: any)
 		end,
 		["they can walk in: every gap is low, and so is the ground they start on"] = function(t)
 			for _, gap in L.GAPS do
-				for z = -144, -112, 4 do
+				for z = L.RIDGE - 18, L.RIDGE + 18, 4 do
 					t.ok(L.height(gap, z) < 5, `gap {gap} at {z}`)
 				end
 			end
@@ -93,6 +93,56 @@ return function(Shared: any)
 			for _, cut in L.SHORTCUTS do
 				t.ok(L.shortcut(cut[1].X, cut[1].Z))
 			end
+		end,
+		["a dropship has a field in every lane: level, dry and empty"] = function(t)
+			t.eq(#L.FIELDS, 3)
+			for _, f in L.FIELDS do
+				local low, high = math.huge, -math.huge
+				for a = 0, 330, 30 do -- the ship is 55 studs long and 28 wide, and has to come in over it
+					local x, z = f.X + math.cos(math.rad(a)) * 20, f.Z + math.sin(math.rad(a)) * 30
+					low, high = math.min(low, L.height(x, z)), math.max(high, L.height(x, z))
+					t.ok(L.inland(x, z) > 6, `{f} at {a} is wet`)
+				end
+				t.ok(high - low < 3, `{f}: {low} to {high}`)
+				for _, p in L.PLACED do
+					t.ok(away(f.X, f.Z, p[2], p[3]) - L.PIECES[p[1]].size.X / 2 > 28, `{p[1]} {p[2]},{p[3]} stands in {f}`)
+				end
+			end
+		end,
+		["a tank can drive from every spawn to the beachhead, and turn on the way"] = function(t)
+			for _, road in L.ROADS do
+				for i = 1, #road - 1 do
+					for k = 0, 1, 0.1 do
+						local at = road[i]:Lerp(road[i + 1], k)
+						t.ok(L.height(at.X, at.Z) < 5.5, `{at} is too high`)
+						for _, p in L.PLACED do
+							t.ok(away(at.X, at.Z, p[2], p[3]) - L.PIECES[p[1]].size.X / 2 > 12, `{p[1]} {p[2]},{p[3]} is in the road`)
+						end
+					end
+				end
+			end
+		end,
+		["shells and the dead keep clear of where people land, leave and hide"] = function(t)
+			t.ok(#L.CRATERS >= 20 and #L.FALLEN >= 14)
+			for _, c in L.CRATERS do
+				t.ok(away(c[1], c[2], L.HOME.X, L.HOME.Z) - c[3] / 2 > 40, `hole at {c[1]},{c[2]}`)
+				for _, at in L.PORTALS do
+					t.ok(away(c[1], c[2], at.X, at.Z) - c[3] / 2 > 11)
+				end
+			end
+			for _, f in L.FALLEN do
+				t.ok(away(f[2], f[3], L.HOME.X, L.HOME.Z) > 40 and L.inland(f[2], f[3]) > 6)
+				for _, p in L.PLACED do
+					t.ok(away(f[2], f[3], p[2], p[3]) - L.PIECES[p[1]].size.X / 2 > 1.5, `{f[1]} {f[2]},{f[3]} lies in {p[1]}`)
+				end
+			end
+		end,
+		["the wrecked carrier is out of reach, on its own sand, and has a sea between"] = function(t)
+			for _, w in L.WRECK do
+				t.ok(w[2].X < L.PLAY.x0 - 100, w[1])
+				t.ok(L.shoal(w[2].X, w[2].Z) > 2, `{w[1]} is afloat`)
+			end
+			t.near(L.shoal(L.SHOAL.x1 - 2, -200), L.SEA_BED, 0.6)
 		end,
 		["each spawn has its own way in"] = function(t)
 			local doors = { (L.PLAY.x0 + L.GAPS[1]) / 2 - 20, L.GAPS[1], L.GAPS[2] } -- the beach, the two gaps

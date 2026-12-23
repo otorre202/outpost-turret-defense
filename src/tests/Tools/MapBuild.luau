@@ -3,7 +3,9 @@
 --   require(game.ServerStorage.Tests.Tools.MapBuild:Clone()).build()
 -- The cover is what the first landing left: its own pods, hull panels, crates and beams. It is made of the Long Watch's meshes and
 -- the drop capsule, so it costs no new assets. What you bump into and shoot at is a plain unseen box around each.
--- It owns all the terrain and Workspace.OutpostArena.Cover, .Edge and .PortalSpots; it moves the first node of each attack route.
+-- The dead are the two armies' own models, laid down; the wrecks are ReplicatedStorage.Assets.HoverTank and
+-- .CarrierWreck (TurretBuild): what isn't there yet is left out.
+-- It owns all the terrain and Workspace.OutpostArena.Cover, .Edge, .PortalSpots, .LandingFields, .Fallen and .Carrier; it moves the first node of each attack route.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local Layout = require(script.Parent and script.Parent:FindFirstChild("MapLayout") or game:GetService("ServerStorage").Tests.Tools.MapLayout) :: any
@@ -21,6 +23,10 @@ local function materialAt(x: number, y: number, z: number, h: number, inland: nu
 	local spot = math.noise(x / 19, 21, z / 19)
 	if h < 8.5 and Layout.shortcut(x, z) then
 		return M.Limestone -- paths go by what the ground is made of; a PathfindingModifier does nothing on terrain
+	end
+	local _, hole = Layout.crater(x, z)
+	if hole > 0.05 and h < 9 then
+		return if hole > 0.45 + 0.5 * math.noise(x / 6, 31, z / 6) then M.Basalt else M.Mud -- burnt black inside, thrown earth round it
 	end
 	if slope > 0.55 or h > 8 then
 		return if math.noise(x / 40, y / 5, z / 40) > 0 then M.Basalt else M.Rock -- bands, like strata
@@ -46,34 +52,41 @@ local function land()
 	end
 	sea(-FAR, S.x0, -FAR, FAR)
 	sea(S.x0, FAR, S.z1, FAR)
-	sea(S.x0, -116, -FAR, S.z0)
-	slab(-116, FAR, -FAR, S.z0, LOW, 2 - LIFT, M.Ground)
-	slab(S.x1, FAR, S.z0, 64, LOW, 2 - LIFT, M.Ground)
-	sea(S.x1, FAR, 64, S.z1)
+	local west, south = Layout.COAST.west, Layout.COAST.south
+	sea(S.x0, west, -FAR, S.z0)
+	slab(west, FAR, -FAR, S.z0, LOW, 2 - LIFT, M.Ground)
+	slab(S.x1, FAR, S.z0, south, LOW, 2 - LIFT, M.Ground)
+	sea(S.x1, FAR, south, S.z1)
 	-- the shaped part, in strips
-	local nx, ny = (S.x1 - S.x0) / CELL, (HIGH - LOW) / CELL
-	for z0 = S.z0, S.z1 - 40, 40 do
-		local solid, amount, water = {}, {}, {}
-		for ix = 1, nx do
-			solid[ix], amount[ix], water[ix] = {}, {}, {}
-			for iy = 1, ny do
-				solid[ix][iy], amount[ix][iy], water[ix][iy] = {}, {}, {}
-			end
-			for iz = 1, 10 do
-				local x, z = S.x0 + (ix - 0.5) * CELL, z0 + (iz - 0.5) * CELL
-				local h, inland = Layout.height(x, z), Layout.inland(x, z)
+	local function shape(B: typeof(S), height: (number, number) -> number, inlandAt: (number, number) -> number)
+		local nx, ny = (B.x1 - B.x0) / CELL, (HIGH - LOW) / CELL
+		for z0 = B.z0, B.z1 - 40, 40 do
+			local solid, amount, water = {}, {}, {}
+			for ix = 1, nx do
+				solid[ix], amount[ix], water[ix] = {}, {}, {}
 				for iy = 1, ny do
-					local y = LOW + (iy - 1) * CELL
-					local full = math.clamp((h - LIFT - y) / CELL, 0, 1)
-					solid[ix][iy][iz] = if full > 0 then materialAt(x, y, z, h, inland) else M.Air
-					amount[ix][iy][iz] = full
-					water[ix][iy][iz] = if inland < 12 then math.clamp((0 - y) / CELL, 0, 1) * (1 - full) else 0
+					solid[ix][iy], amount[ix][iy], water[ix][iy] = {}, {}, {}
+				end
+				for iz = 1, 10 do
+					local x, z = B.x0 + (ix - 0.5) * CELL, z0 + (iz - 0.5) * CELL
+					local h, inland = height(x, z), inlandAt(x, z)
+					for iy = 1, ny do
+						local y = LOW + (iy - 1) * CELL
+						local full = math.clamp((h - LIFT - y) / CELL, 0, 1)
+						solid[ix][iy][iz] = if full > 0 then materialAt(x, y, z, h, inland) else M.Air
+						amount[ix][iy][iz] = full
+						water[ix][iy][iz] = if inland < 12 then math.clamp((0 - y) / CELL, 0, 1) * (1 - full) else 0
+					end
 				end
 			end
+			terrain:WriteVoxelChannels(Region3.new(Vector3.new(B.x0, LOW, z0), Vector3.new(B.x1, HIGH, z0 + 40)), CELL, { SolidMaterial = solid, SolidOccupancy = amount, LiquidOccupancy = water })
+			task.wait()
 		end
-		terrain:WriteVoxelChannels(Region3.new(Vector3.new(S.x0, LOW, z0), Vector3.new(S.x1, HIGH, z0 + 40)), CELL, { SolidMaterial = solid, SolidOccupancy = amount, LiquidOccupancy = water })
-		task.wait()
 	end
+	shape(S, Layout.height, Layout.inland)
+	shape(Layout.SHOAL, Layout.shoal, function() -- a beach all over
+		return 4
+	end)
 end
 
 local function ground(x: number, z: number): Vector3
@@ -142,6 +155,40 @@ local function podShape(): Shape
 	return centred(parts)
 end
 
+local function smoke(at: Vector3, parent: Instance, wide: number, tall: number, rate: number, dark: Color3)
+	local p = Instance.new("Part")
+	p.Name, p.Size, p.Position, p.Transparency = "Smoke", Vector3.new(wide, 1, wide), at, 1
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	local e = Instance.new("ParticleEmitter")
+	e.Texture, e.Rate = "rbxasset://textures/particles/smoke_main.dds", rate
+	local life = if tall > 100 then 20 else 6
+	e.Lifetime, e.Speed, e.SpreadAngle = NumberRange.new(life * 0.8, life), NumberRange.new(tall / life * 0.85, tall / life * 1.1), Vector2.new(5, 5)
+	e.Acceleration = Vector3.new(tall / life / life * 0.35, 0, tall / life / life * 0.12) -- the wind has it once it is up
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, wide * 0.9), NumberSequenceKeypoint.new(0.35, wide * 1.9), NumberSequenceKeypoint.new(1, wide * 4) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.05, 0.15), NumberSequenceKeypoint.new(0.5, 0.4), NumberSequenceKeypoint.new(1, 1) })
+	e.Color, e.LightInfluence, e.LightEmission = ColorSequence.new(dark, dark:Lerp(Color3.fromRGB(120, 104, 100), 0.5)), 0.7, 0
+	e.Rotation, e.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-9, 9)
+	e.Parent, p.Parent = p, parent
+end
+
+-- Fire you can see from the beach: a wide lick of flame, and the light it throws.
+local function fire(at: Vector3, parent: Instance, wide: number)
+	local p = Instance.new("Part")
+	p.Name, p.Size, p.Position, p.Transparency = "Fire", Vector3.new(wide, 1, wide), at, 1
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	local e = Instance.new("ParticleEmitter")
+	e.Texture, e.Rate = "rbxasset://textures/particles/fire_main.dds", 9
+	e.Lifetime, e.Speed, e.SpreadAngle = NumberRange.new(0.9, 1.7), NumberRange.new(wide * 0.6, wide * 1.1), Vector2.new(14, 14)
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, wide * 0.55), NumberSequenceKeypoint.new(0.3, wide * 0.8), NumberSequenceKeypoint.new(1, wide * 0.15) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(0.2, 0.15), NumberSequenceKeypoint.new(1, 1) })
+	e.Color, e.LightEmission, e.LightInfluence = ColorSequence.new(Color3.fromRGB(255, 190, 96), Color3.fromRGB(226, 74, 20)), 1, 0
+	e.Brightness, e.Rotation, e.RotSpeed = 3, NumberRange.new(-25, 25), NumberRange.new(-30, 30)
+	e.Parent = p
+	local glow = Instance.new("PointLight")
+	glow.Color, glow.Brightness, glow.Range, glow.Shadows = Color3.fromRGB(255, 136, 50), 4, math.min(60, wide * 3), false
+	glow.Parent, p.Parent = p, parent
+end
+
 local function cover(arena: Instance)
 	local into = folder(arena, "Cover")
 	local panel, crate, beam, pod = shipShape("Wall_Panel"), shipShape("Crate"), shipShape("Header_Beam", "Plate"), podShape()
@@ -189,6 +236,25 @@ local function cover(arena: Instance)
 			bar.Parent = model
 		end
 	end
+	local tank = (ReplicatedStorage :: any).Assets:FindFirstChild("HoverTank")
+	local function tankPart(name: string, at: CFrame) -- each is drawn around its own hinge
+		for _, d in { name, name .. "Glow" } do
+			local src = tank:FindFirstChild(d) :: BasePart?
+			if src then
+				local p = src:Clone()
+				local skin = p:FindFirstChildOfClass("SurfaceAppearance")
+				if skin then
+					skin.Color = Color3.fromRGB(196, 172, 152) -- burnt and dusted: any darker and it is a hole in the picture
+				else
+					p.Material = M.SmoothPlastic
+				end
+				p.Color = Color3.fromRGB(30, 24, 23)
+				p.CFrame = at * src.PivotOffset:Inverse()
+				p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, true
+				p.Parent = model
+			end
+		end
+	end
 	local make: { [string]: (CFrame) -> () } = {
 		Barricade = function(at)
 			dugIn(at, 0.6, 3.3, loose(4))
@@ -207,6 +273,39 @@ local function cover(arena: Instance)
 		end,
 		Upright = function(at)
 			put(pod, at * CFrame.new(0, 3.1, 0) * turn(12, 0, 8 + loose(4)), 0.95)
+		end,
+		-- blown up: the engine torn off, a side plate gone, sunk on one side, and pieces of it all round
+		Tank = function(at)
+			if tank then
+				local body = at * CFrame.new(0, -0.25, 0) * turn(0, 90, 0) * turn(loose(5), 0, 5 + loose(4))
+				tankPart("Hull", body)
+				-- where the turret sat: a black hole, and what still burns in it
+				local hole = Instance.new("Part")
+				hole.Name, hole.Shape, hole.Size = "Hole", Enum.PartType.Cylinder, Vector3.new(0.3, 5.3, 5.3)
+				hole.CFrame = body * CFrame.new(0, 3.86, 0.55) * turn(0, 0, 90)
+				hole.Material, hole.Color, hole.Anchored = M.Slate, Color3.fromRGB(12, 10, 10), true
+				hole.CanCollide, hole.CanQuery, hole.CanTouch, hole.CastShadow = false, false, false, false
+				hole.Parent = model
+				fire((body * CFrame.new(0, 4, 0.55)).Position, model, 3)
+				tankPart("Engine", body * CFrame.new(loose(0.7), -0.45, 1.7) * turn(-7, loose(9), loose(7)))
+				tankPart("Plate", body * CFrame.new(-4.15, 0, 0.33) * turn(0, 0, 0))
+				tankPart("Repulsor", body * CFrame.new(3.8, 0.3, -6.3) * turn(0, 0, 14))
+				tankPart("Repulsor", body * CFrame.new(-3.8, 0.42, -3.7))
+				for i, name in { "Plate", "Repulsor", "Pod", "Repulsor", "Gun", "Repulsor" } do
+					local a, far = i * 1.1 + loose(20) / 40, rng:NextNumber(9, 19)
+					local p = at * Vector3.new(math.cos(a) * far, 0, math.sin(a) * far)
+					tankPart(name, CFrame.new(ground(p.X, p.Z) + Vector3.new(0, if name == "Pod" then 0.4 else 0.25, 0)) * CFrame.Angles(0, rng:NextNumber(0, 6.2), 0) * (if name == "Plate" then turn(0, 0, 78 + loose(8)) else turn(loose(16), 0, loose(24))))
+				end
+			end
+		end,
+		TankTurret = function(at)
+			if tank then
+				local body = at * CFrame.new(0, 0.55, 0) * turn(0, 70, 0) * turn(-9 + loose(5), 0, 13 + loose(6))
+				tankPart("Turret", body)
+				tankPart("Gun", body * CFrame.new(0.89, 1.3, -3.9))
+				tankPart("Gun", body * CFrame.new(-0.89, 1.2, -3.8) * turn(-7, 9, 0))
+				tankPart("Pod", body * CFrame.new(-3.95, 1.55, 1.75) * turn(24, 8, 0))
+			end
 		end,
 		Trap = function(at)
 			local yaw = loose(40)
@@ -243,8 +342,155 @@ local function cover(arena: Instance)
 		if make[spec[1]] then
 			make[spec[1]](at)
 		end
+		if spec[1] == "Tank" then
+			smoke((at * CFrame.new(0, 3.4, 0)).Position, model, 2.2, 34, 3, Color3.fromRGB(34, 30, 30))
+		end
 		model.Parent = into
 	end
+end
+
+-- ===== the dead =====
+type Limb = { mesh: BasePart, limb: string, at: CFrame }
+type Figure = { joints: { { name: string, from: string, to: string, c0: CFrame, c1: CFrame } }, meshes: { Limb }, gun: { { mesh: BasePart, at: CFrame } } }
+
+-- What a character model is made of, so it can be laid down without its joints.
+local function figure(source: Model): Figure
+	local f: Figure = { joints = {}, meshes = {}, gun = {} }
+	local limbs: { [BasePart]: boolean } = {}
+	for _, d in source:GetDescendants() do
+		if d:IsA("Motor6D") and d.Part0 and d.Part1 and d.Part1.Parent == source then
+			limbs[d.Part0], limbs[d.Part1] = true, true
+			table.insert(f.joints, { name = d.Name, from = d.Part0.Name, to = d.Part1.Name, c0 = d.C0, c1 = d.C1 })
+		end
+	end
+	local rifle = source:FindFirstChild("Rifle")
+	for _, d in source:GetDescendants() do
+		if not d:IsA("MeshPart") or d.Transparency > 0.9 then
+			continue
+		elseif rifle and d:IsDescendantOf(rifle) then
+			table.insert(f.gun, { mesh = d, at = (rifle :: any).MainReceiver.CFrame:ToObjectSpace(d.CFrame) })
+		else
+			local best, near = nil :: BasePart?, math.huge -- the limb it covers: named after it, or the closest
+			for limb in limbs do
+				local far = if limb ~= d and d.Name:find(limb.Name) then -1 / #limb.Name else (limb.Position - d.Position).Magnitude
+				if limb ~= d and far < near then
+					best, near = limb, far
+				end
+			end
+			if best then
+				table.insert(f.meshes, { mesh = d, limb = best.Name, at = best.CFrame:ToObjectSpace(d.CFrame) })
+			end
+		end
+	end
+	return f
+end
+
+local function deg(x: number, y: number?, z: number?): CFrame
+	return CFrame.Angles(math.rad(x), math.rad(y or 0), math.rad(z or 0))
+end
+-- How they lie: which way up, and what is bent. A joint's own X swings a limb forward.
+local LIES: { { up: number, bend: { [string]: CFrame } } } = {
+	{ up = 90, bend = { LeftShoulder = deg(20, 0, -62), RightShoulder = deg(150, 0, 30), RightElbow = deg(35), LeftElbow = deg(20), LeftHip = deg(12, 0, -14), RightHip = deg(48, 0, 12), RightKnee = deg(-70), Neck = deg(-8, 38, 0) } }, -- on the back, one knee up
+	{ up = -90, bend = { LeftShoulder = deg(165, 0, -24), RightShoulder = deg(-6, 0, 24), LeftElbow = deg(30), LeftHip = deg(4, 0, -16), RightHip = deg(26, 0, 14), RightKnee = deg(-48), Neck = deg(0, -52, 0), Waist = deg(0, 10, 0) } }, -- face down, reaching
+	{ up = 96, bend = { LeftShoulder = deg(70, 0, -14), RightShoulder = deg(24, 0, 70), LeftElbow = deg(74), RightElbow = deg(12), LeftHip = deg(-4, 0, -10), RightHip = deg(6, 0, 20), Waist = deg(10, -14, 0), Neck = deg(-10, -30, 0) } }, -- on the back, a hand on the chest
+}
+
+local function fallen(arena: Instance)
+	local into = folder(arena, "Fallen")
+	local kinds = { Soldier = figure((game:GetService("StarterPlayer") :: any).StarterCharacter), Trooper = figure((game:GetService("ServerStorage") :: any).EnemyTrooper) }
+	local rng = Random.new(3)
+	for i, spec in Layout.FALLEN do
+		local f, lie = kinds[spec[1]], LIES[(i - 1) % #LIES + 1]
+		local place = { HumanoidRootPart = CFrame.identity } :: { [string]: CFrame }
+		for _ = 1, #f.joints do -- from the root outwards, whatever order they are listed in
+			for _, j in f.joints do
+				if place[j.from] and not place[j.to] then
+					place[j.to] = place[j.from] * j.c0 * (lie.bend[j.name] or CFrame.identity) * j.c1:Inverse()
+				end
+			end
+		end
+		local lost = if spec[1] == "Trooper" and i % 3 == 0 then "RightLowerArm" else nil -- some machines came apart
+		local model = Instance.new("Model")
+		model.Name = spec[1]
+		local spot = ground(spec[2], spec[3])
+		local east, north = ground(spec[2] + 2, spec[3]) - ground(spec[2] - 2, spec[3]), ground(spec[2], spec[3] - 2) - ground(spec[2], spec[3] + 2)
+		local flat = CFrame.fromMatrix(spot, east.Unit, east:Cross(north).Unit) * CFrame.Angles(0, math.rad(spec[4]), 0)
+		local function lay(src: BasePart, at: CFrame): BasePart
+			local p = src:Clone()
+			for _, d in p:GetChildren() do
+				if d:IsA("SurfaceAppearance") then
+					d.Color = d.Color:Lerp(DUST, 0.45)
+				else
+					d:Destroy()
+				end
+			end
+			if p.Material == M.Neon or p.Name:find("Glow") then -- its light is out
+				p.Material, p.Color = M.SmoothPlastic, Color3.fromRGB(26, 18, 18)
+			else
+				p.Color = p.Color:Lerp(DUST, 0.3)
+			end
+			p.CFrame = at
+			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow, p.Massless = true, false, false, false, true, false
+			p.Parent = model
+			return p
+		end
+		local laid, low = {}, math.huge
+		for _, m in f.meshes do
+			local limb = place[m.limb]
+			if limb and not (lost and (m.limb == lost or m.limb == "RightHand")) then
+				local at = deg(lie.up) * limb * m.at
+				local reach = math.abs(at.RightVector.Y) * m.mesh.Size.X + math.abs(at.UpVector.Y) * m.mesh.Size.Y + math.abs(at.LookVector.Y) * m.mesh.Size.Z
+				if not m.limb:find("Lower") and not m.limb:find("Hand") and not m.limb:find("Foot") then
+					low = math.min(low, at.Y - reach / 2) -- they lie on the body; a hand may sink in
+				end
+				table.insert(laid, { mesh = m.mesh, at = at })
+			end
+		end
+		for _, l in laid do
+			lay(l.mesh, flat * CFrame.new(0, -low - 0.18, 0) * l.at)
+		end
+		local drop = flat * CFrame.new(rng:NextNumber(1.8, 2.6) * (if rng:NextNumber() < 0.5 then -1 else 1), 0.2, rng:NextNumber(-1.5, 1.5)) * CFrame.Angles(0, rng:NextNumber(0, 6), math.rad(90))
+		for _, g in f.gun do
+			lay(g.mesh, drop * g.at)
+		end
+		model.Parent = into
+	end
+end
+
+-- ===== the carrier =====
+local function carrier(arena: Instance)
+	local old = arena:FindFirstChild("Carrier")
+	if old then
+		old:Destroy()
+	end
+	local source = (ReplicatedStorage :: any).Assets:FindFirstChild("CarrierWreck")
+	if not source then
+		return
+	end
+	local model = Instance.new("Model")
+	model.Name, model.ModelStreamingMode = "Carrier", Enum.ModelStreamingMode.Persistent -- far off, and always in sight
+	local lies = {}
+	for i, w in Layout.WRECK do
+		local at = CFrame.new(w[2]) * CFrame.fromOrientation(math.rad(w[3]), math.rad(w[4]), math.rad(w[5]))
+		lies[i] = at
+		for _, d in source:GetChildren() do
+			if d.Name:match("^%a+") == w[1] then
+				local p = d:Clone()
+				p.CFrame = at * d.PivotOffset:Inverse()
+				p.CastShadow = d.Name:find("Armor") ~= nil or d.Name:find("Burnt") ~= nil
+				p.Parent = model
+			end
+		end
+	end
+	-- it still burns: at the break of both halves, in the holes along the back, and in the engine that came off
+	local stern, bow, bell = lies[1], lies[2], lies[3]
+	for _, f in { { stern, -26, -8, -4, 34 }, { stern, 14, 4, -2, 40 }, { stern, 40, -6, 2, 24 }, { stern, -30, 34, 30, 20 }, { stern, 18, 40, 62, 22 }, { bow, -20, -6, -4, 38 }, { bow, 16, 2, -8, 32 }, { bow, 2, 32, -84, 18 }, { bell, 0, 0, 20, 15 } } do
+		fire(f[1] * Vector3.new(f[2], f[3], f[4]), model, f[5])
+	end
+	smoke(stern * Vector3.new(4, 30, 10), model, 25, 340, 3.4, Color3.fromRGB(26, 23, 24)) -- the tall one, out of the break
+	smoke(stern * Vector3.new(14, 40, 66), model, 14, 230, 2.4, Color3.fromRGB(40, 35, 35))
+	smoke(bow * Vector3.new(0, 26, -20), model, 17, 260, 2.6, Color3.fromRGB(32, 28, 28))
+	model.Parent = arena
 end
 
 local function edge(arena: Instance)
@@ -258,7 +504,7 @@ local function edge(arena: Instance)
 	end
 end
 
--- Where the portal may open (tag PortalSpot, PhaseService), and what troopers would rather go round (RobotSpawner's path costs).
+-- Where the enemy's dropship sets down (tag LandingField, Dropships), where the portal may open (tag PortalSpot, PhaseService), and what troopers would rather go round (RobotSpawner's path costs).
 local function marks(arena: Instance)
 	local spots = folder(arena, "PortalSpots")
 	for _, at in Layout.PORTALS do
@@ -267,6 +513,15 @@ local function marks(arena: Instance)
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 		p:AddTag("PortalSpot")
 		p.Parent = spots
+	end
+	local fields = folder(arena, "LandingFields")
+	for i, at in Layout.FIELDS do
+		local p = spots:GetChildren()[1]:Clone()
+		p:RemoveTag("PortalSpot")
+		p:AddTag("LandingField")
+		p.Name, p.Position = "LandingField", ground(at.X, at.Z)
+		p:SetAttribute("Lane", ({ "the Beach", "the Crash", "the Gully" })[i])
+		p.Parent = fields
 	end
 end
 
@@ -289,6 +544,8 @@ function Build.build(coverOnly: boolean?): string
 	end
 	cover(arena)
 	marks(arena)
+	fallen(arena)
+	carrier(arena)
 	return `{#Layout.PLACED} pieces`
 end
 

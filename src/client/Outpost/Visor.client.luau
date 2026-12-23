@@ -116,7 +116,7 @@ RunService:BindToRenderStep("Visor", Enum.RenderPriority.Camera.Value + 4, funct
 	elseif aboard then
 		toFocus, toDeep, toFar, toNear = look, 5 + look * 0.7, 0.28, 0.12 -- nothing to shoot at: a lens that follows your eyes
 	else
-		toFocus, toDeep, toFar = 60, 60, 0.35 -- the gun and everything out to 120 studs is sharp (they shoot from 60), then it softens slowly
+		toFocus, toDeep, toFar = 60, 60, 0.1 -- the gun and everything out to 120 studs is sharp (they shoot from 60), then it softens a touch: the wreck off the beach has to read
 	end
 	local ease = 1 - math.exp(-5 * dt) -- eyes take a moment
 	focus += (toFocus - focus) * ease

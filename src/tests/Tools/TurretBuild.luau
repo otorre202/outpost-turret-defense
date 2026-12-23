@@ -1,5 +1,5 @@
 --!strict
--- Edit tool: turns an imported turret model into its kit in ReplicatedStorage.Assets, which TurretLook is built from.
+-- Edit tool: turns an imported turret, vehicle or wreck into its kit in ReplicatedStorage.Assets, which TurretLook is built from.
 -- Run once after an import, then save the place. Every mesh keeps its hinge as its pivot.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -8,7 +8,8 @@ local Build = {}
 -- meshes: middle and size of each, in studs around its own hinge (from the Blender export).
 -- tell: two meshes whose places say whether the importer turned the model half around, as it does.
 -- skins: colour, normal, roughness, metalness, and which meshes wear them (the last one takes the rest).
-type Kit = { asset: number, tell: { string }, skins: { { maps: { number }, on: { [string]: boolean }? } }, meshes: { [string]: { number } } }
+-- plain: for a model without its own pictures: the game's materials, by the word in a mesh's name. glow: what its lights are; cyan if ours.
+type Kit = { asset: number, tell: { string }, skins: { { maps: { number }, on: { [string]: boolean }? } }, plain: { [string]: { any } }?, glow: Color3?, meshes: { [string]: { number } } }
 local KITS: { [string]: Kit } = {
 	TurretMG02 = {
 		asset = 101248791293294, tell = { "Foot", "Shield" }, -- Turret_MG02_v01.fbx
@@ -60,6 +61,79 @@ local KITS: { [string]: Kit } = {
 			Drum = { 0.0000, 2.3193, 0.0000, 4.0338, 1.5614, 4.0338 },
 			DrumGlow = { -0.0000, 1.9900, 0.0000, 0.8500, 0.1200, 3.9200 },
 			Glass = { 0.0000, 4.4000, 0.0000, 1.4000, 1.8000, 1.4000 },
+		},
+	},
+	HoverTank = {
+		asset = 113656036238815, tell = { "Hull", "Engine" }, glow = Color3.fromRGB(255, 62, 38), -- Hover_Tank_v01.fbx, the enemy's
+		skins = { { maps = { 126118053781706, 87901911961514, 117434769649240, 102071023524238 } } },
+		meshes = {
+			Engine = { -0.0000, 2.0901, 5.8656, 10.6000, 3.8798, 7.5670 },
+			EngineGlow = { -0.0000, 2.3221, 7.4986, 10.5800, 3.2557, 4.0513 },
+			Gun = { 0.0000, 0.0000, -3.7250, 1.0000, 0.9749, 7.4500 },
+			GunGlow = { 0.0000, 0.0000, -2.8350, 1.0400, 1.0139, 2.4300 },
+			Hull = { 0.0000, 1.9751, -2.8694, 10.5800, 3.6498, 13.2389 },
+			HullGlow = { 0.0000, 2.2317, -6.5679, 10.4400, 2.3134, 4.8897 },
+			Plate = { -0.1850, 1.9100, -0.0000, 1.7700, 3.8200, 3.4000 },
+			PlateGlow = { -1.0200, 1.5850, -0.0000, 0.2000, 2.4300, 2.1768 },
+			Pod = { 0.0700, 0.0000, -0.0350, 1.4600, 1.2800, 2.8300 },
+			PodGlow = { 0.0000, 0.0000, -1.4600, 0.9600, 0.9214, 0.2200 },
+			Repulsor = { 0.0000, -0.3800, 0.0000, 2.1000, 0.9600, 2.2400 },
+			RepulsorGlow = { 0.0000, -0.8200, 0.0000, 1.3860, 0.0400, 1.4784 },
+			Turret = { 0.0000, 2.7900, 0.1750, 7.4000, 5.8200, 9.4500 },
+			TurretGlow = { 0.0000, 1.8460, -2.1958, 6.3090, 1.8481, 2.2915 },
+		},
+	},
+	Dropship = {
+		asset = 74407390776028, tell = { "Cockpit", "Aft" }, glow = Color3.fromRGB(255, 62, 38), -- Dropship_v01.fbx, the enemy's
+		skins = { { maps = { 84947624488634, 92130538712189, 117646906869990, 130995391903099 } } },
+		meshes = {
+			Aft = { -0.0000, 6.6713, 21.0580, 20.7000, 12.3374, 14.4839 },
+			AftGlow = { -0.0000, 7.0382, 20.7460, 20.5200, 8.6595, 11.1080 },
+			Bay = { 0.0000, 6.2950, 0.4500, 19.4000, 13.3500, 28.6000 },
+			BayGlow = { 0.0000, 8.5600, -0.1954, 17.9200, 7.9200, 14.9011 },
+			Cockpit = { 0.0000, 5.8822, -20.3500, 16.9861, 11.7490, 14.7000 },
+			CockpitGlow = { 0.0000, 5.2500, -22.6800, 10.0000, 2.0000, 0.1200 },
+			Glass = { 0.0000, 8.0549, -21.9159, 7.3471, 5.5237, 7.9651 },
+			Gun = { 0.0000, 1.1177, -1.7250, 3.8000, 2.4354, 8.0500 },
+			GunGlow = { 0.0000, 1.3500, -1.7100, 0.7000, 0.2200, 0.1000 },
+			Lift = { 0.0000, -0.6750, 0.0000, 6.6000, 3.7500, 8.4210 },
+			LiftGlow = { 0.0000, -2.0500, 0.0000, 4.4000, 0.1000, 4.3679 },
+			Pod = { 0.1200, 0.1054, 0.0000, 5.0600, 6.9891, 4.8000 },
+			PodGlow = { -0.6100, -2.2050, 0.0000, 3.6000, 1.8300, 2.6400 },
+			Ramp = { -2.2500, -0.1000, -0.0000, 5.5000, 1.0000, 10.0000 },
+		},
+	},
+	CarrierWreck = {
+		asset = 86885575435078, tell = { "Bow_Armor", "Stern_Burnt" }, skins = {}, -- Carrier_Wreck_v01.fbx
+		plain = {
+			Armor = { "LW_Plating", Color3.fromRGB(140, 128, 114) },
+			Burnt = { "LW_Plating", Color3.fromRGB(52, 44, 40) },
+			Trim = { "LW_Plating", Color3.fromRGB(80, 73, 68) },
+			Dark = { "LW_Steel", Color3.fromRGB(34, 31, 31) },
+			Rib = { "LW_Steel", Color3.fromRGB(66, 52, 44) },
+			Yellow = { "LW_Paint", Color3.fromRGB(126, 80, 30) },
+		},
+		meshes = {
+			Bell_Burnt = { -0.6208, 0.0000, 9.8175, 25.0102, 26.2519, 19.6350 },
+			Bell_Dark = { 0.0000, 0.0000, 9.8175, 26.2519, 26.2519, 19.6350 },
+			Bell_Trim = { 0.0000, -0.0000, 3.4154, 32.7430, 27.8053, 31.8209 },
+			Bow_Armor = { 0.0437, -2.1084, -108.9130, 112.1855, 74.6529, 192.6033 },
+			Bow_Burnt = { -0.4164, -1.7499, -89.2411, 112.3655, 79.5828, 179.6097 },
+			Bow_Dark = { 0.0000, -8.7468, -89.2488, 105.3670, 69.4341, 178.5024 },
+			Bow_Rib = { -0.0000, -2.7747, -83.4488, 112.2213, 77.5438, 170.7531 },
+			Bow_Trim = { -0.6439, -5.8058, -109.2685, 108.7767, 71.4625, 187.6735 },
+			Bow_Yellow = { 1.6840, 19.1979, -146.5253, 58.9824, 14.0281, 2.4574 },
+			Slab_Armor = { 0.2411, -0.7781, -0.3453, 28.1086, 3.2801, 16.9772 },
+			Slab_Burnt = { -0.0697, -1.1221, 0.2224, 34.0762, 5.1175, 23.0681 },
+			Slab_Rib = { 1.3387, -2.3780, 0.0000, 24.0975, 3.7563, 16.7790 },
+			Stern_Armor_1 = { -26.8167, 11.7830, 90.6539, 136.2907, 102.2122, 201.7315 },
+			Stern_Armor_2 = { 26.8167, 11.4647, 90.7272, 136.2907, 102.8489, 201.5850 },
+			Stern_Burnt = { -2.9144, 6.1529, 69.3625, 184.0947, 95.9081, 186.1449 },
+			Stern_Dark = { -0.0829, 8.2753, 91.0350, 175.8099, 100.4455, 227.7660 },
+			Stern_Rib = { -1.0926, 9.9233, 62.2073, 178.6393, 102.9398, 173.9661 },
+			Stern_Trim_1 = { -33.5007, 17.1008, 90.6780, 120.0665, 115.5977, 194.2080 },
+			Stern_Trim_2 = { 29.8145, 17.2431, 92.6665, 127.4390, 115.8822, 190.2309 },
+			Stern_Yellow = { 0.0000, 0.0392, 102.1384, 181.6084, 71.7308, 2.2149 },
 		},
 	},
 }
@@ -115,10 +189,17 @@ function Build.build(name: string, imported: Instance): { string }
 		p.PivotOffset = p.CFrame:Inverse()
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
 		if mesh:find("Glow") then
-			p.Material, p.Color, p.CastShadow = Enum.Material.Neon, Color3.fromRGB(70, 225, 255), false
+			p.Material, p.Color, p.CastShadow = Enum.Material.Neon, kit.glow or Color3.fromRGB(70, 225, 255), false
 			p.DoubleSided = true -- the FF-04's plasma has small gaps
 		elseif mesh == "Glass" then
 			p.Material, p.Color, p.Transparency, p.CastShadow = Enum.Material.Glass, Color3.fromRGB(70, 215, 245), 0.45, false
+			if kit.glow then -- theirs is black
+				p.Color, p.Transparency = Color3.fromRGB(16, 10, 12), 0.05
+			end
+		elseif kit.plain then
+			local look = kit.plain[mesh:match("_(%a+)")]
+			p.Material, p.MaterialVariant, p.Color = Enum.Material.Metal, look[1], look[2]
+			p.DoubleSided = true -- torn plate has no back
 		else
 			for i, it in kit.skins do
 				if not it.on or it.on[mesh] then

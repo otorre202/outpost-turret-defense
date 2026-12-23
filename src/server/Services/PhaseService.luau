@@ -25,7 +25,9 @@ local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
 local DropService = require(script.Parent:WaitForChild("DropService"))
 local DownService = require(script.Parent:WaitForChild("DownService"))
 local TurretService = require(script.Parent:WaitForChild("TurretService"))
+local Dropships = require(script.Parent:WaitForChild("Dropships"))
 local TrainingService = require(script.Parent:WaitForChild("TrainingService"))
+local DropshipRules = require(Shared.Rules:WaitForChild("DropshipRules"))
 local TrainingRules = require(Shared.Rules:WaitForChild("TrainingRules"))
 local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
 local TurretSpot = require(Shared:WaitForChild("TurretSpot"))
@@ -98,6 +100,7 @@ local function endMission()
 	table.clear(beenDown)
 	elapsed, charge, lastPortalClosed, drill = 0, 0, nil, nil
 	RobotSpawner.clear()
+	Dropships.clear()
 	TurretService.clear()
 	state:SetAttribute("Drill", nil)
 	state:SetAttribute("Paused", false)
@@ -324,7 +327,7 @@ end
 
 -- ===== a mission =====
 local function runMission(id: number)
-	local nextSpawn, threat = RunRules.FIRST_PUSH, 1
+	local nextSpawn, nextShip, threat = RunRules.FIRST_PUSH, DropshipRules.FIRST_AT, 1
 	while mission == id do
 		local running, waited = Timing.activeWait(STEP, function()
 			return mission ~= id
@@ -357,12 +360,25 @@ local function runMission(id: number)
 		if drill then
 			d.cap, d.every = TrainingRules.cap(drill), TrainingRules.EVERY
 		end
+		local function add(at: Vector3, out: Vector3?)
+			RobotSpawner.spawn(at, d, math.random() < d.eliteChance, hooks, out)
+		end
+		if players > 0 and not drill and elapsed >= nextShip then
+			nextShip = elapsed + DropshipRules.EVERY
+			local squad = math.min(DropshipRules.squad(threat), RunRules.MAX_ALIVE - RobotSpawner.aliveCount())
+			local lane = if squad > 0 then Dropships.call(squad) else nil
+			if lane then
+				notifyAll(`Enemy dropship inbound: {lane}`)
+				nextSpawn += squad * d.every -- it brings them instead of the lanes, not on top of them
+			end
+		end
+		Dropships.tick(waited, add)
 		if players > 0 and elapsed >= nextSpawn then
 			nextSpawn = elapsed + d.every
 			if RobotSpawner.aliveCount() < d.cap then
 				local nodes = RobotSpawner.routeFor(math.random(1, 3))
 				if nodes then
-					RobotSpawner.spawn(nodes[1].Position, d, math.random() < d.eliteChance, hooks)
+					add(nodes[1].Position)
 				end
 			end
 		end

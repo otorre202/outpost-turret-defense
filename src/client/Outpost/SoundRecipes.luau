@@ -60,6 +60,9 @@ local RECIPES: { [string]: { Layer } } = {
 	BoxDown = { { id = 9114776906, volume = 0.3, pitch = 1.15 } }, -- a full box on a crate
 	ShipClank = { { id = 9114776906, volume = 0.22, pitch = 0.55 } }, -- work somewhere down the hull
 	TrooperAim = { { id = 9117889191, volume = 0.7, pitch = 1.9 } }, -- the gun mechanism, high and quick: a trooper takes aim
+	DropshipDrive = { { id = 9112879951, volume = 3, pitch = 2.3 } }, -- the space bed, high and hard: its lift engines (looped)
+	DropshipPass = { { id = 9114344096, volume = 3, pitch = 0.62 } }, -- Energy Presence 6, low: it goes over
+	DropshipRamp = { { id = 9118883081, volume = 0.7, pitch = 0.9 }, { id = 9114776906, volume = 0.7, pitch = 0.62, delay = 0.9 } }, -- air, then the ramps on their stops
 	TurretIncoming = { { id = 9114428742, volume = 1.3, pitch = 1.1 } }, -- Fireball Burning Whoosh By 1: a small pod on its way
 	TurretLand = {
 		{ id = 9126233944, volume = 1.7, pitch = 0.95 }, -- the capsule's slam, lighter

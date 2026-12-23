@@ -470,7 +470,8 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 	end
 end
 
-function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Hooks): Model?
+-- out: it stands on something above the land at `at` (a dropship's bay), and walks to here before it looks for prey.
+function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Hooks, out: Vector3?): Model?
 	local robot = template:Clone()
 	local humanoid = robot:FindFirstChildOfClass("Humanoid")
 	if not humanoid then
@@ -499,9 +500,9 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 	local pivot = robot:GetPivot()
 	local box, size = robot:GetBoundingBox()
 	local bottomOffset = pivot.Position.Y - (box.Position.Y - size.Y / 2)
-	local floor = Workspace:Raycast(at + Vector3.new(0, 30, 0), Vector3.new(0, -60, 0), hills)
+	local floor = if out then nil else Workspace:Raycast(at + Vector3.new(0, 30, 0), Vector3.new(0, -60, 0), hills)
 	local pos = (if floor then floor.Position else at) + Vector3.new(0, bottomOffset + 0.25, 0)
-	robot:PivotTo(CFrame.new(pos) * (pivot - pivot.Position))
+	robot:PivotTo(if out then CFrame.lookAlong(pos, (out - at) * Vector3.new(1, 0, 1)) else CFrame.new(pos) * (pivot - pivot.Position))
 	robot.Parent = activeFolder
 	local root = robot:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
@@ -560,7 +561,17 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 	end
 
 	if root then
-		task.spawn(fight, robot, humanoid, root, damage, stats.shooters, elite, hooks, run)
+		task.spawn(function()
+			local left = 4 -- seconds to get off; then it fights from wherever it is
+			while out and left > 0 and humanoid.Health > 0 and ((out - root.Position) * Vector3.new(1, 0, 1)).Magnitude > 2.5 do
+				humanoid:MoveTo(out)
+				if not activeWait(0.1, run) then
+					return
+				end
+				left -= 0.1
+			end
+			fight(robot, humanoid, root, damage, stats.shooters, elite, hooks, run)
+		end)
 	end
 	return robot
 end

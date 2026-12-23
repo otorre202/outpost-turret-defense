@@ -12,6 +12,11 @@ TrooperRules.GAP = 0.16
 TrooperRules.REST_MIN, TrooperRules.REST_MAX = 1.3, 2.4 -- on the move between bursts
 TrooperRules.BOLT = 170 -- studs a second: slow enough to sidestep from range
 TrooperRules.SPREAD = 2.2 -- degrees
+TrooperRules.FLANK = 0.3 -- of a full circling step, while it is still coming: they arrive from different sides
+TrooperRules.SPACE = 7 -- studs it keeps from the next one
+-- Hit by a player: it may spring aside, which also breaks its aim. Elites don't.
+TrooperRules.DODGE, TrooperRules.DODGE_REST = 0.55, 2.6 -- chance, and seconds before it can again
+TrooperRules.DODGE_FAR, TrooperRules.DODGE_TIME = 9, 0.42
 
 local FLAT = Vector3.new(1, 0, 1)
 
@@ -22,6 +27,25 @@ function TrooperRules.step(from: Vector3, prey: Vector3, side: number): Vector3
 	local dir = if away > 0.1 then out / away else Vector3.zAxis
 	local turned = CFrame.Angles(0, math.rad(22) * side, 0) * dir
 	return prey + turned * math.max(TrooperRules.RING, away - TrooperRules.ADVANCE)
+end
+
+-- Beside the line between you: side -1 or 1.
+function TrooperRules.dodge(from: Vector3, prey: Vector3, side: number): Vector3
+	local to = (prey - from) * FLAT
+	local across = if to.Magnitude > 0.1 then to.Unit:Cross(Vector3.yAxis) else Vector3.xAxis
+	return from + across * TrooperRules.DODGE_FAR * side
+end
+
+-- The same goal, moved off any of the others (positions) it would end up beside.
+function TrooperRules.apart(goal: Vector3, others: { Vector3 }): Vector3
+	for _, o in others do
+		local off = (goal - o) * FLAT
+		if off.Magnitude < TrooperRules.SPACE then
+			local dir = if off.Magnitude > 0.05 then off.Unit else Vector3.xAxis
+			goal += dir * (TrooperRules.SPACE - off.Magnitude)
+		end
+	end
+	return goal
 end
 
 -- a: which way it strays, b: how far, both 0 to 1.

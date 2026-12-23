@@ -34,6 +34,7 @@ local REMOTES: { [string]: { unreliable: boolean? } } = {
 	Hurt = {}, -- server -> the player hit: (where the shot came from)
 	FireGun = {},
 	ReloadGun = {},
+	Stance = {}, -- client -> server: "stand", "crouch" or "slide", for the others to see
 	TracerShot = {},
 	CapsuleDrop = {}, -- server -> all: (owner: Player?, kind, spot: CFrame, startTime)
 	DropDone = {}, -- client -> server: "I skipped or finished my drop"

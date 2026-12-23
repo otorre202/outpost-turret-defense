@@ -179,7 +179,7 @@ local lowButton: TextButton? = nil
 local firing = false
 
 local function isAiming(): boolean
-	return player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not state:GetAttribute("Paused")
+	return player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Mortar") and not state:GetAttribute("Paused")
 end
 
 local function ammo(): number return (player:GetAttribute("CurrentAmmo") :: number?) or 0 end
@@ -258,13 +258,13 @@ local function applyInputMode()
 	local armed = aiming and not player:GetAttribute("Placing") -- placing a turret keeps the camera but not the trigger
 	unlockButton.Visible = not aiming
 	crosshair.Visible = aiming
-	ammoPlate.Visible = player:GetAttribute("Aboard") == false and not player:GetAttribute("Placing")
+	ammoPlate.Visible = player:GetAttribute("Aboard") == false and not player:GetAttribute("Placing") and not player:GetAttribute("Mortar")
 	if fireButton then fireButton.Visible = armed end
 	if reloadButton then reloadButton.Visible = armed end
 	if lowButton then lowButton.Visible = armed end
 	if not armed then firing = false end
 end
-for _, name in { "Aboard", "Dropping", "Placing" } do
+for _, name in { "Aboard", "Dropping", "Placing", "Mortar" } do
 	player:GetAttributeChangedSignal(name):Connect(applyInputMode)
 end
 state:GetAttributeChangedSignal("Paused"):Connect(applyInputMode)
@@ -379,8 +379,8 @@ local function onRender()
 	local e = equipped
 	local camera = Workspace.CurrentCamera
 	if not (e and camera) then return end
-	-- during the capsule drop the cutscene owns the camera: keep the gun and arms out of shot
-	if player:GetAttribute("Dropping") then
+	-- in the capsule drop and over a mortar the camera isn't your eyes: keep the gun and arms out of shot
+	if player:GetAttribute("Dropping") or player:GetAttribute("Mortar") then
 		gunGui.Enabled = false
 		hiddenForDrop = true
 		e.view.model.Parent = nil

@@ -213,9 +213,9 @@ local hooks: RobotSpawner.Hooks = {
 
 -- ===== turrets =====
 -- The hologram already asked TurretSpot; the server asks again, because the client could say anything.
-local function onPlaceTurret(player: Player, where: Vector3, facing: number)
+local function onPlaceTurret(player: Player, where: Vector3, facing: number, kind: string)
 	local char = fighting(player)
-	if not char or paused() or phase() == "Ship" or player:GetAttribute("Reviving") or not TurretService.ready(player) then
+	if not char or paused() or phase() == "Ship" or player:GetAttribute("Reviving") or not TurretService.ready(player, kind) then
 		return
 	end
 	if not ((char:GetPivot().Position - where).Magnitude <= TurretRules.REACH + 8) then -- this way round also rejects NaN
@@ -223,7 +223,7 @@ local function onPlaceTurret(player: Player, where: Vector3, facing: number)
 	end
 	local ok, at, why = TurretSpot.check(where, facing)
 	if ok then
-		TurretService.call(player, at)
+		TurretService.call(player, at, kind)
 		TrainingService.event(player, "placed")
 	else
 		Net.fireClient(player, "UINotice", why .. ".")
@@ -473,7 +473,12 @@ function PhaseService:Start()
 
 	Net.on("Deploy", {}, onDeploy, 2)
 	Net.on("CallPortal", {}, onCallPortal, 2)
-	Net.on("PlaceTurret", { "Vector3", "number" }, onPlaceTurret, 3)
+	Net.on("PlaceTurret", { "Vector3", "number", "string" }, onPlaceTurret, 3)
+	Net.on("FireMortar", { "Instance", "Vector3" }, function(player, model, spot)
+		if fighting(player) and not paused() and phase() ~= "Ship" then
+			TurretService.fire(player, model, spot)
+		end
+	end, 3)
 	Net.on("SetPaused", { "boolean" }, onSetPaused, 2)
 
 	-- Leaving mid-run counts as going down, so quitting never saves a bad run. A server shutdown is nobody's fault: the run is banked.

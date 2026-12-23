@@ -10,6 +10,7 @@ local Rules = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules")
 local RunRules = require(Rules:WaitForChild("RunRules"))
 local Marker = require(Rules:WaitForChild("Marker"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
+local Ring = require(script.Parent:WaitForChild("Ring"))
 local state = ReplicatedStorage:WaitForChild("GameState")
 local player = Players.LocalPlayer
 local CYAN = Color3.fromRGB(70, 225, 255)
@@ -30,34 +31,7 @@ local function beam(from: Attachment, to: Attachment, width: number, color: Colo
 	return b
 end
 
--- a circle from four curved beams
-local function ring(width: number): { move: (radius: number) -> (), beams: { Beam } }
-	local points, beams = {}, {}
-	for i = 0, 3 do
-		points[i] = attachment(CFrame.identity)
-	end
-	for i = 0, 3 do
-		local b = beam(points[i], points[(i + 1) % 4], width, CYAN)
-		b.Segments = 16
-		table.insert(beams, b)
-	end
-	return {
-		beams = beams,
-		move = function(radius: number)
-			for i = 0, 3 do
-				local a = i * math.pi / 2
-				local out = Vector3.new(math.cos(a), 0, math.sin(a))
-				points[i].Position = out * radius + Vector3.new(0, 0.35, 0)
-				points[i].Axis = Vector3.new(-math.sin(a), 0, math.cos(a)) -- along the circle
-			end
-			for _, b in beams do
-				b.CurveSize0, b.CurveSize1 = radius * 0.5523, radius * 0.5523 -- a quarter circle as a Bezier curve
-			end
-		end,
-	}
-end
-
-local edge, filling = ring(0.7), ring(0.35)
+local edge, filling = Ring.new(base, 0.7, CYAN), Ring.new(base, 0.35, CYAN)
 edge.move(RADIUS)
 local ground, sky = attachment(CFrame.new(0, 0, 0)), attachment(CFrame.new(0, 220, 0))
 -- The column: strips inside each other, each one faint, so it has no hard edge (the heat wake's trick).
@@ -110,12 +84,8 @@ local function draw(dt: number)
 	local pulse = 1 + 0.12 * math.sin(os.clock() * (3 + 9 * charge))
 	local alpha = level * level * pulse
 	filling.move(math.max(0.5, RADIUS * charge))
-	for _, b in edge.beams do
-		b.Transparency = NumberSequence.new(math.clamp(1 - 0.85 * alpha, 0, 1))
-	end
-	for _, b in filling.beams do
-		b.Transparency = NumberSequence.new(math.clamp(1 - 0.7 * alpha * math.min(1, charge * 8), 0, 1))
-	end
+	edge.fade(0.85 * alpha)
+	filling.fade(0.7 * alpha * math.min(1, charge * 8))
 	for _, b in column do
 		b.Transparency = NumberSequence.new(math.clamp(1 - (0.035 + 0.045 * charge) * alpha, 0, 1), 1)
 	end

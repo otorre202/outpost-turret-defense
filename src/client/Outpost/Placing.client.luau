@@ -24,12 +24,20 @@ local QUARTER = 45 -- degrees a press of Rotate
 player:WaitForChild("PlayerGui"):WaitForChild("OutpostHUD") -- its style sheet comes first
 local gui = H.screen("TurretHUD", 5, Enum.ScreenInsets.DeviceSafeInsets)
 local open, place, cancel
+local kind = "MG" -- what is being placed (TurretRules.KINDS)
 local turned = 0
 
-local call, _, callWord = H.button(gui, "Turret", { text = "Turret", icon = "crosshairs", tag = "GlassButton", height = 44, key = Enum.KeyCode.T, gamepad = Enum.KeyCode.DPadLeft, onPress = function()
-	open()
-end })
-call.Visible = false
+local callRow = H.new("Frame", "Calls", gui, "Layout", { AutomaticSize = Enum.AutomaticSize.XY })
+H.list(callRow, false, 8)
+type Call = { button: GuiObject, word: TextLabel, text: string }
+local calls: { [string]: Call } = {}
+for i, info in { { "MG", "Turret", "crosshairs", Enum.KeyCode.T, Enum.KeyCode.DPadLeft }, { "Mortar", "Mortar", "cube", Enum.KeyCode.G, Enum.KeyCode.DPadUp } } :: { { any } } do
+	local button, _, word = H.button(callRow, info[2], { text = info[2], icon = info[3], tag = "GlassButton", height = 44, order = i, key = info[4], gamepad = info[5], onPress = function()
+		open(info[1])
+	end })
+	button.Visible = false
+	calls[info[1]] = { button = button, word = word, text = info[2] }
+end
 local row = H.new("Frame", "Placing", gui, "Layout", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -20), AutomaticSize = Enum.AutomaticSize.XY, Visible = false })
 local list = H.list(row, false, 8)
 list.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -47,25 +55,30 @@ H.button(buttons, "Cancel", { text = "Cancel", icon = "x", tag = "QuietButton", 
 	cancel()
 end })
 local callScale, rowScale = Instance.new("UIScale"), Instance.new("UIScale")
-callScale.Parent, rowScale.Parent = call, row
+callScale.Parent, rowScale.Parent = callRow, row
 local function fit()
 	local scale = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize)
 	callScale.Scale, rowScale.Scale = scale, scale
-	call.Position = UDim2.fromOffset(16, 62)
+	callRow.Position = UDim2.fromOffset(16, 62)
 end
 (Workspace.CurrentCamera :: Camera):GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 fit()
 
 -- ===== the hologram =====
-local ghost = TurretLook.build()
-ghost.model.Name = "TurretHologram"
-for _, p in ghost.parts do
-	p:ClearAllChildren()
-	if p:IsA("MeshPart") then
-		p.TextureID = ""
+local ghosts: { [string]: TurretLook.Look } = {}
+for name in TurretRules.KINDS do
+	local look = TurretLook.build(name)
+	look.model.Name = "TurretHologram"
+	for _, p in look.parts do
+		p:ClearAllChildren()
+		if p:IsA("MeshPart") then
+			p.TextureID = ""
+		end
+		p.Material, p.Transparency, p.CastShadow = Enum.Material.Neon, 0.82, false
 	end
-	p.Material, p.Transparency, p.CastShadow = Enum.Material.Neon, 0.82, false
+	ghosts[name] = look
 end
+local ghost = ghosts.MG
 local edge = Instance.new("Highlight")
 edge.FillTransparency, edge.OutlineTransparency, edge.DepthMode, edge.Parent = 0.75, 0, Enum.HighlightDepthMode.Occluded, ghost.model
 -- the slice it will watch, on the ground
@@ -138,13 +151,13 @@ local function follow()
 			b.Color = ColorSequence.new(color)
 		end
 	end
-	TurretLook.pose(ghost, at, 1, 25 * math.sin(os.clock() * 1.6), 0, { 0, 0 })
+	TurretLook.pose(ghost, at, 1, if kind == "MG" then 25 * math.sin(os.clock() * 1.6) else 0, if kind == "MG" then 0 else TurretLook.REST, { 0, 0 })
 	slice.CFrame = at
 	ghost.model.Parent = camera
 end
 
 local function can(): boolean
-	return player:GetAttribute("TurretWait") == 0 and player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Downed") and not state:GetAttribute("Paused")
+	return player:GetAttribute(TurretRules.KINDS[kind].wait) == 0 and not player:GetAttribute("Mortar") and player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Downed") and not state:GetAttribute("Paused")
 end
 
 function cancel()
@@ -152,9 +165,18 @@ function cancel()
 	ghost.model.Parent = nil
 	player:SetAttribute("Placing", nil)
 end
-function open()
-	if not can() or player:GetAttribute("Placing") then
+function open(name: string)
+	if player:GetAttribute("Placing") then
 		return
+	end
+	kind = name
+	if not can() then
+		return
+	end
+	ghost = ghosts[name]
+	edge.Parent, slice.Parent = ghost.model, ghost.model
+	for _, b in lines do
+		b.Enabled = name == "MG" -- a mortar reaches all round
 	end
 	turned, checked = 0, 0
 	player:SetAttribute("Placing", true)
@@ -163,7 +185,7 @@ end
 function place()
 	if player:GetAttribute("Placing") and allowed and checked > 0 then
 		local look = at.LookVector
-		Net.fire("PlaceTurret", at.Position, math.atan2(-look.X, -look.Z))
+		Net.fire("PlaceTurret", at.Position, math.atan2(-look.X, -look.Z), kind)
 		cancel()
 	end
 end
@@ -174,12 +196,14 @@ local function show()
 		cancel()
 		return
 	end
-	local wait = player:GetAttribute("TurretWait")
 	row.Visible = placing
-	call.Visible = not placing and typeof(wait) == "number" and player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Downed") and not state:GetAttribute("Paused")
-	callWord.Text = if typeof(wait) == "number" and wait > 0 then `Turret in {math.ceil(wait)}` else "Turret"
+	for name, it in calls do
+		local wait = player:GetAttribute(TurretRules.KINDS[name].wait)
+		it.button.Visible = not placing and typeof(wait) == "number" and player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Downed") and not player:GetAttribute("Mortar") and not state:GetAttribute("Paused")
+		it.word.Text = if typeof(wait) == "number" and wait > 0 then `{it.text} in {math.ceil(wait)}` else it.text
+	end
 end
-for _, name in { "TurretWait", "Aboard", "Dropping", "Downed", "Placing" } do
+for _, name in { "TurretWait", "MortarWait", "Aboard", "Dropping", "Downed", "Placing", "Mortar" } do
 	player:GetAttributeChangedSignal(name):Connect(show)
 end
 state:GetAttributeChangedSignal("Paused"):Connect(show)

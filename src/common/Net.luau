@@ -20,7 +20,9 @@ local FOLDER_NAME = "Remotes"
 local REMOTES: { [string]: { unreliable: boolean? } } = {
 	Deploy = {},
 	CallPortal = {},
-	PlaceTurret = {}, -- client -> server: (where: Vector3, facing: radians)
+	PlaceTurret = {}, -- client -> server: (where: Vector3, facing: radians, a name from TurretRules.KINDS)
+	FireMortar = {}, -- client -> server: (the mortar's Model, where to drop the round: Vector3)
+	MortarShot = {}, -- server -> all: (the mortar's Model, from, speed: Vector3, seconds in the air)
 	SetPaused = {},
 	SaveTouch = {}, -- client -> server: ({ button = { x, y } }), where the phone buttons are
 	SaveLook = {}, -- client -> server: ("Blur", "Marks" or "Music", on: boolean)

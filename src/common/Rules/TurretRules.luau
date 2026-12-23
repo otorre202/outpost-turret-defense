@@ -26,6 +26,22 @@ TurretRules.UPGRADES = table.freeze({
 	Recall = table.freeze({ base = TurretRules.COOLDOWN, step = -9 }), -- seconds before a lost one can be called again
 })
 
+-- Every turret you can call: one of each at a time. wait: the player attribute that says when.
+TurretRules.KINDS = table.freeze({
+	MG = table.freeze({ name = "turret", wait = "TurretWait" }),
+	Mortar = table.freeze({ name = "mortar", wait = "MortarWait", health = 220, recall = 120 }), -- no upgrades yet
+}) :: { [string]: { name: string, wait: string, health: number?, recall: number? } }
+
+-- A damaged turret loses these many pieces by now (owner: they break before they fall apart). share: the health it has left.
+TurretRules.BREAKS = table.freeze({ 0.8, 0.6, 0.4, 0.2 })
+function TurretRules.broken(share: number): number
+	local n = 0
+	for _, at in TurretRules.BREAKS do
+		n += if share <= at then 1 else 0
+	end
+	return n
+end
+
 TurretRules.HOME = 45 -- studs from your landing zone
 TurretRules.SLOPE = 20
 TurretRules.REACH = 26 -- how far from yourself you can place it

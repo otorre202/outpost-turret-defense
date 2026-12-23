@@ -81,7 +81,7 @@ end
 RunService.RenderStepped:Connect(function()
 	local camera, char = Workspace.CurrentCamera, player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	dial.Visible = player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and camera ~= nil and root ~= nil
+	dial.Visible = player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Mortar") and camera ~= nil and root ~= nil
 	if not dial.Visible or not (camera and root and root:IsA("BasePart")) then
 		return
 	end

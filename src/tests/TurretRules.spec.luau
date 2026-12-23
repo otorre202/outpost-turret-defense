@@ -36,6 +36,16 @@ return function(Shared: any)
 			t.eq(Rules.turn(50, 60, 0.1), 60)
 			t.eq(Rules.turn(0, -60, 0.1), -24)
 		end,
+		["it breaks piece by piece on the way down, never before it is hit"] = function(t)
+			t.eq(Rules.broken(1), 0)
+			local last = 0
+			for i = 100, 0, -1 do
+				local n = Rules.broken(i / 100)
+				t.ok(n >= last and n - last <= 1)
+				last = n
+			end
+			t.eq(last, #Rules.BREAKS)
+		end,
 		["without upgrades it is the turret it always was"] = function(t)
 			t.eq(Rules.stat("Damage", 0), Rules.DAMAGE)
 			t.eq(Rules.stat("Health", 0), Rules.HEALTH)

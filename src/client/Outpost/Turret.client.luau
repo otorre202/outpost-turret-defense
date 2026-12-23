@@ -1,29 +1,29 @@
 --!strict
--- Turrets as you see and hear them: the pod coming down and unfolding, the sweep, the bolts and the wreck.
+-- Turrets as you see and hear them: the pod coming down and unfolding, the sweep, the bolts, and the pieces it loses on the way to being a wreck.
 -- The server owns every turret (TurretService); this follows its model's attributes and runs the same aim (TurretRules).
 local CollectionService = game:GetService("CollectionService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local TurretRules = require(Shared:WaitForChild("Rules"):WaitForChild("TurretRules"))
+local MortarRules = require(Shared.Rules:WaitForChild("MortarRules"))
 local TurretLook = require(Shared:WaitForChild("TurretLook"))
+local Debris = require(script.Parent:WaitForChild("Debris"))
+local jolt = require(script.Parent:WaitForChild("Jolt"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
-local player = Players.LocalPlayer
 local CYAN, HEAT = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60)
 local DROP, SEEN = 260, 1 -- studs up, and seconds before the hit, when the pod comes into view
 local BLOW = 0.3 -- seconds after the hit: the pod bursts and the turret unfolds
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 
 type Turret = {
-	model: Model, look: TurretLook.Look, at: CFrame, born: number, last: number, yaw: number, pitch: number, kicks: { number }, dead: number?,
+	model: Model, look: TurretLook.Look, at: CFrame, born: number, last: number, yaw: number, pitch: number, kicks: { number }, dead: number?, lost: number, loose: { { any } }, rest: { { any } },
 	rig: BasePart, sight: Beam, spot: { Beam }, spotLight: PointLight, muzzles: { Attachment }, flash: PointLight, dust: ParticleEmitter, sparks: ParticleEmitter, smoke: ParticleEmitter, fire: ParticleEmitter,
 }
 local turrets: { [Model]: Turret } = {}
-local jolt = 0 -- studs the camera is thrown by a landing near you
 
 local function smooth(u: number): number
 	u = math.clamp(u, 0, 1)
@@ -50,7 +50,9 @@ local function add(model: Instance)
 		return
 	end
 	local at = body.CFrame * CFrame.new(0, -body.Size.Y / 2, 0)
-	local look = TurretLook.build(1, true)
+	local kind = (model:GetAttribute("Kind") or "MG") :: string
+	local look = TurretLook.build(kind, 1, true)
+	local loose, rest = TurretLook.loose(look)
 	TurretLook.settle(look, at)
 
 	local rig = Instance.new("Part") -- carries the effects that turn with the head
@@ -81,7 +83,7 @@ local function add(model: Instance)
 
 	local gunFlash = (ReplicatedStorage :: any).GunneryAssets.PlasmaMG:FindFirstChild("Muzzle", true)
 	local muzzles = {}
-	for i, side in { 1, -1 } do
+	for i, side in if kind == "MG" then { 1, -1 } else {} do
 		local m = point(TurretLook.MUZZLE * Vector3.new(side, 0, 1) + Vector3.new(0, TurretLook.MUZZLE.Y - TurretLook.PIVOT, 0), rig)
 		for _, name in { "Flash", "PlasmaSparks" } do
 			local fx = gunFlash and gunFlash:FindFirstChild(name)
@@ -97,14 +99,14 @@ local function add(model: Instance)
 
 	look.model.Parent = Workspace
 	turrets[model] = {
-		model = model, look = look, at = at, born = born, last = Workspace:GetServerTimeNow() - born, yaw = 0, pitch = 0, kicks = { 0, 0 }, dead = nil,
+		model = model, look = look, at = at, born = born, last = Workspace:GetServerTimeNow() - born, yaw = 0, pitch = 0, kicks = { 0, 0 }, dead = nil, lost = 0, loose = loose, rest = rest,
 		rig = rig, sight = sight, spot = spot, spotLight = spotLight, muzzles = muzzles, flash = flash,
 		dust = emitter(base, SMOKE, {
 			Size = NumberSequence.new(3, 11), Lifetime = NumberRange.new(1.2, 2.4), Speed = NumberRange.new(9, 26), SpreadAngle = Vector2.new(75, 75), Drag = 3, Rotation = NumberRange.new(0, 360),
 			RotSpeed = NumberRange.new(-30, 30), Color = ColorSequence.new(Color3.fromRGB(96, 84, 78)), LightInfluence = 1, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(0.5, 0.6), NumberSequenceKeypoint.new(1, 1) }),
 		}),
 		sparks = emitter(rig, "rbxasset://textures/particles/sparkles_main.dds", {
-			Size = NumberSequence.new(0.45, 0), Lifetime = NumberRange.new(0.3, 0.9), Speed = NumberRange.new(14, 34), SpreadAngle = Vector2.new(70, 70), Acceleration = Vector3.new(0, -50, 0), Color = ColorSequence.new(HEAT), LightEmission = 1, LightInfluence = 0,
+			Size = NumberSequence.new(0.6, 0), Squash = NumberSequence.new(2), Orientation = Enum.ParticleOrientation.VelocityParallel, Lifetime = NumberRange.new(0.3, 0.9), Speed = NumberRange.new(14, 34), SpreadAngle = Vector2.new(70, 70), Acceleration = Vector3.new(0, -50, 0), Color = ColorSequence.new(HEAT), LightEmission = 1, LightInfluence = 0,
 		}),
 		smoke = emitter(rig, SMOKE, {
 			Size = NumberSequence.new(1.4, 6), Lifetime = NumberRange.new(1.6, 3), Speed = NumberRange.new(4, 8), SpreadAngle = Vector2.new(14, 14), Acceleration = Vector3.new(1.5, 2, 0), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-25, 25),
@@ -124,9 +126,23 @@ local function remove(model: Instance)
 	end
 end
 
-local function near(at: Vector3): number -- 1 on top of it, 0 from 90 studs
-	local camera = Workspace.CurrentCamera
-	return if camera then math.clamp(1 - (camera.CFrame.Position - at).Magnitude / 90, 0, 1) else 0
+-- One piece comes off, away from the middle. push: studs a second.
+local function tear(t: Turret, group: { any }, push: number)
+	local parts = {}
+	for _, piece in group do
+		if not piece.gone then
+			piece.gone = true
+			table.insert(parts, piece.part)
+		end
+	end
+	local main = parts[1]
+	if not main then
+		return
+	end
+	local out = (main.Position - t.at.Position) * Vector3.new(1, 0, 1)
+	out = if out.Magnitude > 0.3 then out.Unit else Vector3.new(math.random() - 0.5, 0, math.random() - 0.5).Unit
+	local light = math.clamp(3 / main.Size.Magnitude, 0.5, 1.4) -- small ones fly, big ones drop
+	Debris.throw(parts, (out * (0.5 + math.random() * 0.7) + Vector3.new(0, 0.7 + math.random() * 0.7, 0)) * push * light, Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 18 * light, 5 + math.random() * 2)
 end
 
 local function step(t: Turret, dt: number)
@@ -148,7 +164,7 @@ local function step(t: Turret, dt: number)
 	if passed(hit) then
 		t.dust:Emit(34)
 		SoundRecipes.play("TurretLand", t.at.Position)
-		jolt = math.max(jolt, 0.9 * near(t.at.Position))
+		jolt(0.9, t.at.Position)
 	end
 	if passed(open) then
 		t.sparks:Emit(26)
@@ -177,10 +193,36 @@ local function step(t: Turret, dt: number)
 		t.dust:Emit(16)
 		t.flash.Color, t.flash.Range, t.flash.Brightness = HEAT, 40, 14
 		SoundRecipes.play("TurretLost", t.at.Position)
-		jolt = math.max(jolt, 0.7 * near(t.at.Position))
+		jolt(1.1, t.at.Position)
+		for _, group in t.loose do
+			tear(t, group, 20)
+		end
+		for _, group in t.rest do
+			tear(t, group, 24)
+		end
+	end
+	local share = if typeof(health) == "number" then health / (t.model:GetAttribute("MaxHealth") or TurretRules.HEALTH) else 1
+	local broken = if t.dead or up < 1 then t.lost else TurretRules.broken(share)
+	while t.lost < math.min(broken, #t.loose) do -- armour goes before the turret does
+		t.lost += 1
+		tear(t, t.loose[t.lost], 13)
+		t.sparks:Emit(18)
+		SoundRecipes.play("TurretBreak", t.at.Position)
 	end
 	local online = now >= TurretRules.FALL + TurretRules.RISE and not t.dead
-	if online then
+	if t.look.kind == "Mortar" then
+		-- points where it was told to: the server's AimAt, or a player's own while they are choosing (Mortar.client)
+		local spot = t.model:GetAttribute("AimAt")
+		local want, tilt = 0, TurretLook.REST
+		if online and typeof(spot) == "Vector3" then
+			local _, speed = MortarRules.solve(t.at.Position + TurretLook.MORTAR, spot)
+			want, tilt = (TurretRules.bearing(t.at, spot)), math.deg(math.asin(speed.Unit.Y))
+		end
+		if not t.dead then
+			t.yaw += ((want - t.yaw + 180) % 360 - 180) * math.min(1, dt * 11)
+			t.pitch += (tilt - t.pitch) * math.min(1, dt * 11)
+		end
+	elseif online then
 		local aim = t.model:FindFirstChild("Target")
 		local prey = if aim and aim:IsA("ObjectValue") then aim.Value else nil
 		local want, tilt = TurretRules.sweep(now - TurretRules.FALL - TurretRules.RISE), -4
@@ -192,18 +234,17 @@ local function step(t: Turret, dt: number)
 		end
 		t.yaw = TurretRules.turn(t.yaw, want, dt)
 		t.pitch += (math.clamp(tilt, -30, 30) - t.pitch) * math.min(1, dt * 10)
-	elseif t.dead then
-		t.pitch += (-16 - t.pitch) * math.min(1, dt * 5) -- the guns drop
-		at -= Vector3.new(0, 7 * smooth((now - t.dead - 2.4) / 1.5), 0)
 	end
-	t.sight.Enabled = online
-	local hurt = if typeof(health) == "number" then health / (t.model:GetAttribute("MaxHealth") or TurretRules.HEALTH) else 1
+	if t.dead then -- only the hull is left: it slumps, burns and sinks
+		at = at * CFrame.new(0, -0.35 * smooth((now - t.dead) / 0.35) - 5 * smooth((now - t.dead - 2.4) / 1.5), 0) * CFrame.Angles(math.rad(7) * smooth((now - t.dead) / 0.35), 0, math.rad(-5) * smooth((now - t.dead) / 0.35))
+	end
+	t.sight.Enabled = online and t.look.kind == "MG"
 	local burning = t.dead ~= nil and now - t.dead < 2.6
-	t.smoke.Rate = if burning then 26 elseif not t.dead and hurt < 0.45 then 9 else 0
+	t.smoke.Rate = if burning then 26 elseif not t.dead and share < 0.45 then 9 else 0
 	t.fire.Rate = if burning then 22 else 0
 	t.flash.Brightness *= math.exp(-dt * (if t.dead then 5 else 30))
 	for i = 1, 2 do
-		t.kicks[i] *= math.exp(-dt * 16)
+		t.kicks[i] *= math.exp(-dt * (if t.look.kind == "Mortar" then 6 else 16))
 	end
 	t.rig.CFrame = TurretLook.pose(t.look, at, up, t.yaw, t.pitch, t.kicks)
 	t.last = now
@@ -215,18 +256,17 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
--- Only moves the view, never turns it: the camera script starts each frame from where it last looked.
-RunService:BindToRenderStep("TurretJolt", Enum.RenderPriority.Camera.Value + 3, function(dt)
-	if jolt > 0.01 and player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") then
-		local t = os.clock() * 38
-		(Workspace.CurrentCamera :: Camera).CFrame += Vector3.new(math.noise(t, 1), math.noise(t, 2) * 1.4, math.noise(t, 3)) * jolt
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+remotes:WaitForChild("MortarShot").OnClientEvent:Connect(function(model: any)
+	local t = if typeof(model) == "Instance" then turrets[model] else nil
+	if t then
+		t.kicks[1], t.flash.Color, t.flash.Brightness = 1.1, CYAN, 7
 	end
-	jolt *= math.exp(-dt * 7)
 end)
 
-ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TracerShot").OnClientEvent:Connect(function(shooter: any, origin: Vector3)
+remotes:WaitForChild("TracerShot").OnClientEvent:Connect(function(shooter: any, origin: Vector3)
 	local t = if typeof(shooter) == "Instance" and shooter:IsA("Model") then turrets[shooter] else nil
-	if not t or typeof(origin) ~= "Vector3" then
+	if not t or typeof(origin) ~= "Vector3" or not t.muzzles[2] then
 		return
 	end
 	local i = if (t.muzzles[1].WorldPosition - origin).Magnitude < (t.muzzles[2].WorldPosition - origin).Magnitude then 1 else 2

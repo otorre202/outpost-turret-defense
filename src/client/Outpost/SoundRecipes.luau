@@ -69,6 +69,16 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9118883081, volume = 0.8, pitch = 1.2 }, -- seals letting go
 		{ id = 9117889191, volume = 1.4, pitch = 0.8, delay = 0.65 }, -- the guns lock in
 	},
+	TurretBreak = { { id = 9114776906, volume = 1.1, pitch = 0.72 } }, -- Hard Metal Clanking Impact 11, low: armour torn off
+	MortarFire = {
+		{ id = 9120730275, volume = 1.8, pitch = 0.85 }, -- Whoosh Impact 1: the thump out of the tube
+		{ id = 9114776906, volume = 0.6, pitch = 0.6, delay = 0.12 }, -- the tube on its stops
+	},
+	MortarHit = {
+		{ id = 9126233944, volume = 1.6, pitch = 0.8 }, -- the capsule's slam
+		{ id = 9114431677, volume = 1.5, pitch = 0.7, delay = 0.05 }, -- Fire Burst 2, low: plasma going up
+		{ id = 9114034583, volume = 1, pitch = 1, delay = 0.45 }, -- Debris Rain 4
+	},
 	TurretLost = {
 		{ id = 9120730275, volume = 2.2, pitch = 0.6 }, -- Whoosh Impact 1, low: it goes up
 		{ id = 9114431677, volume = 1.3, pitch = 0.8, delay = 0.1 }, -- Fire Burst 2

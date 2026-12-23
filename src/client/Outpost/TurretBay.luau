@@ -1,6 +1,6 @@
 --!strict
 -- The turret bay behind the Turret Workshop's open door. Each turret stands on its own stand, and in front of it a small hologram of
--- the beach shows what it does. What you can call down is solid; the Mortar and the SAM Site are holograms until they are built
+-- the beach shows what it does. What you can call down is solid; the SAM Site is a hologram until it is built
 -- (shapes from concept sheet 02). Everything is a function of the clock, so nothing has to be cleaned up.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Cine = require(Shared:WaitForChild("Rules"):WaitForChild("Cine"))
 local TurretLook = require(Shared:WaitForChild("TurretLook"))
+local Ring = require(script.Parent:WaitForChild("Ring"))
 
 local TurretBay = {}
 local V = Vector3.new
@@ -134,12 +135,12 @@ function TurretBay.build(ship: Ship)
 		local Z = 8
 		ship.collar(CFrame.new(45, 0, Z), 0.62)
 		label(Z, "TWIN PLASMA MG", "Sweeps its side and shoots troopers", true)
-		local full = TurretLook.build(0.85) -- its feet stay off the next stand
+		local full = TurretLook.build("MG", 0.85) -- its feet stay off the next stand
 		full.model.Parent = room
 		local stand = O * CFrame.new(45, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0)
 
 		local at = beach(Z)
-		local small = TurretLook.build(MINI)
+		local small = TurretLook.build("MG", MINI)
 		for _, p in small.parts do
 			p:ClearAllChildren()
 			dress(p, Enum.Material.SmoothPlastic, FIGURE_CYAN, 0)
@@ -192,21 +193,25 @@ function TurretBay.build(ship: Ship)
 		end)
 	end
 
-	-- ===== 2: the Mortar. Anything that walks into its bubble gets a shell on its head =====
+	-- ===== 2: the MT-03 mortar. You mark a spot from above, the round comes down on it =====
 	do
 		local Z = 0
 		ship.collar(CFrame.new(45, 0, Z), 0.62)
-		label(Z, "MORTAR", "Shells what enters its bubble", false)
-		local base, tube = holo("Holo_Mortar_Base", 1.1, Enum.Material.ForceField, CYAN, 0), holo("Holo_Mortar_Tube", 1.1, Enum.Material.ForceField, CYAN, 0)
-		local stand = CFrame.new(45, 0.7, Z)
-		put(base, stand * OUT)
+		label(Z, "PLASMA MORTAR", "You pick where each round lands", true)
+		local full = TurretLook.build("Mortar", 0.8)
+		full.model.Parent = room
+		local stand = O * CFrame.new(45, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0)
 
 		local at = beach(Z)
-		local mBase, mTube = holo("Holo_Mortar_Base", MINI * 0.95, Enum.Material.SmoothPlastic, FIGURE_CYAN, 0), holo("Holo_Mortar_Tube", MINI * 0.95, Enum.Material.SmoothPlastic, FIGURE_CYAN, 0)
-		put(mBase, at * OUT)
-		local BUBBLE = 1.35
-		local bubble = ball(CYAN, BUBBLE * 2)
-		bubble.Material, bubble.CFrame = Enum.Material.ForceField, O * at
+		local small = TurretLook.build("Mortar", MINI)
+		for _, p in small.parts do
+			p:ClearAllChildren()
+			dress(p, Enum.Material.SmoothPlastic, FIGURE_CYAN, 0)
+		end
+		local pad = Instance.new("Part")
+		pad.Size = Vector3.one * 0.1
+		dress(pad, Enum.Material.SmoothPlastic, CYAN, 1)
+		local mark = Ring.new(pad, 0.06, WHITE, 0.06)
 		local men, shell, blast, puff = squad(3), ball(WHITE, 0.16), burst(FLAME, 1.5), burst(CYAN, 0.5)
 		local tail = line(CYAN, 0.08, 0.3)
 		local ROUND, FIRE, FLY = 6, 3, 1.15
@@ -216,19 +221,21 @@ function TurretBay.build(ship: Ship)
 			local before = -50 + ((n - 1) * 67) % 100
 			local yaw = before + (aim - before) * Cine.smooth(1.6, 2.7, r)
 			local kick = if r > FIRE then math.exp(-(r - FIRE) * 7) else 0
-			local lean = CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(33), 0, 0) * CFrame.new(0, -0.55 * kick, 0)
-			put(tube, stand * CFrame.new(0, 2.85, 0) * OUT * lean)
-			put(mTube, at * CFrame.new(0, 0.49, 0) * OUT * CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(33), 0, 0) * CFrame.new(0, -0.08 * kick, 0))
+			TurretLook.pose(full, stand, 1, yaw, 57, { 0.9 * kick })
+			TurretLook.pose(small, O * at * CFrame.Angles(0, math.pi / 2, 0), 1, yaw, 57, { 0.18 * kick })
 			local land = FIRE + FLY
-			local out = 2.15 - 0.3 * math.min(r, land) -- they are inside the bubble from 2.7 s on
+			local out = 2.15 - 0.3 * math.min(r, land)
 			local mid = spot(at, aim, out)
 			for i, man in men do
 				local from = mid + V(0.16 * (i % 2), 0, 0.3 * (i - 2))
 				march(man, from, at.Position, t + i * 0.4, Cine.smooth(0, 0.6, r) * (1 - Cine.smooth(land + 0.5, land + 1, r)), Cine.smooth(land, land + 0.3, r))
 			end
-			bubble.Transparency = if r > 2.6 and r < land then 0 else 0.35
 			local target = spot(at, aim, 2.15 - 0.3 * land, 0.15)
-			local muzzle = spot(at, aim, 0.5, 1.15)
+			local chosen = Cine.smooth(1.4, 2.4, r) -- the mark slides over to them, then waits for the round
+			pad.CFrame = O * CFrame.new(spot(at, before, 0.9, 0.1):Lerp(target, chosen))
+			mark.move(0.42 - 0.1 * chosen)
+			mark.fade(if r > 0.9 and r < land then 0.95 else 0)
+			local muzzle = spot(at, aim, 0.42, 1.25)
 			local function flight(u: number): Vector3
 				return muzzle:Lerp(target, u) + V(0, 1.6 * 4 * u * (1 - u) * 0.6, 0)
 			end

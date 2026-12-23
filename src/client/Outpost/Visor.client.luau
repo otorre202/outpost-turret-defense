@@ -63,7 +63,7 @@ RunService:BindToRenderStep("Visor", Enum.RenderPriority.Camera.Value + 4, funct
 	end
 	dt = math.min(dt, 0.1)
 	local aboard, down = player:GetAttribute("Aboard") ~= false, player:GetAttribute("Downed") == true
-	local wearing = not player:GetAttribute("Dropping") and player.Character ~= nil -- the film has its own cameras and focus
+	local wearing = not player:GetAttribute("Dropping") and not player:GetAttribute("Mortar") and player.Character ~= nil -- those have their own cameras and focus
 	gui.Enabled = wearing
 	if blur.Parent ~= camera then
 		blur.Parent = camera

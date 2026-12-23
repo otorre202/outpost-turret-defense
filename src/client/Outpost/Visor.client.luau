@@ -80,8 +80,8 @@ RunService:BindToRenderStep("Visor", Enum.RenderPriority.Camera.Value + 4, funct
 	end
 	light += (want - light) * (1 - math.exp(-6 * dt))
 	local marks = player:GetAttribute("LookMarks") ~= false
-	wear.ImageTransparency = if marks then 1 - (0.13 + 0.14 * light) else 1
-	glare.ImageTransparency = if marks then 1 - (0.04 + 0.2 * light) else 1
+	wear.ImageTransparency = if marks then 1 - (0.07 + 0.07 * light) else 1
+	glare.ImageTransparency = if marks then 1 - (0.02 + 0.1 * light) else 1
 	glare.Position = UDim2.fromScale(0.5 - at.X * 0.16, 0.5 - at.Y * 0.1) -- slides against the light
 
 	-- the HUD behind your head

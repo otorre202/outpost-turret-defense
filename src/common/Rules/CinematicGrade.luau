@@ -64,7 +64,7 @@ end
 
 -- Grade for shot `id`; `u` (0..1) is progress through the shot, used by the entry's heat ramp.
 function CinematicGrade.shot(id: string, u: number): Grade
-	if id == "board" or id == "seal" or id == "release" or id == "chase" or id == "mouth" then
+	if id == "board" or id == "seal" or id == "lock" or id == "release" or id == "chase" or id == "mouth" then
 		return { clock = "map", exposure = CinematicGrade.INDOOR_EXPOSURE, brightness = 0, contrast = 0.08, saturation = 0.08, tint = NEUTRAL, atmosphere = 0, space = CinematicGrade.INDOORS }
 	elseif id == "exit" or id == "pass" then
 		return { clock = "night", exposure = 0, brightness = 0, contrast = 0.035, saturation = 0.05, tint = COLD, atmosphere = 0, sun = SPACE_SUN, space = SPACE }
@@ -86,7 +86,7 @@ function CinematicGrade.shot(id: string, u: number): Grade
 		}
 	elseif id == "hero" then
 		-- a close-up beside the rim light: hold it back, or a light avatar clips to white
-		return { clock = "map", exposure = -0.3, brightness = 0, contrast = 0.08, saturation = 0.1, tint = WARM, atmosphere = 1 }
+		return { clock = "map", exposure = -0.2, brightness = 0, contrast = 0.08, saturation = 0.1, tint = WARM, atmosphere = 1 }
 	end
 	-- live shots (hero wide, slam, hatch, boots, hero): the map's twilight, warm grade
 	return { clock = "map", exposure = 0, brightness = 0.02, contrast = 0.1, saturation = 0.12, tint = WARM, atmosphere = 1 }

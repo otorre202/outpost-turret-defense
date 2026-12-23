@@ -15,6 +15,26 @@ return function(Shared: any)
 				last = v
 			end
 		end,
+		["the hatch is moving before the cut, shuts on the slam and settles"] = function(t)
+			t.ok(R.hatch(T.seal) < 0.999, "match on action")
+			t.near(R.hatch(T.start), 1, 1e-6)
+			t.near(R.hatch(T.slam), 0, 1e-3)
+			t.near(R.hatch(T.release), 0, 1e-3)
+			local last = R.hatch(T.seal - 1)
+			for i = 0, 120 do
+				local v = R.hatch(T.seal - 1 + i / 60)
+				t.ok(v >= 0 and math.abs(v - last) < 0.13, `jumps to {v} at {T.seal - 1 + i / 60}`)
+				last = v
+			end
+		end,
+		["the soldier's beats are the ride's beats, and he is let go before we cut outside"] = function(t)
+			local A = require(Shared.Rules.DropActor) :: any
+			t.eq(A.BOARD.start, T.start)
+			t.eq(A.BOARD.slam, T.slam)
+			t.eq(A.BOARD.lock, T.harness)
+			t.eq(A.BOARD.release, T.release)
+			t.ok(T.release < T.drop and T.drop - T.release < 0.2, "the jolt carries over the cut")
+		end,
 		["the slide has no kinks, also past its last row"] = function(t)
 			for _, side in sides do
 				for d = 0, 95 do

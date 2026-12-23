@@ -51,7 +51,6 @@ return {
 
 	-- re-entry look (user reference 2026-12-20): white on transparent PNGs, tinted in code
 	flare = "", -- 512x512 glare with short rays around the heat-shield rim (BillboardGui); empty: particle glow only
-	trailStreak = "", -- 1024x128 fine lengthwise streaks for the plasma wake (Trail, Stretch); empty: smooth wake
 
 	-- Optional pre-rendered space + entry clip (VideoFrame). At most 4.4 s, ending on full white.
 	-- Not loaded by clipLoadTimeout (story seconds): the live space shots play instead.

@@ -23,16 +23,30 @@ local KNOTS: { [string]: { { number } } } = {
 	short = { { 0, 0 }, { 3, 3 } },
 }
 
-local function segment(kind: string, t: number): (number, number)
+-- Speed changes ease over this many real seconds either side of a knot. Contact is the exception: that one is a hit.
+local EASE = 0.14
+
+local function clock(kind: string, t: number): (number, number)
 	local k = KNOTS[kind] or KNOTS.short
 	if t <= 0 then
 		return k[1][2], 1
 	end
+	local function speed(i: number): number
+		return if i < #k then (k[i + 1][2] - k[i][2]) / (k[i + 1][1] - k[i][1]) else 1
+	end
 	for i = 1, #k - 1 do
 		local a, b = k[i], k[i + 1]
 		if t <= b[1] then
-			local speed = (b[2] - a[2]) / (b[1] - a[1])
-			return a[2] + (t - a[1]) * speed, speed
+			local v = speed(i)
+			local s = a[2] + (t - a[1]) * v
+			if i < #k - 1 and b[1] ~= DropRules.IMPACT.full and t > b[1] - EASE then -- the first half of the bend after this
+				local x = t - (b[1] - EASE)
+				return s + (speed(i + 1) - v) * x * x / (4 * EASE), v + (speed(i + 1) - v) * x / (2 * EASE)
+			elseif i > 1 and a[1] ~= DropRules.IMPACT.full and t < a[1] + EASE then -- the second half of the one before
+				local x, u = t - (a[1] - EASE), speed(i - 1)
+				return a[2] - EASE * u + u * x + (v - u) * x * x / (4 * EASE), u + (v - u) * x / (2 * EASE)
+			end
+			return s, v
 		end
 	end
 	local last = k[#k]
@@ -40,12 +54,12 @@ local function segment(kind: string, t: number): (number, number)
 end
 
 function DropRules.storyTime(kind: string, t: number): number
-	local s = segment(kind, t)
+	local s = clock(kind, t)
 	return s
 end
 
 function DropRules.storySpeed(kind: string, t: number): number
-	local _, speed = segment(kind, t)
+	local _, speed = clock(kind, t)
 	return speed
 end
 

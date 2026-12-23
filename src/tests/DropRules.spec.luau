@@ -50,6 +50,17 @@ return function(Shared: any)
 			t.eq(DropRules.storyTime("short", 2), 2)
 			t.eq(DropRules.IMPACT.short, 0.5)
 		end,
+		["slow motion eases: only the hit itself changes speed at once"] = function(t)
+			local dt = 1 / 240
+			for i = 1, math.floor(DropRules.DURATION.full / dt) - 1 do
+				local at = i * dt
+				local a, b = DropRules.storySpeed("full", at - dt), DropRules.storySpeed("full", at)
+				if math.abs(at - DropRules.IMPACT.full) > 2 * dt then
+					t.ok(math.abs(a - b) < 0.02, `speed jumps {a} to {b} at {at}`)
+				end
+				t.near(DropRules.storyTime("full", at) - DropRules.storyTime("full", at - dt), (a + b) / 2 * dt, 2e-3, `the clock agrees with its speed at {at}`)
+			end
+		end,
 		["crater: a 1.5-stud dish and a dirt ring with an open front for the soldier and the camera"] = function(t)
 			local c, front = Vector3.new(10, 2, -4), Vector3.new(0, 0, -1)
 			local edits = DropRules.crater(c, front)

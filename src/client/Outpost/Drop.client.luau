@@ -6,13 +6,16 @@
 
 	SHOT LIST (full drop: 22.5 s real, story starts at -6.5; short drop: 3 s, the ground shots compressed).
 	The part inside the ship is Shared/Rules/DropRide (shots, the slide) and PodRide (the real room). The space half (EXIT, PASS, ENTRY) is one staged place: path and cameras in Shared/Rules/DropFilm, the set in DropSet.
-	After the hatch shuts the soldier is unseen until he drops into the boots shot (user, 2026-12-20).
+	Seen from outside, the soldier is hidden from the hatch shutting until the boots shot (user, 2026-12-20); LOCK is inside with him.
+	HOW IT RUNS (2026-12-22): CineTimeline owns the state, the one-off beats and the cleanup; FxTail drives every
+	flame, light and glow along an envelope, so nothing is ever switched off; CineCamera owns the camera; DropActor moves the soldier.
 	| story s      | shot          | lens / focus                              | idea                                       |
 	|--------------|---------------|-------------------------------------------|--------------------------------------------|
 	| -6.5 - -4.15 | BOARD         | 24 -> 28 mm, across the platform          | he runs in and climbs into the pod |
-	| -4.15 - -2.85| SEAL          | 26 -> 29 mm, close on the hatch           | it swings shut and slams |
-	| -2.85 - -1.55| RELEASE       | 22 mm, low at the rim of the pit          | the clamps let go, the pod drops out of sight |
-	| -1.55 - -0.62| CHASE         | 13 mm, right behind the engines           | down the chute after it |
+	| -4.15 - -3.5 | SEAL          | 26 -> 29 mm, close on the hatch           | cut in while it swings; it slams |
+	| -3.5 - -2.72 | LOCK          | 21 -> 24 mm, inside, looking up at him    | the harness drops, amber turns cyan, the clamps let go: he jolts |
+	| -2.72 - -1.55| RELEASE       | 22 mm, low at the rim of the pit          | on the jolt: the pod drops out of sight |
+	| -1.55 - -0.62| CHASE         | 16 -> 12.5 mm, right behind the engines   | down the chute after it |
 	| -0.62 - 0    | MOUTH         | 17 mm, waiting at the bottom              | the shield comes at the lens; cut |
 	| 0 - 2.4      | EXIT          | 22 -> 46 mm, just under the keel          | outside: it bursts out, the tilt after it finds the planet |
 	| 2.4 - 4.6    | PASS          | 24 -> 45 mm, fixed beside the path   | it tears past the lens and dwindles toward the light |
@@ -46,6 +49,11 @@ local Yard = require(script.Parent:WaitForChild("LaunchYard"))
 local PodRide = require(script.Parent:WaitForChild("PodRide"))
 local DropRide = require(Shared.Rules:WaitForChild("DropRide"))
 local DropSet = require(script.Parent:WaitForChild("DropSet"))
+local FxTail = require(script.Parent:WaitForChild("FxTail"))
+local CineTimeline = require(script.Parent:WaitForChild("CineTimeline"))
+local CineCamera = require(script.Parent:WaitForChild("CineCamera"))
+local Cine = require(Shared.Rules:WaitForChild("Cine"))
+local DropActor = require(Shared.Rules:WaitForChild("DropActor"))
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
 
 local player = Players.LocalPlayer
@@ -119,48 +127,30 @@ local function ns(points: { { number } }): NumberSequence -- { time, value }
 	end
 	return NumberSequence.new(k)
 end
--- Re-entry wake (user reference 2026-12-20, a capsule entering the atmosphere): one smooth, continuous wake
--- in layers, white-yellow core -> orange body -> a wide translucent pink-violet fringe (glowing air; not red,
--- red is enemies), spreading as it ages. Trails, not Beams: a trail follows the pod's curved path.
--- w = half width (studs), life = seconds (~107 studs/s in the entry, so the fringe runs ~9 pod lengths).
-local WAKE = {
-	{ w = 2.2, life = 0.3, glow = 1, spread = 1.3, color = cs({ { 0, 255, 250, 232 }, { 1, 255, 205, 120 } }), alpha = ns({ { 0, 0 }, { 0.5, 0.35 }, { 1, 1 } }) },
-	{ w = 3.2, life = 0.65, glow = 1, spread = 1.5, color = cs({ { 0, 255, 185, 90 }, { 0.5, 255, 120, 45 }, { 1, 205, 80, 70 } }), alpha = ns({ { 0, 0.15 }, { 0.6, 0.55 }, { 1, 1 } }) },
-	{ w = 4.6, life = 1.1, glow = 1, spread = 1.9, color = cs({ { 0, 255, 175, 150 }, { 0.4, 235, 115, 175 }, { 1, 150, 95, 205 } }), alpha = ns({ { 0, 0.68 }, { 0.5, 0.82 }, { 1, 1 } }) },
-}
--- Until the streak texture is uploaded: sixteen plain trails inside each other, each one faint. The steps between them
--- are too small to see, so the pile reads as one soft wake (a stock puff stretched over it read as brown fog).
-if CinematicAssets.trailStreak == "" then
-	table.clear(WAKE)
-	for i = 0, 15 do
-		local u = i / 15 -- 0 = the core, 1 = the fringe
+-- Re-entry wake (user reference 2026-12-20, a capsule entering the atmosphere): one smooth, continuous wake,
+-- white-yellow core -> orange body -> a wide translucent fringe (glowing air; not red, red is enemies). Many plain
+-- strips inside each other, each one faint: the steps between them are too small to see, so the pile reads as one glow.
+-- FxTail.wake lays them along the pod's real path, always joined to the shield.
+local function wakeLayers(count: number): { FxTail.Layer }
+	local layers = {}
+	for i = 0, count - 1 do
+		local u = i / (count - 1) -- 0 = the core, 1 = the fringe
 		local c = if u < 0.35 then Color3.fromRGB(255, 226, 180):Lerp(Color3.fromRGB(255, 130, 45), u / 0.35) else Color3.fromRGB(255, 130, 45):Lerp(Color3.fromRGB(215, 88, 70), (u - 0.35) / 0.65)
-		table.insert(WAKE, { w = 0.5 + 5.2 * u, life = 0.4 + 0.7 * u, glow = 1, spread = 1.3, color = ColorSequence.new(c, c:Lerp(Color3.fromRGB(150, 70, 110), 0.6)),
-			alpha = ns({ { 0, 1 }, { 0.1, 0.955 }, { 0.4, 0.97 }, { 1, 1 } }) }) -- fades in from the shield, or its square front shows
+		table.insert(layers, { width = 1 + 10.4 * u, spread = 1.3, seconds = 0.4 + 0.7 * u, color = ColorSequence.new(c, c:Lerp(Color3.fromRGB(150, 70, 110), 0.6)), alpha = 0.72 / count })
 	end
-end
-local function fadeAlpha(seq: NumberSequence, k: number): NumberSequence
-	local out = {}
-	for _, p in seq.Keypoints do
-		table.insert(out, NumberSequenceKeypoint.new(p.Time, 1 - (1 - p.Value) * k))
-	end
-	return NumberSequence.new(out)
+	return layers
 end
 -- lower down (after the cut): a long dark smoke trail
 local SMOKE_TRAIL = { w = 2.4, life = 2.4, glow = 0, spread = 3, color = cs({ { 0, 60, 56, 52 }, { 1, 60, 56, 52 } }), alpha = ns({ { 0, 0.15 }, { 0.35, 0.3 }, { 1, 1 } }) }
 -- one trail on the capsule, its attachments placed while the pod sits at `pivot` (across the shield)
-local function addTrail(hull: BasePart, pivot: CFrame, st: any, streaks: boolean): Trail
+local function addTrail(hull: BasePart, pivot: CFrame, st: any): Trail
 	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 	a0.Parent, a1.Parent = hull, hull
 	local w = st.w
 	a0.WorldCFrame, a1.WorldCFrame = pivot * CFrame.new(-w, 0.6, 0), pivot * CFrame.new(w, 0.6, 0)
 	local tr = Instance.new("Trail")
 	tr.Attachment0, tr.Attachment1, tr.FaceCamera, tr.Enabled = a0, a1, true, false
-	if streaks then
-		tr.Texture, tr.TextureMode = CinematicAssets.trailStreak, Enum.TextureMode.Stretch -- fine streaks along the whole wake
-	else
-		tr.Texture, tr.TextureMode = SMOKE_TEX, Enum.TextureMode.Stretch -- wrapped, the puffs read as a string of beads
-	end
+	tr.Texture, tr.TextureMode = SMOKE_TEX, Enum.TextureMode.Stretch -- wrapped, the puffs read as a string of beads
 	tr.Color, tr.Lifetime, tr.LightEmission, tr.Transparency = st.color, st.life, st.glow, st.alpha
 	tr.WidthScale = ns({ { 0, 0.6 }, { 0.12, 1 }, { 1, st.spread } }) -- hugs the shield, then opens
 	tr.Parent = hull
@@ -189,21 +179,6 @@ local function lowQuality(): boolean
 end
 
 -- avatar copy posing (Motor6D or AnimationConstraint: both expose Transform) ------
-local POSES: { [string]: { [string]: Vector3 } } = { -- degrees about the joint's X, Y, Z
-	sit = { LeftHip = Vector3.new(90, 0, 0), RightHip = Vector3.new(90, 0, 0), LeftKnee = Vector3.new(-90, 0, 0), RightKnee = Vector3.new(-90, 0, 0),
-		LeftShoulder = Vector3.new(25, 0, 0), RightShoulder = Vector3.new(25, 0, 0), LeftElbow = Vector3.new(40, 0, 0), RightElbow = Vector3.new(40, 0, 0) },
-	stand = {},
-	crouch = { Waist = Vector3.new(20, 0, 0), LeftHip = Vector3.new(60, 0, 0), RightHip = Vector3.new(60, 0, 0), LeftKnee = Vector3.new(-100, 0, 0), RightKnee = Vector3.new(-100, 0, 0),
-		LeftAnkle = Vector3.new(40, 0, 0), RightAnkle = Vector3.new(40, 0, 0), LeftShoulder = Vector3.new(75, 0, 0), RightShoulder = Vector3.new(75, 0, 0) },
-	jump = { LeftHip = Vector3.new(35, 0, 0), RightHip = Vector3.new(15, 0, 0), LeftKnee = Vector3.new(-60, 0, 0), RightKnee = Vector3.new(-30, 0, 0) },
-	land = { Waist = Vector3.new(30, 0, 0), LeftHip = Vector3.new(85, 0, 0), RightHip = Vector3.new(50, 0, 0), LeftKnee = Vector3.new(-120, 0, 0), RightKnee = Vector3.new(-110, 0, 0),
-		LeftAnkle = Vector3.new(40, 0, 0), RightAnkle = Vector3.new(50, 0, 0) },
-}
-local function poseCF(pose: { [string]: Vector3 }, joint: string): CFrame
-	local d = pose[joint]
-	return if d then CFrame.Angles(math.rad(d.X), math.rad(d.Y), math.rad(d.Z)) else CFrame.identity
-end
-
 local function makeAvatarCopy(): Model?
 	local soldier = game:GetService("StarterPlayer"):WaitForChild("StarterCharacter", 10) -- everyone wears the same suit
 	if not soldier then
@@ -297,6 +272,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local front, right, up = spot.LookVector, spot.RightVector, Vector3.yAxis
 	local ground = spot.Position -- spots sit on the ground
 	local emitters: { ParticleEmitter } = {}
+	local lastS = -1
+	local timeline = CineTimeline.new("Drop")
 	local fx = Instance.new("Folder")
 	fx.Name = "QA_DropFX"
 	fx.Parent = Workspace
@@ -367,11 +344,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local smoke = emitter(emitters, shieldAtt, { Color = ColorSequence.new(Color3.fromRGB(70, 66, 62)), Rate = 0, Lifetime = NumberRange.new(2, 3),
 		Speed = NumberRange.new(2, 4), Rotation = NumberRange.new(0, 360), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 7) }),
 		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) }), EmissionDirection = Enum.NormalId.Top })
-	local wake = {}
-	for _, st in WAKE do
-		table.insert(wake, addTrail(hull, landCF, st, true))
-	end
-	local smokeTrail = addTrail(hull, landCF, SMOKE_TRAIL, false)
+	local wake = FxTail.wake(hull, landCF * CFrame.new(0, 0.6, 0), fx, wakeLayers(if lowQuality() then 8 else 26))
+	local smokeTrail = addTrail(hull, landCF, SMOKE_TRAIL)
 	local heatLight = Instance.new("PointLight") -- the glow lights the hull warm white
 	heatLight.Color, heatLight.Range, heatLight.Brightness = Color3.fromRGB(255, 168, 88), 34, 0
 	local heatAtt = Instance.new("Attachment") -- ahead of the shield, so it lights the faces the air hits
@@ -421,6 +395,57 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	end
 	capsule:PivotTo(landCF + up * 2000)
 	capsule.Parent = Workspace
+
+	-- ===== envelopes: when each effect rises and how it dies =====
+	-- All in story seconds. A drop with no space half (short, supply, a partner's) starts at its own first second.
+	local tail = FxTail.new()
+	local far = own and kind == "full"
+	local lit = if far then T.space else T.fallFrom -- the air starts to burn
+	local grow = if kind == "full" then 1.4 else 0.1
+	local out = if kind == "full" then T.braking + 1.1 else T.impact + 0.3 -- the fire is gone: braked, or put out by the sand
+	local hot = if kind == "full" then T.braking - 0.1 else T.impact
+	tail.add({ { lit + grow * 0.2, 0 }, { lit + grow * 1.2, 1 }, { hot, 1 }, { out, 0 } }, wake.level)
+	if not sheath then -- the puffs are the fallback for the sheath
+		tail.rate({ { lit + grow * 0.15, 0 }, { lit + grow, 0.3 }, { math.max(T.reentry, lit + grow), 0.3 }, { math.max(T.reentry, lit + grow) + 0.2, 1 }, { hot, 1 }, { out, 0 } }, 90, { heat })
+	else
+		tail.rate({ { lit + grow * 0.2, 0 }, { lit + grow, 1 }, { hot, 1 }, { out, 0 } }, 10, { sheath :: ParticleEmitter })
+	end
+	tail.rate({ { lit + grow * 0.55, 0 }, { lit + grow * 1.45, 1 }, { math.max(T.reentry, lit + grow * 1.45), 1 }, { hot, 0.65 }, { out - 0.1, 0 } }, 34, plasma)
+	tail.add({ { lit, 0 }, { lit + grow, 1 }, { math.max(T.reentry, lit + grow), 1 }, { hot, 0.35 }, { out, 0 } }, function(k)
+		heatLight.Brightness = 2.5 * k * FxTail.flicker(lastS, 3)
+	end)
+	if flare then
+		tail.add({ { lit + 0.3, 0 }, { lit + 1.1, 1 }, { hot, 1 }, { out, 0 } }, function(k)
+			local size = 26 * FxTail.flicker(lastS, 7) ^ 0.2
+			;(flare :: BillboardGui).Enabled, (flare :: BillboardGui).Size = k > 0.01, UDim2.fromScale(size, size)
+			;(flareImg :: ImageLabel).ImageTransparency = 1 - k * 0.9
+		end)
+	end
+	if heatShell then -- a tint, not a cap: bloom and the entry exposure lift it a lot. It is still warm in the sand
+		tail.add({ { lit, 0 }, { lit + grow * 0.6, 1 }, { math.max(T.reentry, lit + grow * 0.6), 1 }, { math.max(T.reentry, lit + grow * 0.6) + 0.2, 0.45 }, { hot, 0.4 }, { math.max(T.impact, hot + 0.2), 0.3 }, { T.impact + 2.4, 0 } }, function(k)
+			(heatShell :: BasePart).Transparency = 1 - 0.42 * k * FxTail.flicker(lastS, 5)
+		end)
+	end
+	if shock and far then
+		tail.add({ { T.space + 0.4, 0 }, { T.space + 1.8, 1 }, { T.reentry, 1 }, { T.reentry + 0.5, 0 } }, function(k)
+			(shock :: BasePart).Transparency = 1 - 0.75 * k * FxTail.flicker(lastS, 9)
+		end)
+	end
+	if kind == "full" then -- the braking burn: lights hard, sputters out in the sand, and its nozzles cool slowly
+		tail.rate({ { T.braking, 0 }, { T.braking + 0.16, 1 }, { T.impact - 0.08, 1 }, { T.impact + 0.1, 0 } }, 60, jets) -- more stacks up to plain white
+		local glow = { { T.braking - 0.05, 0 }, { T.braking + 0.12, 1 }, { T.impact, 1 }, { T.impact + 1.5, 0 } }
+		tail.part(glow, 1, 0, thrusterGlow)
+		tail.part(glow, 0.35, 0, ventGlow)
+	end
+	tail.rate({ { T.impact, 0 }, { T.impact + 0.25, 1 }, { T.impact + 2.5, 1 }, { T.impact + 5, 0 } }, 12, { smoke }) -- landed only: in the fall it leaves a bead per frame, so the trail does it
+	tail.rate({ { T.impact + 0.25, 0 }, { T.impact + 0.5, 1 }, { math.min(T.cut, T.impact + 1.6), 1 }, { math.min(T.cut, T.impact + 1.6) + 1.6, 0 } }, 30, steam)
+
+	if shieldSkin then -- cools from hot to scorched where it lies
+		local new = (shieldSkin :: SurfaceAppearance).Color
+		tail.add({ { T.impact, 0 }, { T.impact + 1.8, 1 } }, function(k)
+			(shieldSkin :: SurfaceAppearance).Color = new:Lerp(Color3.fromRGB(120, 95, 85), k)
+		end)
+	end
 
 	-- ground effects (stay put while the capsule moves)
 	local base = Instance.new("Part")
@@ -486,6 +511,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local elbowOpening = 0
 	local poseConn: RBXScriptConnection? = nil
 	local currentPose: { [string]: CFrame } = {}
+	local packs: { [Weld]: CFrame } = {} -- the kit on his back, and where it rests
 	local gunOn = false
 	local gunAnim: AnimationTrack? = nil -- CinematicAssets.gunRaiseAnim playing: the code pose steps aside
 	local gunAnimTried = false
@@ -503,6 +529,16 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			end
 			avatar = m
 			joints = jointsOf(m)
+			local torso = m:FindFirstChild("UpperTorso")
+			for _, w in m:GetDescendants() do -- the pack hangs from its straps instead of being part of him
+				local pack = if w:IsA("WeldConstraint") then w.Part1 else nil
+				if pack and pack.Name:find("Backpack") and torso and torso:IsA("BasePart") then
+					w:Destroy()
+					local hang = Instance.new("Weld")
+					hang.Part0, hang.Part1, hang.C0, hang.Parent = torso, pack, torso.CFrame:ToObjectSpace(pack.CFrame), pack
+					packs[hang] = hang.C0
+				end
+			end
 			m.Parent = Workspace
 			local gj, c0 = giveGun(m)
 			gunJoint, aimC0 = gj, c0 or CFrame.identity
@@ -538,14 +574,13 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local touchWas: boolean? = nil -- GuiService.TouchControlsEnabled before the drop, restored on hand-back
 	local inputCtx: InputContext? = nil
 	local grade: { Instance } = {}
-	local baseFov = camera.FieldOfView
+	local rig: CineCamera.Rig? = nil
 	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
 	local baseDensity, baseHaze = if atmo then atmo.Density else 0, if atmo then atmo.Haze else 0
 	local mapDof = Lighting:FindFirstChildOfClass("DepthOfFieldEffect")
 	local mapDofOn = if mapDof then mapDof.Enabled else false
 	local dofFx: DepthOfFieldEffect? = nil
 	local raysFx: SunRaysEffect? = nil
-	local shotId, lagLook = "", Vector3.zero
 	local baseExposure = Lighting.ExposureCompensation
 	local baseClock, baseLatitude = Lighting.ClockTime, Lighting.GeographicLatitude
 	local dim = lowQuality()
@@ -560,7 +595,9 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local rocks: { BasePart } = {} -- foreground for the beach shot
 	local spaceSky: Sky? = nil
 	local clip: VideoFrame? = nil
-	local skipped = false
+	local skippedAt: number? = nil
+	local bars: { Frame } = {}
+	local opened = os.clock()
 	if own then
 		local g = Instance.new("ScreenGui")
 		g.Name, g.IgnoreGuiInset, g.ResetOnSpawn, g.DisplayOrder = "DropCinematic", true, false, 50
@@ -590,8 +627,9 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		for _, y in { 0, 1 } do
 			local bar = Instance.new("Frame")
 			bar.BackgroundColor3, bar.BorderSizePixel = Color3.new(0, 0, 0), 0
-			bar.AnchorPoint, bar.Position, bar.Size = Vector2.new(0, y), UDim2.fromScale(0, y), UDim2.fromScale(1, 0.09)
+			bar.AnchorPoint, bar.Position, bar.Size = Vector2.new(0, y), UDim2.fromScale(0, y), UDim2.fromScale(1, 0)
 			bar.Parent = g
+			table.insert(bars, bar)
 		end
 		if player:GetAttribute("DropSkippable") then
 			local b = Instance.new("TextButton")
@@ -608,8 +646,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			b.Parent = safe
 			skipGui = safe
 			local function skip()
-				if not skipped then
-					skipped = true
+				if not skippedAt then
+					skippedAt = os.clock() -- to black now; the server lands us a round trip later
 					Net.fire("DropDone")
 				end
 			end
@@ -665,7 +703,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			rays.Parent = Lighting
 			table.insert(grade, rays)
 		end
-		camera.CameraType = Enum.CameraType.Scriptable
+		rig = CineCamera.take()
 		if kind ~= "full" then
 			ShipLight.present(false)
 		else
@@ -750,25 +788,21 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end
 	end
 
-	-- state for the one-off beats
-	local fired: { [string]: boolean } = {}
-	local bed: { AudioPlayer }, roar: { AudioPlayer } = {}, {}
-	local function once(key: string): boolean
-		if fired[key] then
-			return false
-		end
-		fired[key] = true
-		return true
+	-- every sound of the film, so a skip can let them all go
+	local sounds: { SoundRecipes.Handle } = {}
+	local function sfx(name: string, at: Instance?, gain: number?, swell: number?): SoundRecipes.Handle
+		local h = SoundRecipes.play(name, at, gain, swell)
+		table.insert(sounds, h)
+		return h
 	end
+	local bed: SoundRecipes.Handle? = nil
+	local roar: SoundRecipes.Handle? = nil
 	local hatchVel = front * 10 + up * 26 - right * 8 -- up and to the left: lands ~12 studs out, inside the eject framing
 	local hatchSpin = 0
 	local hatchCF: CFrame? = nil
 	local hatchRest = false
 	local doorStart = CFrame.identity
-	local shakeUntil, shakeAmp = 0, 0
 	local reduced = GuiService.ReducedMotionEnabled
-	local ended = false
-	local lastS = -1
 
 	-- Speed never drops to zero before contact: the fall keeps accelerating (600 -> 160 studs,
 	-- ~220 studs/s at the end), the burn brakes it hard, and it still hits at ~60 studs/s.
@@ -808,9 +842,11 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		return CFrame.fromMatrix(p, side, axis) * CFrame.Angles(0, vary.roll * (1 - smooth(s / T.impact)), 0)
 	end
 
-	local function shake(amp: number, dur: number, now: number)
-		shakeAmp = if reduced then amp * 0.5 else amp
-		shakeUntil = now + dur
+	-- amp: studs the picture jumps at its worst
+	local function shake(amp: number, dur: number)
+		if rig then
+			(rig :: CineCamera.Rig).kick(amp, dur, Workspace:GetServerTimeNow())
+		end
 	end
 
 	-- avatar root and pose by story time
@@ -818,43 +854,137 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	-- after landing he turns 40 degrees away from the camera side, so the rifle reads in profile, not end-on
 	local aimFace = CFrame.lookAt(Vector3.zero, front * math.cos(math.rad(30)) - right * math.sin(math.rad(30)))
 	local landPos = ground + front * STEP_OUT
-	local function avatarAt(s: number): (CFrame, { [string]: Vector3 }, { [string]: Vector3 }, number)
-		local seat = if seatAtt then seatAtt.WorldCFrame.Position else landCF.Position
-		local seated = CFrame.new(seat + up * 0.9 - front * 0.4) * face
-		local sill = CFrame.new((landCF * CFrame.new(0, 3.66, -3.4)).Position + up * 2.2) * face
-		local keys = {
-			{ T.eject, seated, POSES.sit },
-			{ T.cut, sill, POSES.crouch },
-			{ T.jump - 0.12, sill, POSES.crouch },
-			{ T.jump, sill - up * 0.35, POSES.land, true }, -- loads down before the push off; next segment is the jump
-			{ T.land, CFrame.new(landPos + up * 1.9) * face, POSES.land },
-			{ T.land + 0.09, CFrame.new(landPos + up * 1.55) * face, POSES.land }, -- the weight sinks in
-			{ T.rise, CFrame.new(landPos + up * 1.9) * face, POSES.land },
-			{ T.stand - 0.12, CFrame.new(landPos + up * 3.08) * aimFace, POSES.stand }, -- rises a touch past upright
-			{ T.stand, CFrame.new(landPos + up * 3) * aimFace, POSES.stand },
-		}
-		if s <= keys[1][1] then
-			return seated, POSES.sit, POSES.sit, 0
+	local sill = (landCF * CFrame.new(0, 3.66, -3.4)).Position + up * 1.85 -- crouched, loaded to jump
+	local landing: DropActor.Clip? = if own then DropActor.landing(T) else nil
+	local touch = if landing then DropActor.reach(landing(T.land)) else 0
+	local function avatarAt(s: number): CFrame
+		if s < T.land then -- the jump: an arc out of the hatch, falling fast at the end
+			local u = clamp01((s - T.jump) / (T.land - T.jump))
+			return CFrame.new(sill:Lerp(landPos + up * touch, u) + up * math.sin(math.pi * u) * 1.5) * face
 		end
-		for i = 1, #keys - 1 do
-			local a, b = keys[i], keys[i + 1]
-			if s <= b[1] then
-				local u = (s - a[1]) / math.max(0.001, b[1] - a[1])
-				local cf: CFrame
-				if a[4] then -- the jump: an arc out of the hatch, falling fast at the end
-					local p = (a[2] :: CFrame).Position:Lerp((b[2] :: CFrame).Position, u) + up * math.sin(math.pi * u) * 1.5
-					cf = CFrame.new(p) * face
-					return cf, POSES.jump, POSES.land, u * u
+		return CFrame.new(landPos + up * DropActor.reach((landing :: DropActor.Clip)(s))) * -- his legs carry him, so the boots stay on the sand
+			 face:Lerp(aimFace, Cine.smooth(T.rise, T.stand, s))
+	end
+
+	-- ===== the beats =====
+	-- Your own drop sounds flat: its cameras sit up to 300 studs out, where a sound placed on the pod is too quiet to
+	-- hear. A partner's pod keeps its place in the world. Long sounds start under the shot before theirs and end under the
+	-- one after it, so the picture cuts and the sound doesn't.
+	if far then
+		local D, F = DropRide.T, DropFilm.T
+		timeline.at(D.start, function()
+			bed = sfx("SpaceBed", nil, nil, 1.2)
+		end)
+		if ride then
+			timeline.at(D.slam, function()
+				sfx("HatchSeal")
+				shake(0.07, 0.4)
+			end)
+			timeline.at(D.harness, function()
+				sfx("HarnessLock")
+				shake(0.03, 0.25)
+			end)
+			timeline.at(D.release, function()
+				if ride then
+					ride.release()
 				end
-				u = smooth(u)
-				return (a[2] :: CFrame):Lerp(b[2] :: CFrame, u), a[3] :: any, b[3] :: any, u
+				sfx("CapsuleRelease")
+				sfx("SteamHiss", nil, 0.6)
+				shake(0.14, 0.7) -- carries over the cut to the outside
+			end)
+			timeline.at(D.chase - 0.6, function()
+				roar = sfx("ChuteRide", nil, nil, 0.35)
+			end)
+		end
+		timeline.at(F.out - 0.1, function()
+			SoundRecipes.fade(roar, 0.9)
+			sfx("ChuteExit")
+			shake(0.6, 0.9)
+		end)
+		timeline.at(F.pass - 0.1, function()
+			sfx("PassBy")
+		end)
+		timeline.at(DropFilm.PASS_AT + 0.05, function()
+			shake(0.45, 0.8)
+		end)
+		timeline.at(T.reentry - 0.1, function()
+			SoundRecipes.fade(bed, 1.4) -- rolls on under the white flash and into the sky
+			SoundRecipes.fade(roar, 1.2)
+		end)
+	end
+	if kind == "full" then
+		timeline.at(T.space - 0.5, function()
+			roar = sfx("CapsuleReentry", if own then nil else hull, nil, 1.1)
+		end)
+		timeline.at(T.braking - 0.05, function()
+			roar = sfx("CapsuleBurn", if own then nil else hull, nil, 0.12)
+		end)
+		timeline.at(T.impact - 0.15, function()
+			SoundRecipes.fade(roar, 0.13) -- a breath of silence makes the slam hit harder
+		end)
+	end
+	if own and kind == "full" then
+		local low = T.braking
+		while capsuleHeight(low) > 32 do
+			low += 0.02
+		end
+		timeline.at(low, function()
+			for _, e in ring do
+				e:Emit(if dim then 1 else 3)
+			end
+		end)
+	end
+	timeline.at(T.impact, function()
+		sfx("CapsuleImpact", if own then nil else base, if own then 0.8 else 1)
+		dust:Emit(if dim then 12 else 21)
+		embers:Emit(if dim then 20 else 45)
+		for _, e in ring do
+			e:Emit(if dim then 4 else 8)
+		end
+		throwDebris()
+		shake(1.5, 1.3)
+	end)
+	timeline.at(T.impact, function()
+		for _, r in rocks do
+			r:Destroy()
+		end
+		table.clear(rocks)
+	end, true)
+	timeline.at(T.impact + 0.4, function()
+		sfx("SteamHiss", if own then nil else hull, if own then 0.5 else 1)
+	end)
+	timeline.at(T.eject, function()
+		sfx("DoorBlast", if own then nil else hatch.PrimaryPart or hull, if own then 0.6 else 1)
+		shake(0.4, 0.7)
+		for i = 1, 4 do
+			local a = hull:FindFirstChild("EjectBolt" .. i)
+			if a then
+				emitter(emitters, a, { Flipbook = "explosion", Texture = SMOKE_TEX, Color = ColorSequence.new(Color3.fromRGB(255, 190, 110), HEAT), LightEmission = 1, Brightness = 3, Rate = 0,
+					Lifetime = NumberRange.new(0.15, 0.35), Speed = NumberRange.new(24, 60), SpreadAngle = Vector2.new(60, 60),
+					Orientation = Enum.ParticleOrientation.VelocityParallel, Squash = NumberSequence.new(-2.6), -- sparks: thin streaks, not balls
+					Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(1, 0) }) }):Emit(26)
 			end
 		end
-		return keys[#keys][2] :: CFrame, POSES.stand, POSES.stand, 1
+	end)
+	timeline.at(T.eject, function()
+		doorStart = hatch:GetPivot()
+		hatchCF = doorStart
+	end, true)
+	if own then
+		timeline.at(T.land, function()
+			sfx("BootsLand")
+			shake(0.05, 0.35)
+			for _, e in scuffs do
+				e:Emit(if dim then 3 else 7)
+			end
+		end)
+		timeline.at(T.draw, function()
+			sfx("GunReady")
+		end)
 	end
 
 	local function step()
-		if ended then
+		if timeline.state == "done" then
 			return
 		end
 		local now = Workspace:GetServerTimeNow()
@@ -869,19 +999,14 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		for _, e in emitters do
 			e.TimeScale = speed
 		end
-		-- capsule
+		-- capsule: the thicker the air, the more it shudders; the hit rocks it and it settles
 		local h = capsuleHeight(s)
-		local wobble = if s < T.impact then CFrame.Angles(math.sin(s * 9 + vary.phase) * 0.02, 0, math.cos(s * 7 + vary.phase) * 0.02) else CFrame.identity
+		local air = 0.02 * Cine.smooth(lit, lit + grow, s) * (1 - Cine.smooth(T.impact - 0.1, T.impact, s))
+		local rock = math.rad(1.6) * Cine.ring(s - T.impact, 2, 6)
+		local wobble = CFrame.Angles(math.sin(s * 9 + vary.phase) * air + rock, 0, math.cos(s * 7 + vary.phase) * air - rock * 0.6)
 		local staged = set ~= nil and s < T.reentry
-		if staged and s < T.space then
-			wobble = CFrame.identity -- nothing to shake it out there
-		end
 		capsule:PivotTo(if staged or s >= T.fallFrom or kind ~= "full" then podCF(s) * wobble else landCF + up * 2000)
-		if set and not staged and once("arrive") then
-			for _, tr in wake do
-				tr:Clear() -- or the wake stretches from the stage down to the beach
-			end
-			smokeTrail:Clear()
+		if set and not staged then -- under the white flash: from here on the pod is over the beach
 			set.destroy()
 			set = nil
 		end
@@ -899,155 +1024,19 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			capsule:PivotTo(cf)
 			ride.step(s, cf)
 			local hinge = CFrame.new(0, 10.55, -3.35)
-			hatch:PivotTo(cf * hinge * CFrame.Angles(math.rad(99) * ride.hatch(s), 0, 0) * hinge:Inverse() * hatchLocal)
+			hatch:PivotTo(cf * hinge * CFrame.Angles(math.rad(99) * DropRide.hatch(s), 0, 0) * hinge:Inverse() * hatchLocal)
 		elseif ride and s >= 0 then
 			hatch:PivotTo(capsule:GetPivot() * hatchLocal)
 			ride.destroy()
 			ride = nil
 		end
-		local falling = staged or (s >= T.fallFrom and s < T.impact)
-		local entering = falling and (kind ~= "full" or s >= T.space + 0.2) -- no fire in space
-		heat.Rate = if entering and s < T.braking + 0.4 and not sheath then (if staged then 25 * smooth((s - T.space - 0.2) / 1.2) else 90) else 0 -- the puffs are the fallback for the sheath
-		-- flame licks up the hull: they build through the second half of the entry and are full on after the cut
-		local lick = if entering and staged then 34 * smooth((s - T.space - 0.8) / 1.2) elseif entering and s >= T.reentry and s < T.braking + 0.4 then 22 else 0
-		for _, e in plasma do
-			e.Rate = lick
-		end
-		smoke.Rate = if s >= T.impact and s < T.impact + 4 then 12 else 0 -- landed only: in the fall it leaves a bead per frame, so the trail does it
-		local burns = entering and s < T.braking + 0.4
-		local streak = burns and (if kind == "full" then s > T.space + 0.3 else s > 0.05) -- the wake comes in once it burns
-		-- laid down invisibly a second early in space, then faded up: a trail switched on mid-shot ends in a hard edge
-		local wakeK = if staged then smooth((s - T.space - 0.3) / 1.3) else 1
-		for i, tr in wake do
-			tr.Enabled = streak or (staged and s > T.space - 1.2)
-			if staged then
-				tr.Transparency = fadeAlpha(WAKE[i].alpha, wakeK)
-			elseif streak then
-				tr.Transparency = WAKE[i].alpha
-			end
-		end
-		smokeTrail.Enabled = falling and s >= T.reentry and (kind ~= "full" or s > T.space + 0.3)
-		heatLight.Brightness = if not burns then 0 elseif staged then 2.5 * smooth((s - T.space) / 1.4) * (0.85 + 0.15 * math.sin(s * 43)) else 0.5 -- in space the plasma is the light
-		if sheath then
-			(sheath :: ParticleEmitter).Rate = if streak then 10 else 0
-		end
-		if flare then
-			local fk = if kind == "full" then (if s < T.space + 0.3 then 0 else smooth((s - T.space - 0.3) / 0.8)) else 1
-			fk *= if s < T.braking then 1 else 1 - clamp01((s - T.braking) / 0.4)
-			;(flare :: BillboardGui).Enabled = burns and fk > 0.01
-			;(flare :: BillboardGui).Size = UDim2.fromScale(26 * (0.96 + 0.06 * math.sin(s * 37)), 26 * (0.96 + 0.06 * math.sin(s * 37))) -- flicker
-			;(flareImg :: ImageLabel).ImageTransparency = 1 - fk * 0.9
-		end
-		local burning = kind == "full" and s >= T.braking and s < T.impact
-		for _, j in jets do
-			j.Rate = if burning then 60 else 0 -- more stacks up to plain white
-		end
-		thrusterGlow.Transparency = if burning then 0 else 1
-		ventGlow.Transparency = if burning then 0 else 0.35
-		for _, e in steam do
-			e.Rate = if s >= T.impact + 0.3 and s < T.cut + 1 then 30 else 0
-		end
-		if heatShell then
-			local heatK = if kind == "full"
-				then (if s < T.space then 0 elseif s < T.braking then smooth((s - T.space) / 0.8) else 1 - clamp01((s - T.braking) / (T.impact - T.braking)))
-				else 1 - clamp01(s / T.impact)
-			;(heatShell :: BasePart).Transparency = 1 - heatK * ((if staged then 0.42 else 0.18) + 0.04 * math.sin(s * 40)) -- a tint, not a cap: bloom and the entry exposure lift it a lot
-		end
-		if shock then
-			local k = if staged and s >= T.space then smooth((s - T.space - 0.4) / 1.4) else 0
-			;(shock :: BasePart).Transparency = 1 - k * (0.75 + 0.1 * math.sin(s * 51))
-		end
-		if own and burning and h < 32 and once("downwash") then
-			for _,e in ring do e:Emit(if dim then 1 else 3) end
-		end
+		tail.step(s)
+		wake.step(podCF, s)
+		smokeTrail.Enabled = not staged and s >= math.max(T.reentry, lit + 0.1) -- it stays on: a landed pod lays no more of it, and what hangs there thins out
 		-- the beach lights up as it comes in, before the hit
 		slamLight.Brightness = if s >= T.impact then 2 * (1 - clamp01((s - T.impact) / 0.6)) elseif kind == "full" and not staged then 1.6 * clamp01(1 - h / 170) ^ 2 else 0
-		rim.Brightness = if s >= T.cut then 0.8 * smooth((s - T.cut) / 0.6) else 0
-		-- one-off beats. Your own drop sounds flat: its cameras sit up to 300 studs out, where a sound
-		-- placed on the pod is too quiet to hear. A partner's pod keeps its place in the world.
-		if own and kind == "full" and s < T.space then
-			if once("space") then
-				bed = SoundRecipes.play("SpaceBed")
-			end
-			if indoors and s >= DropRide.T.seal + 0.42 and once("seal") then
-				SoundRecipes.play("HatchSeal")
-				shake(0.25, 0.25, now)
-			end
-			if indoors and s >= DropRide.T.release and once("release") then
-				SoundRecipes.play("CapsuleRelease")
-				SoundRecipes.play("SteamHiss", nil, 0.6)
-				shake(0.5, 0.4, now)
-			end
-			if indoors and s >= DropRide.T.chase - 0.5 and once("ride") then
-				roar = SoundRecipes.play("ChuteRide")
-			end
-			if s >= DropFilm.T.out - 0.1 and once("exit") then
-				SoundRecipes.fade(roar, 0.15)
-				SoundRecipes.play("ChuteExit")
-				shake(1, 0.6, now)
-			end
-			if s >= DropFilm.T.pass - 0.1 and once("passby") then
-				SoundRecipes.play("PassBy")
-			end
-			if s >= DropFilm.PASS_AT + 0.05 and once("passkick") then
-				shake(0.9, 0.5, now)
-			end
-		end
-		if kind == "full" and s >= T.space and s < T.braking and once("reentry") then
-			roar = SoundRecipes.play("CapsuleReentry", if own then nil else hull)
-		end
-		if s >= T.reentry and once("cut") then
-			SoundRecipes.fade(bed, 0.15) -- the white flash takes the roar with it, so the sky opens quiet
-			SoundRecipes.fade(roar, 0.15)
-		end
-		if kind == "full" and s >= T.braking and s < T.impact and once("burn") then
-			roar = SoundRecipes.play("CapsuleBurn", if own then nil else hull)
-		end
-		if kind == "full" and s >= T.impact - 0.15 and once("hush") then
-			SoundRecipes.fade(roar, 0.1) -- a breath of silence makes the slam hit harder
-		end
-		if s >= T.impact and once("impact") then
-			SoundRecipes.play("CapsuleImpact", if own then nil else base, if own then 0.8 else 1)
-			dust:Emit(if dim then 12 else 21)
-			embers:Emit(if lowQuality() then 20 else 45)
-			for _, e in ring do
-				e:Emit(if dim then 4 else 8)
-			end
-			throwDebris()
-			shake(1.6, 1.0, now)
-			if shieldSkin then
-				(shieldSkin :: SurfaceAppearance).Color = Color3.fromRGB(120, 95, 85) -- cooled and scorched
-			end
-			if flash then
-				(flash :: Frame).BackgroundTransparency = if reduced then 0.88 else 0.58
-				TweenService:Create(flash :: Frame, TweenInfo.new(0.18), { BackgroundTransparency = 1 }):Play()
-			end
-		end
-		if s >= T.impact + 0.4 and s < T.eject and once("steam") then
-			SoundRecipes.play("SteamHiss", if own then nil else hull, if own then 0.5 else 1)
-		end
-		if s >= T.eject and once("eject") then
-			SoundRecipes.play("DoorBlast", if own then nil else hatch.PrimaryPart or hull, if own then 0.6 else 1)
-			shake(0.8, 0.5, now)
-			for i = 1, 4 do
-				local a = hull:FindFirstChild("EjectBolt" .. i)
-				if a then
-					emitter(emitters, a, { Flipbook = "explosion", Texture = SMOKE_TEX, Color = ColorSequence.new(Color3.fromRGB(255, 190, 110), HEAT), LightEmission = 1, Brightness = 3, Rate = 0,
-						Lifetime = NumberRange.new(0.15, 0.35), Speed = NumberRange.new(24, 60), SpreadAngle = Vector2.new(60, 60),
-						Orientation = Enum.ParticleOrientation.VelocityParallel, Squash = NumberSequence.new(-2.6), -- sparks: thin streaks, not balls
-						Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(1, 0) }) }):Emit(26)
-				end
-			end
-			doorStart = hatch:GetPivot()
-			hatchCF = doorStart
-		end
-		if own and s >= T.land and once("boots") then
-			SoundRecipes.play("BootsLand")
-			for _,e in scuffs do e:Emit(if dim then 3 else 7) end
-		end
-		if own and s >= T.draw and once("gun") then
-			SoundRecipes.play("GunReady")
-		end
+		rim.Brightness = if s >= T.cut then 1.4 * smooth((s - T.cut) / 0.6) else 0
+		timeline.step(s)
 		-- hatch flight and debris: ballistic in story time, so slow motion slows them too
 		if hatchCF and not hatchRest then
 			hatchVel -= up * 70 * ds
@@ -1077,7 +1066,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end
 		-- avatar copy and gun
 		if avatar then
-			local seen = s >= T.jump or (indoors and s < DropRide.T.release)
+			local seen = s >= T.jump or (indoors and s < DropRide.T.drop)
 			if seen ~= avatarSeen then
 				avatarSeen = seen
 				for _, d in (avatar :: Model):GetDescendants() do
@@ -1088,15 +1077,22 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			end
 			local root = (avatar :: Model):FindFirstChild("HumanoidRootPart") :: BasePart?
 			if root then
-				local cf, pa, pb, u = avatarAt(s)
+				local pose: DropActor.Pose
 				if indoors and ride and seatAtt then
 					local pod = capsule:GetPivot()
-					local seat = CFrame.new(seatAtt.WorldPosition + pod.UpVector * 0.9 - pod.LookVector * 0.4) * pod.Rotation
-					cf, pa, pb, u = ride.soldier(s, seat)
+					root.CFrame = ride.soldier(s, CFrame.new(seatAtt.WorldPosition + pod.UpVector * 0.9 - pod.LookVector * 0.4) * pod.Rotation)
+					pose = DropActor.board(s)
+				else
+					root.CFrame = avatarAt(s)
+					pose = (landing :: DropActor.Clip)(s)
 				end
-				root.CFrame = cf
+				local swing = CFrame.new(0, 1.1, 0) * CFrame.Angles(math.rad(DropActor.slack(if indoors then DropActor.board else landing :: DropActor.Clip, s)), 0, 0) * CFrame.new(0, -1.1, 0)
+				for w, rest in packs do
+					w.C0 = CFrame.new(rest.Position) * swing * rest.Rotation
+				end
 				for name in joints do
-					currentPose[name] = poseCF(pa, name):Lerp(poseCF(pb, name), u)
+					local d = pose[name]
+					currentPose[name] = if d then CFrame.Angles(math.rad(d.X), math.rad(d.Y), math.rad(d.Z)) else CFrame.identity
 				end
 			end
 			if s >= T.jump and not gunOn and gunJoint then
@@ -1147,7 +1143,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			local basis: CFrame? = nil -- a shot that sets its own camera axes (rotation only)
 			local focus: Vector3? = nil
 			local dof = { 0, 0, 0 } -- in-focus radius, far blur, near blur
-			local hand, lag = 0.1, 0 -- handheld drift (degrees); lag > 0: the operator trails the subject
+			local hand, lag, rough = 0.1, 0, false -- see CineCamera.Frame
 			local p = capsule:GetPivot().Position
 			if indoors and ride then
 				local shot = DropRide.shot(s, lane)
@@ -1155,13 +1151,22 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				id, pos, look, mm, hand, basis = shot.id, cf.Position, p, shot.mm, shot.hand, cf.Rotation
 				if id == "board" or id == "seal" then
 					focus, dof = p + up * 7, { 7, 0.16, 0.1 }
+				elseif id == "lock" then
+					local pod = capsule:GetPivot()
+					cf = pod * DropRide.lockCam(s)
+					pos, basis = cf.Position, cf.Rotation
+					-- racks from the harness coming down to his visor
+					focus, dof = (pod * CFrame.new(0, 6.4 + 1.8 * Cine.smooth(DropRide.T.harness - 0.05, DropRide.T.harness + 0.25, s), -0.6)).Position, { 0.9, 0.2, 0.25 }
+				elseif id == "chase" or id == "mouth" then
+					rough = true
+					hand *= Cine.smooth(5, 60, DropRide.speed(s)) -- the faster, the rougher
 				end
 			elseif set and s < T.reentry then
 				-- EXIT, PASS, ENTRY: DropFilm places the camera on the stage
 				local shot = DropFilm.shot(s)
 				local cf = set.stage * shot.cf
 				id, pos, look, mm, hand, basis = shot.id, cf.Position, p, shot.mm, shot.hand, cf.Rotation
-				focus = nil
+				rough = id == "entry" -- grows with the heat: DropFilm
 			elseif s < T.impact then
 				-- Track the real position through the turn, leading down toward the horizon.
 				id = "herowide"
@@ -1175,7 +1180,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				local u = (s - T.impact) / T.slam
 				pos = (ground + front * 18 + right * 14 + up * 0.9):Lerp(ground + front * 16 + right * 12.5 + up * 1, u)
 				look = ground + up * 4.5
-				mm, focus, dof, hand = 32 + 12 * (1 - smooth(u)), ground + up * 4, { 8, 0.3, 0.5 }, 0.3
+				mm, focus, dof, hand = 32 + 12 * (1 - smooth(u)), ground + up * 4, { 8, 0.3, 0.5 }, 0.5 * (1 - u) ^ 2
+				rough = true
 			elseif s < T.cut then
 				-- 7 HATCH, 35 mm three-quarters: focus on the hatch, the steam in front soft; slow push, then the eject
 				id = "hatch"
@@ -1194,26 +1200,10 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				look = landPos + up * (0.76 + 3.13 * u)
 				mm, focus, dof, hand, lag = 43 - 2 * u, landPos + up * (0.3 + 4.1 * u), { 1 + 1.5 * u, 0.55, 0 }, 0.1, 12
 			end
-			-- the operator: a cut snaps, otherwise the aim trails a moving subject a little
 			local dt = math.max(ds / math.max(speed, 0.05), 1 / 240)
-			if id ~= shotId or lag <= 0 then
-				lagLook = look
-			else
-				lagLook = lagLook:Lerp(look, 1 - math.exp(-lag * dt))
-			end
-			shotId = id
-			local cf = if basis then CFrame.new(pos) * basis else CFrame.lookAt(pos, lagLook)
-			-- handheld: slow drift, plus fast rumble on the rough shots
-			local hz = if id == "entry" or id == "slam" or id == "chase" or id == "mouth" then 9 else 1.2
-			local k = math.rad(hand) * (if reduced then 0.2 else 1)
-			cf *= CFrame.Angles(math.noise(now * hz, 1.7) * k, math.noise(now * hz, 5.3) * k, math.noise(now * hz * 0.7, 9.1) * k * 0.4)
-			if now < shakeUntil then
-				local kk = (shakeUntil - now) * shakeAmp
-				cf *= CFrame.new(math.noise(now * 25, 1) * kk, math.noise(now * 25, 2) * kk, 0)
-			end
-			camera.CFrame = cf
-			camera.Focus = CFrame.new(focus or (if set and not indoors then (set.stage * CFrame.new(DropFilm.middle(s))).Position else p)) -- the engine culls and lights around the Focus: left on the ground, low graphics never drew the pod in space
-			camera.FieldOfView = 2 * math.deg(math.atan(12 / mm)) -- lens -> vertical field of view
+			-- the engine culls and lights around the Focus: left on the ground, low graphics never drew the pod in space
+			local around = focus or (if set and not indoors then (set.stage * CFrame.new(DropFilm.middle(s))).Position else p)
+			local cf = (rig :: CineCamera.Rig).apply({ id = id, pos = pos, look = look, basis = basis, mm = mm, hand = hand, rough = rough, lag = lag, focus = around }, now, dt)
 			if dofFx then
 				local d = dofFx :: DepthOfFieldEffect
 				d.Enabled = focus ~= nil
@@ -1223,11 +1213,6 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			end
 			if set and not indoors then
 				set.step(s, cf)
-			elseif #rocks > 0 and s >= T.impact then
-				for _, r in rocks do
-					r:Destroy()
-				end
-				table.clear(rocks)
 			end
 			local g = CinematicGrade.shot(id, (s - T.space) / (T.reentry - T.space)) -- tune the look in Shared/Rules/CinematicGrade
 			if raysFx then
@@ -1279,8 +1264,12 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			if cc then
 				cc.Brightness, cc.Contrast, cc.Saturation, cc.TintColor = g.brightness, g.contrast, g.saturation, g.tint
 			end
-			if flash and kind == "full" and s < T.impact then -- the white-flash cut from the entry to the live landing
-				(flash :: Frame).BackgroundTransparency = 1 - CinematicGrade.flash(s, T.reentry)
+			if flash then -- the white-flash cut from the entry to the live landing, then the pop of the hit
+				local white = if kind == "full" then CinematicGrade.flash(s, T.reentry) else 0
+				if s >= T.impact then
+					white = (if reduced then 0.12 else 0.42) * (1 - clamp01((s - T.impact) / 0.16)) ^ 2
+				end
+				(flash :: Frame).BackgroundTransparency = 1 - white
 			end
 			if clip then -- optional pre-rendered entry: plays under the flash, else the live shots show
 				local v = clip :: VideoFrame
@@ -1297,8 +1286,12 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 					end
 				end
 			end
-			if dip and T.finish < math.huge then
-				(dip :: Frame).BackgroundTransparency = 1 - clamp01((s - (T.finish - 0.25)) / 0.25)
+			-- opens from black, ends in black, and a skip goes to black without waiting for the server
+			local age = os.clock() - opened
+			local black = math.max(1 - Cine.smooth(0.05, 0.5, age), Cine.smooth(T.finish - 0.3, T.finish - 0.02, s), if skippedAt then clamp01((os.clock() - skippedAt) / 0.15) else 0)
+			;(dip :: Frame).BackgroundTransparency = 1 - black
+			for _, bar in bars do
+				bar.Size = UDim2.fromScale(1, 0.09 * Cine.smooth(0, 0.6, age))
 			end
 		end
 		lastS = s
@@ -1364,18 +1357,11 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			if mapDof then
 				mapDof.Enabled = mapDofOn
 			end
-			camera.FieldOfView = baseFov
 			if touchWas ~= nil then
 				GuiService.TouchControlsEnabled = touchWas
 			end
-			camera.CameraType = Enum.CameraType.Custom
-			local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-			if h then
-				camera.CameraSubject = h
-			end
-			local head = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
-			if head then
-				camera.CFrame = CFrame.lookAt(head.Position, head.Position + front)
+			if rig then
+				(rig :: CineCamera.Rig).release(front)
 			end
 			-- fade up from black into first person, so the switch isn't a jump cut
 			local fade = Instance.new("ScreenGui")
@@ -1392,35 +1378,33 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end
 	end
 
+	timeline.own(function()
+		RunService:UnbindFromRenderStep(renderName)
+	end)
+	timeline.own(stopCinematicOnly)
+
 	local function finishAll()
-		if ended then
+		if not timeline.finish() then
 			return
 		end
-		ended = true
-		RunService:UnbindFromRenderStep(renderName)
-		stopCinematicOnly()
+		local flying = lastS < T.impact -- skipped before the landing: nothing in the sky may follow it down
+		tail.drain(if flying then 0 else 1.5)
+		if flying then
+			smokeTrail.Enabled = false
+			smokeTrail:Clear()
+		end
 		for _, e in emitters do
-			e.TimeScale, e.Rate = 1, 0 -- a skip mid-entry must not leave the landed pod on fire
+			e.TimeScale = 1
+			if flying then
+				e:Clear()
+			end
 		end
-		heatLight.Brightness = 0
-		if shock then
-			(shock :: BasePart).Transparency = 1
+		for _, h in sounds do
+			SoundRecipes.fade(h, if flying then 0.35 else 1.2)
 		end
-		for _, tr in wake do
-			tr.Enabled = false -- a skip mid-fall must not streak from the sky to the ground
-		end
-		smokeTrail.Enabled = false
-		SoundRecipes.fade(bed, 0.2) -- skipped in flight
-		SoundRecipes.fade(roar, 0.2)
-		rim.Enabled = false -- it lit the first-person gun teal until the capsule sank
-		if flare then
-			(flare :: BillboardGui).Enabled = false
-		end
+		TweenService:Create(rim, TweenInfo.new(0.4), { Brightness = 0 }):Play() -- it lit the first-person gun teal until the capsule sank
 		-- leave the landed capsule (and hatch) a few seconds, then sink and remove it
 		capsule:PivotTo(landCF)
-		if heatShell then
-			(heatShell :: BasePart).Transparency = 1
-		end
 		if T.eject < math.huge then
 			local rest = ground + front * 9 + up * 0.4
 			hatch:PivotTo(if hatchRest and hatchCF then hatchCF :: CFrame else CFrame.lookAt(rest, rest + up))
@@ -1429,7 +1413,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			local t0 = os.clock()
 			local hatchFrom = hatch:GetPivot()
 			while os.clock() - t0 < 3 and capsule.Parent do
-				local k = (os.clock() - t0) / 3
+				local k = smooth((os.clock() - t0) / 3)
 				capsule:PivotTo(landCF - up * 14 * k)
 				hatch:PivotTo(hatchFrom - up * 3 * k)
 				for _, c in chunks do
@@ -1445,15 +1429,11 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	-- observers and supply: finish on the timeline; own drop: finish when the server lands us
 	local run: Run = { stop = finishAll }
 	if own then
-		local conn: RBXScriptConnection? = nil
-		conn = player:GetAttributeChangedSignal("Dropping"):Connect(function()
+		timeline.own(player:GetAttributeChangedSignal("Dropping"):Connect(function()
 			if not player:GetAttribute("Dropping") then
-				if conn then
-					(conn :: RBXScriptConnection):Disconnect()
-				end
 				finishAll() -- a skip or an early land: jump to the landed state
 			end
-		end)
+		end))
 		-- whatever fails, the camera comes back: timed from the drop's start on the server clock
 		task.delay(math.max(0, startTime + DropRules.MAX_WAIT + 1 - Workspace:GetServerTimeNow()), finishAll)
 	else

@@ -45,6 +45,10 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9118768545, volume = 1.6, pitch = 0.7 }, -- Sand Impacts 7
 		{ id = 9113469641, volume = 0.7, pitch = 0.8 }, -- Body Fall 3: the weight of the gear
 	},
+	HarnessLock = {
+		{ id = 9117889191, volume = 1.3, pitch = 1.35 }, -- the same mechanism, higher: the harness ratchets shut
+		{ id = 9114776906, volume = 0.35, pitch = 1.5, delay = 0.08 },
+	},
 	GunReady = { { id = 9117889191, volume = 2.5, pitch = 0.9 } }, -- PPSH cocking and loading
 }
 
@@ -90,37 +94,54 @@ end
 
 local SoundRecipes = {}
 
+-- What play() started. Layers that come in late join it, and none do once it has been faded.
+export type Handle = { players: { AudioPlayer }, over: boolean }
+
 -- at = nil plays it flat, the same at any distance: for a cutscene filmed from far away.
--- Returns the players started now (not the delayed layers), so a long one can be faded.
-function SoundRecipes.play(name: string, at: (Vector3 | Instance)?, gain: number?): { AudioPlayer }
-	local started: { AudioPlayer } = {}
+-- swell: seconds to come up from silence, so a long sound can start under the shot before the one it belongs to.
+function SoundRecipes.play(name: string, at: (Vector3 | Instance)?, gain: number?, swell: number?): Handle
+	local handle: Handle = { players = {}, over = false }
 	local recipe = RECIPES[name]
 	if not recipe then
 		warn(`SoundRecipes: no recipe "{name}"`)
-		return started
+		return handle
 	end
-	for _, layer in recipe do
-		if layer.delay then
-			task.delay(layer.delay, playLayer, layer, at, gain or 1)
-		else
-			local p = playLayer(layer, at, gain or 1)
-			if p then
-				table.insert(started, p)
+	local function start(layer: Layer)
+		if handle.over then
+			return
+		end
+		local p = playLayer(layer, at, gain or 1)
+		if p then
+			table.insert(handle.players, p)
+			if swell then
+				local full = p.Volume
+				p.Volume = 0
+				TweenService:Create(p, TweenInfo.new(swell, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Volume = full }):Play()
 			end
 		end
 	end
-	return started
+	for _, layer in recipe do
+		if layer.delay then
+			task.delay(layer.delay, start, layer)
+		else
+			start(layer)
+		end
+	end
+	return handle
 end
 
--- Fade out and end sounds from play().
-function SoundRecipes.fade(players: { AudioPlayer }, seconds: number)
-	for _, p in players do
+-- Fade out and end a handle from play(). Falls quickly at first and slowly at the end, the way a room does.
+function SoundRecipes.fade(handle: Handle?, seconds: number)
+	if not handle or handle.over then
+		return
+	end
+	handle.over = true
+	for _, p in handle.players do
 		if p.Parent then
-			TweenService:Create(p, TweenInfo.new(seconds), { Volume = 0 }):Play()
+			TweenService:Create(p, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Volume = 0 }):Play()
 			task.delay(seconds, p.Destroy, p)
 		end
 	end
-	table.clear(players)
 end
 
 -- Sound templates to preload (ContentProvider).

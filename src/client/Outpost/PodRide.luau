@@ -2,30 +2,23 @@
 -- Moves your pod and your soldier through the real drop bay (Workspace.LongWatch) for DropRide's shots. The parked pod
 -- of your lane steps aside for the cutscene's own; the other lane is left alone. This client only.
 local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
-local DropRide = require(game:GetService("ReplicatedStorage").Shared.Rules.DropRide)
-local T = DropRide.T
+local FxTail = require(script.Parent:WaitForChild("FxTail"))
+local Rules = game:GetService("ReplicatedStorage").Shared.Rules
+local Cine = require(Rules.Cine)
+local DropActor = require(Rules.DropActor)
+local DropRide = require(Rules.DropRide)
+local T, B = DropRide.T, DropActor.BOARD
 local V = Vector3.new
 
-type Pose = { [string]: Vector3 }
 export type Ride = {
 	ship: CFrame,
 	pod: (s: number) -> CFrame,
-	hatch: (s: number) -> number, -- 1 open, 0 shut
-	soldier: (s: number, seat: CFrame) -> (CFrame, Pose, Pose, number),
+	soldier: (s: number, seat: CFrame) -> CFrame, -- his root; DropActor.board has the pose
 	step: (s: number, pod: CFrame) -> (),
+	release: () -> (), -- the clamps let go
+	drain: () -> (),
 	destroy: () -> (),
 }
-
-local RUN_A: Pose = { LeftHip = V(48, 0, 0), RightHip = V(-22, 0, 0), LeftKnee = V(-62, 0, 0), RightKnee = V(-18, 0, 0), RightShoulder = V(42, 0, 0), LeftShoulder = V(-32, 0, 0), LeftElbow = V(70, 0, 0), RightElbow = V(70, 0, 0), Waist = V(-12, 0, 0) }
-local RUN_B: Pose = { RightHip = V(48, 0, 0), LeftHip = V(-22, 0, 0), RightKnee = V(-62, 0, 0), LeftKnee = V(-18, 0, 0), LeftShoulder = V(42, 0, 0), RightShoulder = V(-32, 0, 0), LeftElbow = V(70, 0, 0), RightElbow = V(70, 0, 0), Waist = V(-12, 0, 0) }
--- one hand on the frame, a leg over the sill
-local CLIMB: Pose = { LeftHip = V(80, 0, 0), LeftKnee = V(-85, 0, 0), RightHip = V(-8, 0, 0), LeftShoulder = V(95, 0, -14), RightShoulder = V(85, 0, 18), LeftElbow = V(35, 0, 0), RightElbow = V(40, 0, 0), Waist = V(-20, 0, 0) }
-local SIT: Pose = { LeftHip = V(87, 0, 0), RightHip = V(87, 0, 0), LeftKnee = V(-87, 0, 0), RightKnee = V(-87, 0, 0), LeftShoulder = V(35, 0, -8), RightShoulder = V(35, 0, 8), LeftElbow = V(55, 0, 0), RightElbow = V(55, 0, 0) }
-
-local function smooth(a: number, b: number, s: number): number
-	local u = math.clamp((s - a) / (b - a), 0, 1)
-	return u * u * (3 - 2 * u)
-end
 
 -- nil if the ship isn't in the place: the drop then opens outside.
 local function PodRide(parent: Instance, side: DropRide.Side, low: boolean): Ride?
@@ -48,14 +41,25 @@ local function PodRide(parent: Instance, side: DropRide.Side, low: boolean): Rid
 	-- light and sparks that ride with the pod: the tunnel has none of its own
 	local rig = Instance.new("Part")
 	rig.Name, rig.Anchored, rig.CanCollide, rig.CanQuery, rig.CanTouch, rig.Transparency, rig.Size = "RideRig", true, false, false, false, 1, Vector3.one
+	local tail = FxTail.new()
 	local function lamp(y: number, color: Color3, range: number, brightness: number): PointLight
 		local a = Instance.new("Attachment")
 		a.Position, a.Parent = V(0, y, 0), rig
 		local l = Instance.new("PointLight")
-		l.Color, l.Range, l.Brightness, l.Enabled, l.Parent = color, range, brightness, false, a
+		l.Color, l.Range, l.Brightness, l.Enabled, l.Parent = color, range, 0, false, a
+		tail.light({ { T.release, 0 }, { T.release + 0.35, 1 }, { T.mouth, 1.15 } }, brightness, l)
 		return l
 	end
-	local lamps = { lamp(-5, Color3.fromRGB(255, 170, 90), 26, 2.2), lamp(20, Color3.fromRGB(110, 200, 255), 30, 2.4) }
+	lamp(-5, Color3.fromRGB(255, 170, 90), 26, 2.2)
+	if not low then
+		lamp(20, Color3.fromRGB(110, 200, 255), 30, 2.4)
+	end
+	-- the cabin: amber while it is open to the room, cyan the moment he is locked in
+	local cabin = Instance.new("PointLight")
+	cabin.Range, cabin.Shadows = 9, false
+	local cabinAt = Instance.new("Attachment")
+	cabinAt.Position, cabinAt.Parent, cabin.Parent = V(0.9, 9.6, -2.2), rig, cabinAt
+	tail.light({ { T.seal - 0.3, 0 }, { T.slam, 1 }, { T.drop, 1 }, { T.drop + 0.5, 0 } }, 1.7, cabin)
 	local sparks = {}
 	for _, i in { -1, 1 } do -- the shoes grinding down the two rails
 		local a = Instance.new("Attachment")
@@ -68,7 +72,13 @@ local function PodRide(parent: Instance, side: DropRide.Side, low: boolean): Rid
 		e.Size, e.Parent = NumberSequence.new(0.22, 0), a
 		table.insert(sparks, e)
 	end
-	-- the clamps let go: pressure vents out of the pit
+	-- metal on metal where the clamps held it: one burst as they let go
+	local clampAt = Instance.new("Attachment")
+	clampAt.Position, clampAt.Parent = V(0, 11, 0), rig
+	local clampSparks = sparks[1]:Clone()
+	clampSparks.Speed, clampSparks.SpreadAngle, clampSparks.Lifetime, clampSparks.Acceleration = NumberRange.new(16, 34), Vector2.new(180, 180), NumberRange.new(0.25, 0.7), V(0, -50, 0)
+	clampSparks.Parent = clampAt
+	-- cold gas: it weeps from the clamps as they take the strain, then vents out of the pit
 	local pit = Instance.new("Attachment")
 	pit.Position = V(0, 1, 0)
 	pit.Parent = rig
@@ -78,58 +88,76 @@ local function PodRide(parent: Instance, side: DropRide.Side, low: boolean): Rid
 	vent.Color, vent.Rotation = ColorSequence.new(Color3.fromRGB(215, 228, 240)), NumberRange.new(0, 360)
 	vent.Size, vent.Transparency = NumberSequence.new(1.2, 6), NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 1) })
 	vent.Parent = pit
+	tail.rate({ { T.slam, 0 }, { T.release, 1 }, { T.release + 0.9, 0 } }, if low then 8 else 22, { vent })
 	rig.Parent = parent
 
-	local vented = false
 	local self = {} :: Ride
 	self.ship = O
 	self.pod = function(s)
 		-- a shiver as the clamps strain, then gone
-		local strain = smooth(T.release - 0.5, T.release, s) * (if s < T.release then 1 else 0)
+		local strain = Cine.smooth(T.release - 0.6, T.release, s) * (1 - Cine.smooth(T.release, T.release + 0.12, s))
 		return O * DropRide.frame(side, DropRide.travel(s) + 0.05 * strain * math.sin(s * 90)) * fit
 	end
-	self.hatch = function(s)
-		return 1 - smooth(T.seal, T.seal + 0.5, s) ^ 2 -- slow to start, then it slams
+	-- his way in, all in one curve: a run that brakes at the sill, a dip before the climb, up and over, round, and down
+	-- into the seat a little too far
+	local pod0 = self.pod(T.release)
+	local out = pod0.LookVector -- the way the hatch faces
+	local flat = (out * V(1, 0, 1)).Unit
+	local sill = (pod0 * CFrame.new(0, 6.3, -4.6)).Position
+	local floor = O.Position.Y + 6.2 -- his root, standing on the platform
+	local foot = V(sill.X, floor, sill.Z) + out * V(1, 0, 1) * 2.6
+	local from = (O * CFrame.new(x * 0.2, 6.2, -7.4)).Position
+	local course = ((foot - from) * V(1, 0, 1)).Unit
+	local path: Cine.Track? = nil
+	local seat0 = Vector3.zero
+	local function heading(v: Vector3): number
+		return math.atan2(-v.X, -v.Z)
 	end
+	local runs = heading(course)
+	local faces = runs + (heading(-flat) - runs + math.pi) % (2 * math.pi) - math.pi -- the short way round
+	local turns = Cine.track({ { B.plant - 0.3, V(runs, 0, 0) }, { B.plant + 0.02, V(faces, 0, 0) }, { B.over, V(faces, 0, 0) }, { B.sat - 0.06, V(faces - x * math.pi, 0, 0) } })
 	self.soldier = function(s, seat)
-		local pod = self.pod(math.min(s, T.release))
-		local out = pod.LookVector -- the way the hatch faces
-		local sill = (pod * CFrame.new(0, 6.3, -4.6)).Position
-		local bridge = Vector3.new(sill.X, 0, sill.Z) + out * 2.6
-		local floor = O.Position.Y + 6.2 -- his root, standing on the platform
-		bridge = Vector3.new(bridge.X, floor, bridge.Z)
-		local from = (O * CFrame.new(x * 0.2, 6.2, -7.4)).Position
-		local run = math.clamp((s + 6.35) / 1.25, 0, 1)
-		if run < 1 then
-			local at = from:Lerp(bridge, run)
-			local stride = run * 4.5
-			local cf = CFrame.lookAt(at, at + ((bridge - from) * V(1, 0, 1)).Unit) + V(0, 0.22 * math.abs(math.sin(stride * math.pi)), 0)
-			return cf, RUN_A, RUN_B, 0.5 - 0.5 * math.cos(stride * math.pi)
+		local go = path
+		if not go then
+			seat0 = seat.Position
+			go = Cine.track({
+				{ B.start, from - course * 0.9 }, -- already at speed when we cut in
+				{ B.plant - 0.16, foot - course * 0.35 },
+				{ B.plant, foot - V(0, 0.3, 0) },
+				{ B.over - 0.12, sill + out * 0.7 + V(0, 0.55, 0) },
+				{ B.turn, sill:Lerp(seat.Position, 0.55) + V(0, 0.25, 0) },
+				{ B.sat, seat.Position - V(0, 0.09, 0) },
+				{ B.sat + 0.3, seat.Position },
+			})
+			path = go
 		end
-		local facingIn = CFrame.lookAt(bridge, bridge - out * V(1, 0, 1))
-		local inside = CFrame.lookAt(sill, sill - out)
-		if s < -4.72 then -- up and over the sill
-			local u = smooth(-5.1, -4.72, s)
-			return facingIn:Lerp(inside, u) + V(0, 0.35 * math.sin(u * math.pi), 0), RUN_A, CLIMB, math.min(1, u * 2)
-		end
-		local u = smooth(-4.72, -4.25, s) -- turns and drops into the seat, facing out
-		local turn = inside.Rotation * CFrame.Angles(0, math.pi * u * -x, 0)
-		return CFrame.new(inside.Position:Lerp(seat.Position, u)) * (if u < 1 then turn else seat.Rotation), CLIMB, SIT, u
+		local at = (go :: Cine.Track)(s) + (seat.Position - seat0) * Cine.smooth(B.turn, B.sat, s) -- from here on he rides
+		at += V(0, DropActor.bob(s) + 0.05 * Cine.ring(s - B.slam, 5, 9) - 0.07 * Cine.ring(s - B.lock, 4, 9), 0) -- the hits lift him in the straps
+		at += V(0, 0.32 * Cine.smooth(B.release, B.release + 0.22, s), 0) -- and he floats when the floor goes
+		local upright = CFrame.Angles(0, turns(s).X, 0)
+		local lean = Cine.smooth(B.turn, B.sat, s) -- the pod leans in its bay, and so does its seat
+		local tilt = seat.Rotation * CFrame.Angles(0, turns(math.huge).X, 0):Inverse()
+		return CFrame.new(at) * CFrame.identity:Lerp(tilt, lean) * upright
 	end
 	self.step = function(s, pod)
 		rig.CFrame = pod
-		local riding = s >= T.release
-		for i, l in lamps do
-			l.Enabled = riding and (i == 1 or not low)
+		tail.step(s)
+		local locked = Cine.smooth(T.harness, T.harness + 0.08, s)
+		cabin.Color = Color3.fromRGB(255, 150, 60):Lerp(Color3.fromRGB(70, 220, 255), locked)
+		if s < T.harness and s > T.slam then
+			cabin.Brightness *= 0.55 + 0.45 * math.cos((s - T.slam) * 2 * math.pi * 4) ^ 2 -- the warning blinks
 		end
 		local rub = math.clamp(DropRide.speed(s) / 30, 0, 1)
 		for _, e in sparks do
-			e.Rate = if riding then (if low then 30 else 90) * rub else 0
+			e.Rate = (if low then 30 else 90) * rub
 		end
-		if riding and not vented then
-			vented = true
-			vent:Emit(if low then 8 else 22)
-		end
+	end
+	self.release = function()
+		vent:Emit(if low then 8 else 26)
+		clampSparks:Emit(if low then 12 else 40)
+	end
+	self.drain = function()
+		tail.drain(0.3)
 	end
 	self.destroy = function()
 		rig:Destroy()

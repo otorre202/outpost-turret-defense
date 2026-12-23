@@ -62,22 +62,19 @@ end
 
 -- uploaded 2026-12-22 from Assets/Vanguard_DropBay/textures
 local MAPS: { [string]: string } = {
-	Painted_Color = "rbxassetid://71084496724942",
-	Painted_Normal = "rbxassetid://74185324062771",
-	Painted_Roughness = "rbxassetid://85350283413788",
-	Painted_Metalness = "rbxassetid://137349800933660",
-	Bare_Color = "rbxassetid://111646220440377",
-	Bare_Normal = "rbxassetid://116043505515254",
-	Bare_Roughness = "rbxassetid://119020596611151",
-	Bare_Metalness = "rbxassetid://100290812575050",
-	Hazard_Color = "rbxassetid://92090184244418",
+	Painted = "rbxassetid://71084496724942",
+	Bare = "rbxassetid://111646220440377",
+	Hazard = "rbxassetid://92090184244418",
 }
 
+-- Color map only: with normal, metal and roughness maps Roblox packs the four together, and those packs stopped loading,
+-- which left the whole ship white (BUG-047). The full sets are kept in ServerStorage.ShipTextures_FullSets.
 local function maps(set: string): SurfaceAppearance
-	local base = if set == "Hazard" then "Painted" else set
 	local sa = Instance.new("SurfaceAppearance") :: any
-	sa.ColorMap, sa.NormalMap, sa.RoughnessMap, sa.MetalnessMap = MAPS[set .. "_Color"], MAPS[base .. "_Normal"], MAPS[base .. "_Roughness"], MAPS[base .. "_Metalness"]
-	sa.AlphaMode = Enum.AlphaMode.Overlay
+	sa.ColorMap, sa.AlphaMode = MAPS[set], Enum.AlphaMode.Overlay
+	if set == "Bare" then
+		sa.Color = Color3.fromRGB(128, 134, 142) -- bare steel reads as white without its metal map
+	end
 	return sa
 end
 

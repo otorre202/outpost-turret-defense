@@ -169,6 +169,7 @@ local function aboard() return player:GetAttribute("Aboard") ~= false end
 local function clock(seconds) return string.format("%d:%02d", seconds // 60, seconds % 60) end
 
 section("Battle HUD", function()
+    H.setCore(Enum.CoreGuiType.Backpack, false) -- one gun, always in hand: Roblox's slot only covered Deploy
     local gui = H.screen("OutpostHUD", 5, Enum.ScreenInsets.DeviceSafeInsets, sheet)
     hudRoot = H.new("Frame", "Root", gui, "Layout", {Size = UDim2.fromScale(1, 1)})
     H.consoleScale(hudRoot)

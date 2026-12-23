@@ -124,6 +124,7 @@ end
 
 FireGun.OnServerEvent:Connect(function(player: Player, direction: any)
 	if player:GetAttribute("Dropping") or player:GetAttribute("Aboard") then return end -- not in the capsule, not on the ship
+	if player:GetAttribute("Downed") or player:GetAttribute("Reviving") then return end
 	local character, _, tool = equippedGun(player)
 	if not (character and tool) then return end
 	if typeof(direction) ~= "Vector3" then return end

@@ -14,8 +14,10 @@ RunRules.PORTAL_MIN_DIST = 60 -- studs from the beachhead
 RunRules.PORTAL_MAX_DIST = 100
 RunRules.PORTAL_RADIUS = 12 -- studs: everyone this close when it finishes goes home
 RunRules.PORTAL_RECALL = 60 -- a player left outside can call again this long after the last portal closed (owner, 2026-12-21)
-RunRules.REVIVE_HOLD = 3
-RunRules.REVIVE_WINDOW = 20
+RunRules.REVIVE_HOLD = 3 -- seconds a partner holds to get you up
+RunRules.REVIVE_WINDOW = 20 -- seconds on the ground before you are out
+RunRules.REVIVE_RANGE = 6 -- studs
+RunRules.REVIVE_HEALTH = 0.4 -- of your full health
 RunRules.FIRST_PUSH = 6 -- seconds of quiet after the first landing
 RunRules.MAX_ALIVE = 28 -- the robots' frame budget
 RunRules.ELITE_FROM = 3 -- elites carry the Xenite
@@ -76,8 +78,21 @@ function RunRules.addKill(run: Run, base: number, threat: number, elite: boolean
 	return worth
 end
 
-function RunRules.canRevive(downedAt: number, now: number): boolean
-	return now - downedAt <= RunRules.REVIVE_WINDOW
+-- On the ground: `left` before you are out, `held` how long a partner has been at it.
+export type Down = { left: number, held: number }
+function RunRules.newDown(): Down
+	return { left = RunRules.REVIVE_WINDOW, held = 0 }
+end
+
+-- The countdown waits while a partner is holding. Letting go loses the hold.
+function RunRules.tickDown(d: Down, dt: number, helped: boolean): "down" | "up" | "out"
+	if helped then
+		d.held += dt
+		return if d.held >= RunRules.REVIVE_HOLD - 1e-6 then "up" else "down"
+	end
+	d.held = 0
+	d.left = math.max(0, d.left - dt)
+	return if d.left <= 1e-6 then "out" else "down"
 end
 
 local function whole(n: number): number

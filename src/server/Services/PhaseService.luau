@@ -1,11 +1,11 @@
 --!strict
 -- Mission flow (spec: docs/superpowers/specs/2026-12-19-ship-extraction-loop-design.md):
 --   Ship -> Deploying -> OnPlanet <-> Extracting -> Ship, once nobody is left on the planet.
--- Every player down there has their own run (haul, XP, Xenite), settled exactly once: through the portal, by dying, or by
--- leaving. A settled player stays aboard until the mission is over, while a partner may still be fighting.
+-- Every player down there has their own run (haul, XP, Xenite), settled exactly once: through the portal, by dying (alone, or down with no help in
+-- time), or by leaving. A settled player stays aboard until the mission is over, while a partner may still be fighting.
 -- GameState attributes the clients read: Phase, Threat, RunTime (s), PortalWait (s until it can be called),
 --   PortalAt (Vector3, nil when there is none), PortalCharge (0 to PORTAL_HOLD), Paused.
--- Player attributes while on a run: Haul, RunXP, RunXenite.
+-- Player attributes while on a run: Haul, RunXP, RunXenite. Going down and being helped up: DownService.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +22,7 @@ local Timing = require(Shared.Rules:WaitForChild("Timing"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
 local DropService = require(script.Parent:WaitForChild("DropService"))
+local DownService = require(script.Parent:WaitForChild("DownService"))
 
 local PhaseService = { Priority = 50 }
 
@@ -50,7 +51,7 @@ end
 
 -- Standing on the planet and able to act.
 local function fighting(player: Player): Model?
-	if not runs[player] or DropService.dropping(player) then
+	if not runs[player] or DropService.dropping(player) or DownService.isDown(player) then
 		return nil
 	end
 	local char = player.Character
@@ -140,7 +141,36 @@ local function onKilled(killer: Player?, elite: boolean)
 	Net.fireClient(killer, "PointsGained", worth, "Kill")
 end
 
+-- Somebody is up, or in a pod on the way down.
+local function canHelp(player: Player): boolean
+	for _, other in Players:GetPlayers() do
+		if other ~= player and (fighting(other) or (DropService.dropping(other) and not DropService.aboard(other))) then
+			return true
+		end
+	end
+	return false
+end
+
+-- With a partner around, the hit that would have killed you puts you down instead.
+local function onPunched(prey: Model, damage: number)
+	local player, humanoid = Players:GetPlayerFromCharacter(prey), prey:FindFirstChildOfClass("Humanoid")
+	if not player or not humanoid or not fighting(player) then
+		return
+	end
+	if damage < humanoid.Health or not canHelp(player) then
+		humanoid:TakeDamage(damage)
+		return
+	end
+	DownService.knock(player, humanoid, prey.PrimaryPart :: BasePart)
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			Net.fireClient(other, "UINotice", `{player.DisplayName} is down! Reach them within {RunRules.REVIVE_WINDOW} seconds.`)
+		end
+	end
+end
+
 local hooks: RobotSpawner.Hooks = {
+	hit = onPunched,
 	onDied = onKilled,
 	targets = function()
 		local list = {}
@@ -185,17 +215,19 @@ local function closePortal()
 	state:SetAttribute("Phase", "OnPlanet")
 end
 
--- Everyone standing in it goes home. A partner left outside keeps fighting, with only their own run at stake.
+-- Everyone in it goes home, a downed partner too. One left outside keeps fighting, with only their own run at stake.
 local function extract()
 	local home = {}
-	for player, char in squad() do
-		if inPortal(char) then
+	for player in runs do
+		local char = player.Character
+		if char and inPortal(char) and (fighting(player) or DownService.isDown(player)) then
 			table.insert(home, player)
 		end
 	end
 	closePortal()
 	for _, player in home do
 		settle(player, "extracted")
+		DownService.clear(player)
 		DropService.returnToShip(player)
 	end
 	checkOver()
@@ -230,6 +262,7 @@ local function runMission(id: number)
 		if not running then
 			return
 		end
+		DownService.tick(waited, canHelp)
 		if RunService:IsStudio() then
 			waited *= (state:GetAttribute("QA_TimeScale") :: number?) or 1 -- QA only: run the mission clock faster
 		end
@@ -286,13 +319,14 @@ local function onLanded(player: Player)
 end
 
 local function onDied(player: Player)
+	DownService.clear(player)
 	if not runs[player] then
 		return
 	end
 	settle(player, "lost")
 	for _, other in Players:GetPlayers() do
 		if other ~= player then
-			Net.fireClient(other, "UINotice", `{player.DisplayName} is down.`)
+			Net.fireClient(other, "UINotice", `{player.DisplayName} is out.`)
 		end
 	end
 	checkOver()
@@ -354,6 +388,7 @@ end
 function PhaseService:Start()
 	state = ReplicatedStorage:WaitForChild("GameState") :: Folder
 	RobotSpawner.init()
+	DownService.setup(fighting)
 	endMission()
 
 	Net.on("Deploy", {}, onDeploy, 2)
@@ -385,6 +420,7 @@ function PhaseService:Start()
 		end)
 		player:GetAttributeChangedSignal("Aboard"):Connect(function()
 			if DropService.aboard(player) then
+				DownService.clear(player)
 				settle(player, "lost") -- back aboard with a run still open: the body was lost without dying
 				checkOver()
 			end

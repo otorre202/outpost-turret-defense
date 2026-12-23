@@ -431,7 +431,7 @@ UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then firing = false end
 end)
 RunService.Heartbeat:Connect(function()
-	if not firing or not equipped or not isAiming() then return end
+	if not firing or not equipped or not isAiming() or player:GetAttribute("Reviving") then return end -- hands full
 	local now = time()
 	if now >= nextFireTime then
 		nextFireTime = now + GunneryConfig.GetFireCooldown(player:GetAttribute("FireRateLevel") or 0)

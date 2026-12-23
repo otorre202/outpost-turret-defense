@@ -1,5 +1,5 @@
 --!strict
--- How the Long Watch's deck crew move. Pure: seconds in, a pose out (joint degrees, as in DropActor).
+-- How the Long Watch's deck crew move, and a soldier who is down. Pure: seconds in, a pose out (joint degrees, as in DropActor).
 local DropActor = require(script.Parent.DropActor)
 local V = Vector3.new
 
@@ -53,6 +53,18 @@ function Crew.beckon(t: number, calling: number): Pose
 	pose.RightElbow = pose.RightElbow:Lerp(V(46 + 34 * swing, 0, 0), calling)
 	pose.LeftShoulder, pose.LeftElbow = pose.LeftShoulder:Lerp(V(8, 0, -14), calling), pose.LeftElbow:Lerp(V(60, 0, 0), calling)
 	return pose
+end
+
+-- Down on both knees, one hand on the ground, the other over the wound. `along`: studs crawled.
+function Crew.downed(t: number, along: number): Pose
+	local shuffle, breath = math.sin(2 * math.pi * along / 2.2), wave(t, 0.55)
+	return {
+		Waist = V(-31 + 2.5 * breath, 4 * shuffle, 0), Neck = V(-14 + 4 * breath, 0, 5),
+		LeftHip = V(8 + 15 * shuffle, 0, 0), RightHip = V(8 - 15 * shuffle, 0, 0),
+		LeftKnee = V(-98 - 15 * shuffle, 0, 0), RightKnee = V(-98 + 15 * shuffle, 0, 0), LeftAnkle = V(-24, 0, 0), RightAnkle = V(-24, 0, 0),
+		LeftShoulder = V(44 + 12 * shuffle, 0, -8), LeftElbow = V(6, 0, 0),
+		RightShoulder = V(26 + 2 * breath, 0, -14), RightElbow = V(88, 0, 0),
+	}
 end
 
 Crew.STRIDE = 3.4 -- studs a full cycle covers, so the boots don't skate

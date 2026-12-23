@@ -57,6 +57,15 @@ local RECIPES: { [string]: { Layer } } = {
 	Weld = { { id = 9119992534, volume = 0.35, pitch = 1.05 } }, -- Tesla Coil 2: the weaponsmith's arc
 	ShipSteam = { { id = 9118883081, volume = 0.3, pitch = 0.8 } }, -- a pipe letting go
 	ShipClank = { { id = 9114776906, volume = 0.22, pitch = 0.55 } }, -- work somewhere down the hull
+	Knocked = {
+		{ id = 9113469641, volume = 1.6, pitch = 0.75 }, -- Body Fall 3: onto your knees
+		{ id = 9120730275, volume = 1.1, pitch = 0.45 }, -- Whoosh Impact 1, very low: the blow itself
+	},
+	DownBed = { { id = 9112879951, volume = 1.5, pitch = 0.8 } }, -- the space bed, lower: ears ringing shut
+	Revived = {
+		{ id = 9118883081, volume = 0.6, pitch = 1.3 }, -- the suit takes pressure again
+		{ id = 9117889191, volume = 1.3, pitch = 1.2, delay = 0.2 }, -- and the gun comes up
+	},
 	GunReady = { { id = 9117889191, volume = 2.5, pitch = 0.9 } }, -- PPSH cocking and loading
 }
 

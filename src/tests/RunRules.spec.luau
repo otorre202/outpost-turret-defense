@@ -27,10 +27,29 @@ return function(Shared: any)
 			t.eq(RunRules.canCallPortal(400, 341), false)
 			t.eq(RunRules.canCallPortal(401, 341), true)
 		end,
-		["revive works up to 20 s after going down, not after"] = function(t)
-			t.eq(RunRules.canRevive(100, 120), true)
-			t.eq(RunRules.canRevive(100, 120.1), false)
-			t.eq(RunRules.REVIVE_HOLD, 3)
+		["nobody comes: out after 20 s on the ground"] = function(t)
+			local d = RunRules.newDown()
+			for _ = 1, 99 do
+				t.eq(RunRules.tickDown(d, 0.2, false), "down")
+			end
+			t.eq(RunRules.tickDown(d, 0.21, false), "out")
+		end,
+		["a partner holding for 3 s gets you up, and the countdown waits meanwhile"] = function(t)
+			local d = RunRules.newDown()
+			RunRules.tickDown(d, 19.5, false)
+			for _ = 1, 5 do
+				t.eq(RunRules.tickDown(d, 0.5, true), "down")
+			end
+			t.eq(d.left, 0.5)
+			t.eq(RunRules.tickDown(d, 0.5, true), "up")
+		end,
+		["letting go loses the hold, not the time that was left"] = function(t)
+			local d = RunRules.newDown()
+			RunRules.tickDown(d, 2.5, true)
+			t.eq(RunRules.tickDown(d, 1, false), "down")
+			t.eq(d.held, 0)
+			t.eq(d.left, 19)
+			t.eq(RunRules.tickDown(d, 2.5, true), "down")
 		end,
 		["extraction at threat 2, streak 1.0: 110 points, all Xenite and XP, streak 1.1"] = function(t)
 			local res = RunRules.settle(run(100, 4, 100), "extracted", 2, 1.0)

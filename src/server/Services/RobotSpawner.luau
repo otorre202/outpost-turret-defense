@@ -14,6 +14,7 @@ local RobotSpawner = {}
 export type Hooks = {
 	onDied: (killer: Player?, elite: boolean) -> (),
 	targets: () -> { Model }, -- the characters it may hunt
+	hit: (prey: Model, damage: number) -> (), -- its punch landed
 }
 export type Stats = { health: number, damage: number, speed: number }
 
@@ -261,10 +262,7 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 				end
 				-- stepping back from the punch dodges it
 				if (prey:GetPivot().Position - body.Position).Magnitude <= REACH * 1.3 then
-					local victim = prey:FindFirstChildOfClass("Humanoid")
-					if victim then
-						victim:TakeDamage(damage)
-					end
+					hooks.hit(prey, damage)
 				end
 				waitFor = 1.1
 			else

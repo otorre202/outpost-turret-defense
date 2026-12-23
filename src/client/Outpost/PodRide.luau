@@ -3,6 +3,7 @@
 -- of your lane steps aside for the cutscene's own; the other lane is left alone. This client only.
 local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
 local FxTail = require(script.Parent:WaitForChild("FxTail"))
+local PlanetLayers = require(script.Parent:WaitForChild("PlanetLayers"))
 local Rules = game:GetService("ReplicatedStorage").Shared.Rules
 local Cine = require(Rules.Cine)
 local DropActor = require(Rules.DropActor)
@@ -52,7 +53,7 @@ local function PodRide(parent: Instance, side: DropRide.Side, low: boolean): Rid
 	end
 	lamp(-5, Color3.fromRGB(255, 170, 90), 26, 2.2)
 	if not low then
-		lamp(20, Color3.fromRGB(110, 200, 255), 30, 2.4)
+		lamp(20, Color3.fromRGB(110, 200, 255), 30, 1.1)
 	end
 	-- the cabin: amber while it is open to the room, cyan the moment he is locked in
 	local cabin = Instance.new("PointLight")
@@ -90,6 +91,11 @@ local function PodRide(parent: Instance, side: DropRide.Side, low: boolean): Rid
 	vent.Parent = pit
 	tail.rate({ { T.slam, 0 }, { T.release, 1 }, { T.release + 0.9, 0 } }, if low then 8 else 22, { vent })
 	rig.Parent = parent
+
+	-- at the bottom of the shaft, the planet: the light at the end of the barrel, growing all the way down
+	local mouth = O * DropRide.frame(side, 70)
+	local below = PlanetLayers.hang(parent, CFrame.new(mouth.Position - V(0, 330, 0)) * CFrame.fromAxisAngle(V(2, 0, 1).Unit, math.rad(24)), 260, -- its worst fires, straight below
+		 V(0.6, 0.35, -0.72).Unit, low)
 
 	local self = {} :: Ride
 	self.ship = O
@@ -141,6 +147,7 @@ local function PodRide(parent: Instance, side: DropRide.Side, low: boolean): Rid
 	end
 	self.step = function(s, pod)
 		rig.CFrame = pod
+		below.step((workspace.CurrentCamera :: Camera).CFrame.Position, s - T.start)
 		tail.step(s)
 		local locked = Cine.smooth(T.harness, T.harness + 0.08, s)
 		cabin.Color = Color3.fromRGB(255, 150, 60):Lerp(Color3.fromRGB(70, 220, 255), locked)
@@ -161,6 +168,7 @@ local function PodRide(parent: Instance, side: DropRide.Side, low: boolean): Rid
 	end
 	self.destroy = function()
 		rig:Destroy()
+		below.destroy()
 		for _, d in hidden do
 			d.LocalTransparencyModifier = 0
 		end

@@ -64,6 +64,21 @@ local function matchGraphics()
 		part.Color = if low then Color3.new(color.R * PALE, color.G * PALE, color.B * PALE) else color
 	end
 end
+-- Phones and weak machines: the light path.
+function ShipLight.lowQuality(): boolean
+	local ok, q = pcall(function()
+		return UserSettings():GetService("UserGameSettings").SavedQualityLevel
+	end)
+	if not ok then
+		return false
+	end
+	if q == Enum.SavedQualitySetting.Automatic then
+		-- the default on phones: a touch-only device takes the light path
+		return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	end
+	return q.Value <= 3
+end
+
 -- Shows or hides the ship on this client. PodRide needs it for the boarding, then lets it go.
 function ShipLight.present(on: boolean): Instance?
 	if ship then

@@ -35,6 +35,15 @@ return function(_Shared: any)
 			end
 			t.ok(a[#a][3] < -45, "out of the belly")
 		end,
+		["the shaft is a straight shot down once the lean is out of it"] = function(t)
+			for _, side in { "left", "right" } do
+				for _, row in L.slide[side] do
+					if row[1] >= 24 then
+						t.near(row[9], 1, 1e-3, `{side} {row[1]}: straight down`)
+					end
+				end
+			end
+		end,
 		["a turned and shrunken import still assembles true to size"] = function(t)
 			local kit = fakeKit(0.5, math.pi)
 			local Build = require(Tools.DropBayBuild:Clone()) :: any

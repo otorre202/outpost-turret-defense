@@ -509,10 +509,10 @@ section("Pause", function()
     local body = H.label(panel, "Body", "The mission is frozen for everyone.", {tag = "Word", order = 2, wrap = 270})
     local resume = H.button(panel, "Resume", {text = "Resume", icon = "play-large", tag = "PrimaryButton", height = 44, key = Enum.KeyCode.P, onPress = function() pauseRemote:FireServer(false) end})
     resume.LayoutOrder = 3
-    -- what you see through, saved for next time (SettingsService)
-    local looks = H.new("Frame", "Looks", panel, "Layout", {AutomaticSize = Enum.AutomaticSize.XY, LayoutOrder = 5})
-    H.list(looks, true, 10)
-    for i, look in {{"Blur", "Depth of field"}, {"Marks", "Visor marks"}} do
+    -- what you see through and hear, saved for next time (SettingsService)
+    local looks = H.new("Frame", "Looks", panel, "Layout", {Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 5})
+    H.list(looks, true, 10).Wraps = true
+    for i, look in {{"Blur", "Depth of field"}, {"Marks", "Visor marks"}, {"Music", "Music"}} do
         local key, word = look[1], look[2]
         local _, _, text = H.button(looks, key, {text = word, tag = "QuietButton", height = 44, order = i, onPress = function()
             local on = player:GetAttribute("Look" .. key) == false

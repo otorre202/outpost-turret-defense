@@ -17,7 +17,7 @@
 	| -2.72 - -1.55| RELEASE       | 22 mm, low at the rim of the pit          | on the jolt: the pod drops out of sight |
 	| -1.55 - -0.62| CHASE         | 16 -> 12.5 mm, right behind the engines   | down the chute after it |
 	| -0.62 - 0    | MOUTH         | 17 mm, waiting at the bottom              | the shield comes at the lens; cut |
-	| 0 - 2.4      | EXIT          | 22 -> 46 mm, just under the keel          | outside: it bursts out, the tilt after it finds the planet |
+	| 0 - 2.4      | EXIT          | 16 -> 32 mm, under the bow                | the whole ship overhead, the pod drops out, the tilt finds the planet |
 	| 2.4 - 4.6    | PASS          | 24 -> 45 mm, fixed beside the path   | it tears past the lens and dwindles toward the light |
 	| 4.6 - 7.2    | ENTRY         | 27 -> 31 mm, close alongside, pushing in  | thin air streaks by, the shield lights up; WHITE FLASH |
 	| 7.2 - 9.8    | BEACH         | 32 -> 23 mm at a soldier's eye height  | looking up as it burns in, tilting down with it to the surf line |
@@ -45,7 +45,6 @@ local DropFilm = require(Shared.Rules:WaitForChild("DropFilm"))
 local CinematicAssets = require(Shared:WaitForChild("Config"):WaitForChild("CinematicAssets"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
-local Yard = require(script.Parent:WaitForChild("LaunchYard"))
 local PodRide = require(script.Parent:WaitForChild("PodRide"))
 local DropRide = require(Shared.Rules:WaitForChild("DropRide"))
 local DropSet = require(script.Parent:WaitForChild("DropSet"))
@@ -71,7 +70,8 @@ local STEP_OUT = 6 -- matches DropService: soldier lands 6 studs in front of the
 local ARM_JOINTS = { LeftShoulder = true, RightShoulder = true, LeftElbow = true, RightElbow = true, LeftWrist = true, RightWrist = true }
 
 task.spawn(function()
-	pcall(ContentProvider.PreloadAsync, ContentProvider, { template, table.unpack(SoundRecipes.templates()) })
+	local assets = ReplicatedStorage.Assets
+	pcall(ContentProvider.PreloadAsync, ContentProvider, { template, assets:WaitForChild("LongWatchExterior"), assets:WaitForChild("PlanetLayers"), table.unpack(SoundRecipes.templates()) })
 end)
 
 -- story-time beats per kind
@@ -165,21 +165,6 @@ local function BEACH_CAM(spot: CFrame): Vector3
 	params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { Workspace.Terrain }
 	local hit = Workspace:Raycast(at + Vector3.yAxis * 30, Vector3.yAxis * -60, params)
 	return Vector3.new(at.X, (if hit then hit.Position.Y else spot.Position.Y) + 1.9, at.Z)
-end
-
-local function lowQuality(): boolean
-	local ok, q = pcall(function()
-		return UserSettings():GetService("UserGameSettings").SavedQualityLevel
-	end)
-	if not ok then
-		return false
-	end
-	if q == Enum.SavedQualitySetting.Automatic then
-		-- the default on phones: a touch-only device takes the light path
-		local UIS = game:GetService("UserInputService")
-		return UIS.TouchEnabled and not UIS.KeyboardEnabled
-	end
-	return q.Value <= 3
 end
 
 -- avatar copy posing (Motor6D or AnimationConstraint: both expose Transform) ------
@@ -348,7 +333,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local smoke = emitter(emitters, shieldAtt, { Color = ColorSequence.new(Color3.fromRGB(70, 66, 62)), Rate = 0, Lifetime = NumberRange.new(2, 3),
 		Speed = NumberRange.new(2, 4), Rotation = NumberRange.new(0, 360), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 7) }),
 		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) }), EmissionDirection = Enum.NormalId.Top })
-	local wake = FxTail.wake(hull, landCF * CFrame.new(0, 0.6, 0), fx, wakeLayers(if lowQuality() then 8 else 26))
+	local wake = FxTail.wake(hull, landCF * CFrame.new(0, 0.6, 0), fx, wakeLayers(if ShipLight.lowQuality() then 8 else 26))
 	local smokeTrail = addTrail(hull, landCF, SMOKE_TRAIL)
 	local heatLight = Instance.new("PointLight") -- the glow lights the hull warm white
 	heatLight.Color, heatLight.Range, heatLight.Brightness = Color3.fromRGB(255, 168, 88), 34, 0
@@ -587,7 +572,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local raysFx: SunRaysEffect? = nil
 	local baseExposure = Lighting.ExposureCompensation
 	local baseClock, baseLatitude = Lighting.ClockTime, Lighting.GeographicLatitude
-	local dim = lowQuality()
+	local dim = ShipLight.lowQuality()
 	local baseLight = { Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient, Brightness = Lighting.Brightness, ColorShift_Top = Lighting.ColorShift_Top, ColorShift_Bottom = Lighting.ColorShift_Bottom,
 		EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale, EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale }
 	local mapSky = Lighting:FindFirstChildOfClass("Sky")
@@ -690,7 +675,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		bloom.Name, bloom.Intensity, bloom.Size, bloom.Threshold = "DropBloom", 0.7, 28, 1.2
 		bloom.Parent = Lighting
 		grade = { cc, bloom }
-		if not lowQuality() then -- per-shot focus; phones on low settings skip the blur
+		if not ShipLight.lowQuality() then -- per-shot focus; phones on low settings skip the blur
 			local d = Instance.new("DepthOfFieldEffect")
 			d.Name, d.Enabled = "DropDoF", false
 			d.Parent = Lighting
@@ -700,7 +685,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		if mapDof then
 			mapDof.Enabled = false
 		end
-		if not lowQuality() then
+		if not ShipLight.lowQuality() then
 			local rays = Instance.new("SunRaysEffect")
 			rays.Name, rays.Intensity, rays.Spread = "DropRays", 0.08, 0.6
 			raysFx = rays
@@ -713,16 +698,21 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		else
 			local sun = CinematicGrade.shot("exit", 0).sun :: CinematicGrade.Sun
 			Lighting.ClockTime, Lighting.GeographicLatitude = sun.clock, sun.latitude
-			local orbit = DropSet.build(fx, g, Lighting:GetSunDirection(), STAGE_AT, lowQuality())
+			local orbit = DropSet.build(fx, g, Lighting:GetSunDirection(), STAGE_AT, ShipLight.lowQuality())
 			set = orbit
-			carrier = Yard.ship(fx, orbit.stage * DropFilm.SHIP)
 			local arena = Workspace:FindFirstChild("OutpostArena")
 			local spots = arena and arena:FindFirstChild("DropSpots")
 			local first = spots and spots:FindFirstChild("DropSpot1")
 			if first and first:IsA("BasePart") and (first.Position - spot.Position).Magnitude > 1 then
 				lane = "right"
 			end
-			ride = PodRide(fx, lane, lowQuality())
+			local ship = ReplicatedStorage.Assets.LongWatchExterior:Clone()
+			ship:PivotTo(orbit.stage * DropFilm.ship(lane))
+			if ShipLight.lowQuality() then
+				ship.Wear:Destroy()
+			end
+			ship.Parent, carrier = fx, ship
+			ride = PodRide(fx, lane, ShipLight.lowQuality())
 			Lighting.ClockTime, Lighting.GeographicLatitude = baseClock, baseLatitude
 			-- the war on the horizon behind the landing: standing smoke columns, each lit from below by its fire
 			for _, spec in { { -190, -340, 26 }, { -60, -430, 34 }, { 170, -330, 22 } } do -- ships, burning out at sea
@@ -772,7 +762,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				end
 			end
 		end
-		for _ = 1, if lowQuality() then 6 else 14 do
+		for _ = 1, if ShipLight.lowQuality() then 6 else 14 do
 			local s = rng:NextNumber(0.5, 1.5)
 			local p: BasePart
 			if #rocks > 0 then

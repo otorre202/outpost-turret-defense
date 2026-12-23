@@ -21,7 +21,7 @@ export type Data = {
 	Armor: { Durability: number, Current: number },
 	Purchases: { [string]: boolean },
 	Touch: { [string]: { number } }, -- phone buttons they moved (TouchRules)
-	Look: { Blur: boolean, Marks: boolean }, -- depth of field, and the wear on the visor
+	Look: { Blur: boolean, Marks: boolean, Music: boolean }, -- depth of field, the wear on the visor, the score
 }
 
 ProfileTemplate.TEMPLATE = table.freeze({
@@ -42,7 +42,7 @@ ProfileTemplate.TEMPLATE = table.freeze({
 	Armor = table.freeze({ Durability = 0, Current = 0 }),
 	Purchases = table.freeze({}),
 	Touch = table.freeze({}),
-	Look = table.freeze({ Blur = true, Marks = true }),
+	Look = table.freeze({ Blur = true, Marks = true, Music = true }),
 })
 
 local function count(v: any): number

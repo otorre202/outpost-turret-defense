@@ -3,18 +3,42 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local GunneryConfig = require(ReplicatedStorage:WaitForChild("GunneryConfig"))
+local MusicRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("MusicRules"))
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio"))
 local clips = ReplicatedStorage:WaitForChild("AgentAudio")
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local tracer = remotes:WaitForChild("TracerShot")
 local ambience = clips:FindFirstChild("OutpostAmbience")
-local music = clips:FindFirstChild("OutpostBattleMusic")
 if ambience then
     ambience.Looped = true
     GameAudio.play(ambience, {bus = "Environmental"})
 end
-if music then GameAudio.music(music) end
+
+-- The score: a piece for the ship, and four that build on the planet with the threat (MusicRules). GameAudio crossfades them.
+local state = ReplicatedStorage:WaitForChild("GameState")
+local tracks = {}
+for mood, track in MusicRules.TRACKS do
+    local s = Instance.new("Sound")
+    s.Name, s.SoundId, s.Volume = "Music_" .. mood, "rbxassetid://" .. track.id, track.volume
+    s:SetAttribute("StartMs", track.from * 1000)
+    s:SetAttribute("Kind", "music")
+    tracks[mood] = s
+end
+local playing
+local function score()
+    local mood = MusicRules.mood(player:GetAttribute("Aboard") == true, player:GetAttribute("Dropping") == true, state:GetAttribute("Phase") or "Ship", state:GetAttribute("Threat") or 1)
+    if mood ~= playing then
+        playing = mood
+        GameAudio.music(mood and tracks[mood], {fade = MusicRules.FADE})
+    end
+end
+for _, key in {"Aboard", "Dropping"} do player:GetAttributeChangedSignal(key):Connect(score) end
+for _, key in {"Phase", "Threat"} do state:GetAttributeChangedSignal(key):Connect(score) end
+score()
+local function musicOn() GameAudio.setEnabled("music", player:GetAttribute("LookMusic") ~= false) end
+player:GetAttributeChangedSignal("LookMusic"):Connect(musicOn)
+musicOn()
 
 -- Plasma bolt: the server sends the shot's true ballistic data (origin =
 -- shooter's head, initial velocity, gravity) and runs the authoritative hit
@@ -117,12 +141,4 @@ tracer.OnClientEvent:Connect(function(shooter, origin, velocity, gravity)
         origin = from
     end
     fireBolt(origin, velocity, typeof(gravity) == "number" and gravity or 36, if enemy then body.Parent else body, enemy)
-end)
-
--- The music stops when a run is lost and starts again with the next drop.
-remotes:WaitForChild("RunResult").OnClientEvent:Connect(function(result)
-    if type(result) == "table" and result.outcome == "lost" then GameAudio.music(nil) end
-end)
-player:GetAttributeChangedSignal("Dropping"):Connect(function()
-    if music and player:GetAttribute("Dropping") then GameAudio.music(music) end
 end)

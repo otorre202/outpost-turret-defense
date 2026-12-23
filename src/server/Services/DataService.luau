@@ -42,6 +42,7 @@ local function mirror(player: Player)
 	end
 	player:SetAttribute("LookBlur", d.Look.Blur)
 	player:SetAttribute("LookMarks", d.Look.Marks)
+	player:SetAttribute("LookMusic", d.Look.Music)
 	for _, name in TouchRules.NAMES do
 		local at = d.Touch[name]
 		player:SetAttribute("Touch" .. name, if at then Vector2.new(at[1], at[2]) else nil)

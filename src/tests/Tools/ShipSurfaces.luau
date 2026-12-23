@@ -8,7 +8,7 @@ local MaterialService = game:GetService("MaterialService")
 
 local Surfaces = {}
 
-local TILE = { LW_Paint = 8, LW_Hull = 15, LW_Deck = 8, LW_Steel = 8, MAT_Polymer = 2.5, MAT_Gloss = 6 } -- studs. Smaller hull plates look like bricks on the narrow frames
+local TILE = { LW_Paint = 8, LW_Hull = 15, LW_Deck = 8, LW_Steel = 8, LW_Plating = 40, MAT_Polymer = 2.5, MAT_Gloss = 6 } -- studs. Smaller hull plates look like bricks on the narrow frames
 -- uploaded 2026-12-22 from Assets/Long Watch surfaces v01: color v02, normal, roughness v02, metalness. The wear in v02 is from the owner's
 -- photo sources (Texture Ninja, CC0) and his Iron 3 set (ShareTextures)
 Surfaces.SETS = {
@@ -16,6 +16,7 @@ Surfaces.SETS = {
 	LW_Hull = { 107276290632660, 133863599488146, 73118587590672, 121201794204134 },
 	LW_Deck = { 90814784148133, 79915900231609, 112229304541535, 83131039879192 },
 	LW_Steel = { 78524059867713, 75250980312587, 76592815754322, 100290812575050 },
+	LW_Plating = { 134838515943756, 96613476792707, 99241942516868, 89722092595705 }, -- the ship from outside
 	-- Assets/Material kit v01, for everything: guns, vehicles, characters. 0 = no map. Glass film, leak, dust and glare are in ShipLife
 	MAT_Polymer = { 80796003319205, 110400814079004, 103393662432803, 0 },
 	MAT_Gloss = { 0, 0, 79730788953202, 0 },
@@ -44,7 +45,7 @@ Surfaces.PIECES = {
 	Weaponsmith_Bench_Screen = { "MAT_Gloss", Color3.fromRGB(12, 14, 17) },
 } :: { [string]: { any } }
 
-function Surfaces.apply(ship: Instance): number
+function Surfaces.variants()
 	for name, ids in Surfaces.SETS do
 		local v = MaterialService:FindFirstChild(name) :: any
 		if not v then
@@ -56,6 +57,10 @@ function Surfaces.apply(ship: Instance): number
 			v[map] = if ids[i] > 0 then "rbxassetid://" .. ids[i] else ""
 		end
 	end
+end
+
+function Surfaces.apply(ship: Instance): number
+	Surfaces.variants()
 	local done = 0
 	for _, p in ship:GetDescendants() do
 		local look = if p:IsA("MeshPart") then Surfaces.PIECES[p.Name] or Surfaces.PAINT[p.Name:match("_(%a+)$") or ""] else nil

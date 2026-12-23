@@ -85,6 +85,53 @@ function Build.frame(side: string, s: number): CFrame
 	return CFrame.new(unpack(a, 2, 13)):Lerp(CFrame.new(unpack(b, 2, 13)), math.clamp((s - a[1]) / 2, 0, 1))
 end
 
+-- Swaps only the chutes of the standing ship for the ones in this import (Straight_Chute_v01, 2026-12-23); each new piece takes
+-- its look from an old one of the same material. Returns how many were taken out and put in.
+function Build.chute(kitRoot: Instance): (number, number)
+	local ship = workspace:FindFirstChild("LongWatch") :: Model
+	local function ours(name: string): boolean
+		return name:match("^Chute_") ~= nil or name:match("^Emissive_Chute_") ~= nil or name:match("^Trench_Funnel_") ~= nil or name:match("^Belly_Exit") ~= nil
+	end
+	local kit: { [string]: BasePart } = {}
+	for _, d in kitRoot:GetDescendants() do
+		local name = d.Name:gsub("%.%d+$", "") -- as in build
+		if d:IsA("BasePart") and Layout.meshes[name] and ours(name) then
+			kit[name] = d
+		end
+	end
+	for name in Layout.meshes do
+		assert(kit[name] or not ours(name), "missing from the import: " .. name)
+	end
+	local fit = fitOf(kit)
+	local looks: { [string]: BasePart }, out, put = {}, 0, 0
+	for _, d in ship:GetDescendants() do
+		if d:IsA("BasePart") and ours(d.Name) then
+			looks[d.Name:match("_(%a+)$") :: string] = d
+			d.Parent = nil
+			out += 1
+		end
+	end
+	for _, row in Layout.place do
+		local src = kit[row[1]]
+		if src then
+			local m = Layout.meshes[row[1]]
+			local look = looks[m[2]]
+			local p = src:Clone()
+			p:ClearAllChildren()
+			p.Size = src.Size * fit.scale
+			p.Material, p.MaterialVariant, p.Color = look.Material, look.MaterialVariant, look.Color
+			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, look.CastShadow
+			for _, c in look:GetChildren() do
+				c:Clone().Parent = p
+			end
+			p.CFrame = Build.ORIGIN * CFrame.new(unpack(row, 2, 13)) * CFrame.new(m[3], m[4], m[5]) * fit.turn:Inverse() * src.CFrame.Rotation
+			p.Parent = ship:FindFirstChild(m[1])
+			put += 1
+		end
+	end
+	return out, put
+end
+
 function Build.build(kitRoot: Instance): (Model, string)
 	local kit: { [string]: BasePart } = {}
 	for _, d in kitRoot:GetDescendants() do

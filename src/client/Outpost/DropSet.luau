@@ -1,77 +1,21 @@
 --!strict
--- The set for the space half of the capsule drop: the planet with the war on its dark side, the sunlit edge
--- of its air, ice, thin air rushing past, and the lens flare. Everything is placed once in
+-- The set for the space half of the capsule drop: the planet (PlanetLayers), ice, thin air rushing past, and the lens flare. Everything is placed once in
 -- DropFilm's stage and stays put; only the cameras and the pod move. Own drop, this client only.
 -- Miniature-photography rules: one hard sun, near-black fill, small loose things for scale.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
-local CinematicAssets = require(ReplicatedStorage.Shared.Config.CinematicAssets)
 local DropFilm = require(ReplicatedStorage.Shared.Rules.DropFilm)
+local PlanetLayers = require(script.Parent:WaitForChild("PlanetLayers"))
 
 local DropSet = {}
 export type Set = { stage: CFrame, step: (s: number, cam: CFrame) -> (), destroy: () -> () }
 
 local SOFT = "rbxasset://textures/particles/smoke_main.dds"
 local R, C = DropFilm.PLANET_RADIUS, DropFilm.PLANET
-local GLOW = 1500 -- studs across the glow plane
 local T = DropFilm.T
 
 local function still(p: BasePart)
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-end
-
--- The lit edge of the air on a see-through plane behind the planet's edge, bright toward the sun and gone on
--- the far side. Strokes that all start at the same circle, the widest at the back: side by side they show seams.
-local function edgeGlow(parent: Instance): BasePart
-	local plane = Instance.new("Part")
-	plane.Name, plane.Transparency = "EdgeGlow", 1
-	still(plane)
-	plane.Parent = parent
-	local sg = Instance.new("SurfaceGui")
-	sg.Face, sg.LightInfluence, sg.Brightness = Enum.NormalId.Front, 0, 1.8
-	sg.SizingMode, sg.CanvasSize = Enum.SurfaceGuiSizingMode.FixedSize, Vector2.new(1024, 1024)
-	sg.Parent = plane
-	local rings, step = 24, 2
-	local function alpha(i: number): number
-		return if i >= rings then 0 else 0.95 * (1 - i / rings) ^ 3.2
-	end
-	local r = math.floor(R * 1024 / GLOW) - 3
-	for i = rings - 1, 0, -1 do
-		local u = i / (rings - 1)
-		local f = Instance.new("Frame")
-		f.AnchorPoint, f.Position, f.Size, f.BackgroundTransparency = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(2 * r, 2 * r), 1
-		local c = Instance.new("UICorner")
-		c.CornerRadius, c.Parent = UDim.new(1, 0), f
-		local st = Instance.new("UIStroke")
-		st.Thickness, st.Color = (i + 1) * step, Color3.fromRGB(225, 242, 255):Lerp(Color3.fromRGB(35, 95, 255), math.min(1, u * 2))
-		st.Transparency = (1 - alpha(i)) / (1 - alpha(i + 1)) -- what this stroke adds over the ones behind it
-		local g = Instance.new("UIGradient")
-		g.Rotation = 90 -- the plane's top edge points at the sun
-		g.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.16, 0.15), NumberSequenceKeypoint.new(0.3, 0.6), NumberSequenceKeypoint.new(0.5, 0.93), NumberSequenceKeypoint.new(1, 1) })
-		g.Parent, st.Parent, f.Parent = st, f, sg
-	end
-	return plane
-end
-
-type Fire = { part: BasePart, seed: number, flash: boolean }
--- The war below: clusters of fires and gun flashes on the dark side, where the pod is headed.
-local function fires(parent: Instance, stage: CFrame): { Fire }
-	local rng, list = Random.new(7), {}
-	for _, c in { { 14, 5 }, { 20, -12 }, { 25, 12 }, { 30, -3 }, { 34, -20 }, { 37, 16 }, { 40, -8 } } do
-		for i = 1, 6 do
-			local a, b = math.rad(c[1] + rng:NextNumber(-2.6, 2.6)), math.rad(c[2] + rng:NextNumber(-3.6, 3.6))
-			local dir = Vector3.new(math.sin(b), math.cos(a) * math.cos(b), -math.sin(a) * math.cos(b)) -- from the planet's centre
-			local p = Instance.new("Part")
-			p.Shape, p.Material, p.Size = Enum.PartType.Ball, Enum.Material.Neon, Vector3.one * rng:NextNumber(0.6, 1.5)
-			local flash = i > 4
-			p.Name, p.Color = "Fire", if flash then Color3.fromRGB(255, 228, 205) else Color3.fromRGB(255, 122, 45)
-			still(p)
-			p.CFrame = stage * CFrame.new(C + dir * R)
-			p.Parent = parent
-			table.insert(list, { part = p, seed = rng:NextNumber(0, 100), flash = flash })
-		end
-	end
-	return list
 end
 
 function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: Vector3, low: boolean): Set
@@ -79,23 +23,9 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 	local folder = Instance.new("Folder")
 	folder.Name = "DropSet"
 
-	local src = ReplicatedStorage.Assets:FindFirstChild(CinematicAssets.planetMesh)
-	local planet: BasePart
-	if src and src:IsA("MeshPart") then
-		planet = src:Clone()
-	else
-		local b = Instance.new("Part")
-		b.Shape = Enum.PartType.Ball
-		planet = b
-	end
-	still(planet)
-	planet.Name, planet.Material, planet.Color, planet.Size = "Planet", Enum.Material.Sand, Color3.fromRGB(48, 53, 66), Vector3.one * R * 2
-	-- the enemy's brightest side up, under the falling pod
-	planet.CFrame = stage * CFrame.new(C) * CFrame.lookAt(Vector3.zero, Vector3.new(0, 0.93, -0.37)) * CFrame.lookAt(Vector3.zero, CinematicAssets.planetFace):Inverse()
-	planet.Parent = folder
-	local centre = planet.Position
-	local plane = edgeGlow(folder)
-	local burning = fires(folder, stage)
+	-- tipped a little toward the sun: the side the whole dive looks at
+	local planet = PlanetLayers.hang(folder, stage * CFrame.new(C) * CFrame.Angles(math.rad(-6), 0, 0), R, sun, low)
+	local centre = (stage * CFrame.new(C)).Position
 	-- A pair of recessed running lights gives the rear silhouette a scale cue
 	-- against the night side. Both travel with the capsule, never the lens.
 	local markers: {BasePart} = {}
@@ -121,7 +51,7 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 	-- frost and gas blown out of the keel with the pod: drifts, never falls
 	local vent = Instance.new("Part")
 	still(vent)
-	vent.Name, vent.Transparency, vent.Size, vent.CFrame = "Vent", 1, Vector3.new(9, 1, 9), stage * DropFilm.SHIP * CFrame.new(0, 11, 0)
+	vent.Name, vent.Transparency, vent.Size, vent.CFrame = "Vent", 1, Vector3.new(9, 1, 9), stage * CFrame.new(DropFilm.MOUTH)
 	vent.Parent = folder
 	local ice = Instance.new("ParticleEmitter")
 	ice.Texture, ice.Rate, ice.LightEmission, ice.LightInfluence, ice.Brightness = SOFT, 0, 1, 0, 4
@@ -168,12 +98,7 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 		local off = cam.Position - centre
 		local d = off.Magnitude
 		local dir = off.Unit
-		-- the visible edge of a sphere is a smaller circle, nearer the camera than its centre
-		local k = math.sqrt(math.max(0.01, 1 - (R / d) ^ 2))
-		-- hung 320 studs out, past the pod, and shrunk to match: phones cull it at the planet's real distance
-		local near = 320 / (d - R * R / d)
-		plane.Size = Vector3.new(GLOW * k * near, GLOW * k * near, 0.2)
-		plane.CFrame = CFrame.lookAt(cam.Position - dir * 320, cam.Position, (sun - dir * sun:Dot(dir)).Unit)
+		planet.step(cam.Position, s)
 		local mid = stage * DropFilm.middle(s)
 		local pod = stage * DropFilm.pod(s)
 		for i,marker in markers do
@@ -182,14 +107,6 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 		end
 		fillPart.CFrame = CFrame.lookAt(mid + (cam.Position - mid).Unit * 16 + (if s < T.pass then cam.RightVector * 7 + cam.UpVector * 3 else cam.UpVector * 9 - cam.RightVector * 7), mid)
 		fill.Brightness = if s < T.pass then 6.0 - 2.0 * math.clamp(s - T.out, 0, 1) elseif s < T.entry then 4.2 else 1.55
-		for _, f in burning do
-			local n = math.noise(s * (if f.flash then 9 else 3), f.seed)
-			if (f.part.Position - cam.Position).Magnitude < 200 then
-				f.part.Transparency = 1 -- close up they read as balls, not fires
-				continue
-			end
-			f.part.Transparency = if f.flash then (if n > 0.28 then 0 else 1) else 0.25 - n * 0.6
-		end
 		if s >= T.out - 0.05 and s < T.pass and not released then
 			released = true
 			ice:Emit(if low then 40 else 140)

@@ -1,6 +1,6 @@
 --!strict
 -- What a player sets up for themselves, kept in their save. Where their phone buttons are (TouchRules), and what they
--- see through: depth of field and the wear on the visor (Outpost/Visor).
+-- see through: depth of field and the wear on the visor (Outpost/Visor). Look.Music: the score, on or off (OutpostSound).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DataService = require(script.Parent:WaitForChild("DataService"))
@@ -20,7 +20,7 @@ function SettingsService:Start()
 		end
 	end, 2)
 	Net.on("SaveLook", { "string", "boolean" }, function(player, key, on)
-		if key == "Blur" or key == "Marks" then
+		if key == "Blur" or key == "Marks" or key == "Music" then
 			DataService.update(player, function(d)
 				d.Look[key] = on
 			end)

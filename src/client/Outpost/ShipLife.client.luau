@@ -11,6 +11,8 @@ local Workspace = game:GetService("Workspace")
 local Rules = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules")
 local Crew = require(Rules:WaitForChild("Crew"))
 local DropActor = require(Rules:WaitForChild("DropActor"))
+local PlanetLayers = require(script.Parent:WaitForChild("PlanetLayers"))
+local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio")) :: any
 local player = Players.LocalPlayer
@@ -442,13 +444,21 @@ local function machinery()
 	dust.Parent = air
 
 	local planet = find("Backdrop", "Planet")
-	local flash = point(V(0, 0, 0))
-	local boom = Instance.new("ParticleEmitter")
-	boom.Texture, boom.Rate, boom.Lifetime, boom.Speed, boom.LightEmission, boom.LightInfluence = "rbxasset://textures/particles/smoke_main.dds", 0, NumberRange.new(0.35, 0.8), NumberRange.new(0, 0), 1, 0
-	boom.Brightness, boom.Color, boom.Rotation = 6, ColorSequence.new(Color3.fromRGB(255, 196, 120), Color3.fromRGB(255, 90, 40)), NumberRange.new(0, 360)
-	boom.Size, boom.Transparency, boom.Parent = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(0.25, 3), NumberSequenceKeypoint.new(1, 4) }), NumberSequence.new(0.1, 1), flash
+	if planet then -- the layered one takes its place in the window
+		planet.Transparency = 1
+		for _, l in planet:GetChildren() do
+			l:Destroy()
+		end
+		local toUs = (O * V(0, 9, -10) - planet.Position).Unit
+		local sun = V(-0.62, 0.62, -0.48).Unit
+		local north = (sun - toUs * sun:Dot(toUs)).Unit
+		local world = PlanetLayers.hang(room, CFrame.fromMatrix(planet.Position, toUs:Cross(-north), toUs, -north), planet.Size.X / 2, sun, ShipLight.lowQuality())
+		table.insert(steps, function(t)
+			world.step(Workspace.CurrentCamera.CFrame.Position, t)
+		end)
+	end
 
-	local nextVent, nextFlash, nextClank, burst = 5, 1, 9, 0
+	local nextVent, nextClank = 5, 9
 	table.insert(steps, function(t)
 		for _, b in beacons do
 			b[1].CFrame = O * CFrame.new(b[2] * 9.4, 15.6, -13) * CFrame.Angles(0, t * 2.6 * b[2], 0) * CFrame.Angles(math.rad(-22), 0, 0)
@@ -465,17 +475,6 @@ local function machinery()
 		if t > nextClank then
 			nextClank = t + rng:NextNumber(8, 18)
 			SoundRecipes.play("ShipClank", (O * CFrame.new(rng:NextNumber(-26, 26), 14, 36)).Position)
-		end
-		if planet and t > nextFlash then -- salvos: a few hits close together, then a lull
-			if burst <= 0 then
-				burst = rng:NextInteger(3, 7)
-				local dir = V(rng:NextNumber(-0.75, 0.1), 0.72, rng:NextNumber(0.35, 0.75)).Unit
-				flash.CFrame = CFrame.new(planet.Position + dir * (planet.Size.X / 2 + 0.6))
-			end
-			flash.CFrame += V(rng:NextNumber(-3, 3), 0, rng:NextNumber(-2, 2))
-			boom:Emit(1)
-			burst -= 1
-			nextFlash = t + (if burst > 0 then rng:NextNumber(0.12, 0.5) else rng:NextNumber(1.2, 3.5))
 		end
 	end)
 end

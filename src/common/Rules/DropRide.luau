@@ -1,6 +1,6 @@
 --!strict
 -- The first 6.5 seconds of the drop, inside the Long Watch: the soldier boards, the hatch seals, the clamps let go and
--- the pod shoots down the chute (owner, 2026-12-22: "like a slide from a water park"). Pure data and maths in the drop
+-- the pod shoots straight down through the ship (owner, 2026-12-23: no more spiral). Pure data and maths in the drop
 -- bay's space; PodRide moves the pod and the soldier, Drop.client applies the cameras. Story time runs -6.5 to 0; at 0
 -- the pod leaves the ship and DropFilm takes over.
 local Path = require(script.Parent.Parent.Config.ChutePath) :: { [string]: { { number } } }

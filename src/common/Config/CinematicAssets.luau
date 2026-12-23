@@ -15,13 +15,14 @@ export type Flipbook = {
 return {
 	-- Space sky for the establish and space shots: six 1024x1024 faces. Used only when all six are set;
 	-- until then the night sky (ClockTime 0) stands in.
-	sky = { -- Sky_v02 (Milky Way core), cut by make_textures.py: Ft = -Z, Bk = +Z, Lf = -X, Rt = +X
+	sky = { -- Sky_v02 (Milky Way core), cut by make_textures.py. Roblox shows Rt at -X and Lf at +X, the other way round from the file names,
+		-- and turns Up a quarter clockwise and Dn a quarter back (measured 2026-12-23): Up and Dn are Sky_v03, turned to match.
 		Bk = "rbxassetid://125469424338612",
-		Dn = "rbxassetid://131396847783247",
+		Dn = "rbxassetid://107169887693537",
 		Ft = "rbxassetid://82023403360397",
-		Lf = "rbxassetid://84705951411715",
-		Rt = "rbxassetid://77508186881630",
-		Up = "rbxassetid://112787384915227",
+		Lf = "rbxassetid://77508186881630",
+		Rt = "rbxassetid://84705951411715",
+		Up = "rbxassetid://112864944695127",
 	},
 
 	-- Name of a MeshPart in ReplicatedStorage.Assets: the smooth planet, with its SurfaceAppearance.

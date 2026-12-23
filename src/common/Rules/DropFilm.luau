@@ -38,10 +38,14 @@ local function smooth(a: number, b: number, s: number): number
 	return u * u * (3 - 2 * u)
 end
 
--- Where it starts, inside the hull, and where the ship hangs so its keel opening is there at T.out. START is solved so
--- that the pass and the entry are the ones already framed and approved.
+-- Where it starts, inside the hull, and the mouth it leaves by at T.out. START is solved so that the pass and the entry
+-- are the ones already framed and approved.
 local START = Vector3.new(0, 91.909, 1.964)
-DropFilm.SHIP = CFrame.new(0, 64.3, 1.964)
+DropFilm.MOUTH = Vector3.new(0, 74.1, 1.964)
+-- Where the ship hangs (its middle; bow toward the sun), so that this lane's chute ends in MOUTH.
+function DropFilm.ship(lane: string): CFrame
+	return CFrame.new(DropFilm.MOUTH - Vector3.new(if lane == "right" then 11.5 else -11.5, -42.5, -27.5))
+end
 
 -- Studs per second: it comes out of the chute at speed, then only ever faster.
 local SPEED: { Key } = { { 0, 58 }, { T.pass, 80 }, { T.entry, 110 }, { T.cut, 150 } }
@@ -116,13 +120,11 @@ function DropFilm.shot(s: number): Shot
 	local p = DropFilm.position(s)
 	local mid = DropFilm.middle(s)
 	if s < T.pass then
-		-- EXIT, 22 to 46 mm, close under the keel: we wait on the empty opening, the pod bursts out of it past the lens,
-		-- and the tilt after it finds the planet's burning edge below. The longer lens holds it as it falls away.
-		local ship = DropFilm.SHIP.Position
-		local u = smooth(0.6, T.pass, s)
-		local pos = ship + Vector3.new(21, 2 - 6 * u, 28)
-		local look = (ship + Vector3.new(0, 10, 0)):Lerp(mid, smooth(0.05, 0.6, s))
-		return { id = "exit", cf = aim(pos, look, Vector3.yAxis, 5 * u), mm = 22 + 24 * u, hand = 0.16 }
+		-- EXIT, 16 to 32 mm, 70 studs under the bow: the whole belly of the ship over us, the pod drops out of it small, and
+		-- the tilt after it finds the planet below.
+		local pos = Vector3.new(42, 6, -54) + Vector3.new(0, 8, 4) * smooth(0.5, T.pass, s)
+		local look = Vector3.new(-8, 100, 42):Lerp(mid, smooth(0.25, 1.15, s))
+		return { id = "exit", cf = aim(pos, look, Vector3.yAxis, 6 * smooth(0.8, T.pass, s)), mm = 16 + 16 * smooth(0.9, T.pass, s), hand = 0.16 }
 	elseif s < T.entry then
 		-- Fixed observer off the flight line. Lead the nose on arrival and let it
 		-- pull past the pan. A longer exit lens holds scale against the limb.

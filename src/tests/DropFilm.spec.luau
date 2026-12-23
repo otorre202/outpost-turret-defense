@@ -5,10 +5,13 @@ return function(Shared: any)
 	local T = F.T
 	return {
 		["it starts hidden in the hull and clears the keel at T.out, at the chute's speed"] = function(t)
-			local keel = F.SHIP.Position.Y + 9.8
+			local keel = F.MOUTH.Y
 			t.ok(F.position(0).Y > keel + 10, "inside at the cut")
 			t.near(F.position(T.out).Y, keel, 0.5, "the shield is in the opening")
-			t.near(F.position(0).Z, F.SHIP.Position.Z, 0.01, "in the middle of it")
+			t.near(F.position(0).Z, F.MOUTH.Z, 0.01, "in the middle of it")
+			for lane, x in { left = -11.5, right = 11.5 } do -- the model's chute mouths, 42.5 below its middle
+				t.near((F.ship(lane) * Vector3.new(x, -42.5, -27.5) - F.MOUTH).Magnitude, 0, 0.01, lane)
+			end
 			local R = require(Shared.Rules.DropRide) :: any
 			t.near(F.speed(0), R.speed(0), 4, "no jump in speed over the cut")
 		end,

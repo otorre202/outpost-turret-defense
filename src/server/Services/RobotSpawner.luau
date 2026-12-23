@@ -46,7 +46,8 @@ local covers: { TrooperRules.Box } = {}
 local taken: { [number]: Model } = {} -- cover by index: who is behind it, or on the way
 local WIDE, KNEE = 1.7, 1.1 -- studs: half a trooper, and how high a thing has to be to stop it
 local REPATH = 2.5 -- seconds a way round stays good
-local AGENT = { AgentRadius = 2.6, AgentHeight = 6, AgentCanJump = false, WaypointSpacing = math.huge }
+-- They stay in their lane: the ways between two lanes are laid with Limestone, and dear, unless their prey is in there.
+local AGENT = { AgentRadius = 2.6, AgentHeight = 6, AgentCanJump = false, WaypointSpacing = math.huge, Costs = { Limestone = 6 } }
 local solid, hills = RaycastParams.new(), RaycastParams.new()
 
 -- Waits `seconds` of unpaused time; false if clear() ran meanwhile.
@@ -233,17 +234,20 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 		end
 		humanoid:MoveTo(corners[corner] or goal)
 	end
-	-- Straight there if nothing is in between, round it if something is.
-	local function head(to: Vector3)
+	-- Straight there if nothing is in between, round it if something is. false: there is no way round.
+	local function head(to: Vector3): boolean
 		local moved = (to - goal).Magnitude > 8
 		goal = to
 		local feet = root.Position - Vector3.new(0, (humanoid.HipHeight + root.Size.Y / 2), 0)
 		local along = (to - root.Position) * Vector3.new(1, 0, 1)
 		if along.Magnitude < 3 or not (Workspace:Spherecast(feet + Vector3.new(0, KNEE + WIDE, 0), WIDE, along, solid) or Workspace:Raycast(feet + Vector3.new(0, 4, 0), along, hills)) then
 			corners = {}
+			walk()
+			return true
 		elseif #corners == 0 or moved or os.clock() - found > REPATH then
 			local path = PathfindingService:CreatePath(AGENT)
-			local ok = pcall(path.ComputeAsync, path, feet, to - Vector3.new(0, to.Y - feet.Y, 0))
+			local floor = Workspace:Raycast(to + Vector3.new(0, 30, 0), Vector3.new(0, -60, 0), hills)
+			local ok = pcall(path.ComputeAsync, path, feet, if floor then floor.Position else to)
 			corners, corner, found = {}, 2, os.clock()
 			if ok and path.Status == Enum.PathStatus.Success then
 				for _, point in path:GetWaypoints() do
@@ -252,6 +256,7 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 			end
 		end
 		walk()
+		return #corners > 0
 	end
 	local function kneel(low: boolean)
 		if low ~= (robot:GetAttribute("Stance") ~= nil) then
@@ -391,7 +396,7 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 		return up
 	end
 
-	local lastPos, stuckFor = root.Position, 0
+	local lastPos, stuckFor, lost = root.Position, 0, -math.huge -- lost: when it last found no way to its prey
 	while not gone() do
 		local prey: Model? = nil
 		local near = math.huge
@@ -443,7 +448,15 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 			end
 			look(nil)
 			leave()
-			go(TrooperRules.step(root.Position, EnemyFire.middle(prey), side * TrooperRules.FLANK))
+			-- All the way to you by its own lane; a step at a time would pull it over the walls into the next. You may stand on
+			-- something no path reaches: then it does come a step at a time.
+			local at = EnemyFire.middle(prey)
+			if os.clock() - lost > REPATH and not head(at) then
+				lost = os.clock()
+			end
+			if os.clock() - lost <= REPATH then
+				go(TrooperRules.step(root.Position, at, 0))
+			end
 			stuckFor = if (root.Position - lastPos).Magnitude < 0.6 then stuckFor + 1 else 0
 			if stuckFor >= 3 then
 				humanoid.Jump = true

@@ -210,8 +210,13 @@ local function onPlaceTurret(player: Player, where: Vector3, facing: number)
 end
 
 -- ===== the portal =====
--- A flat, dry, empty place 70 to 100 studs from the beachhead.
+-- One of the map's own places for it (tag PortalSpot), out along a lane. Without any: somewhere flat, dry and empty that far away.
 local function portalSpot(): Vector3
+	local spots = CollectionService:GetTagged("PortalSpot")
+	local chosen = if #spots > 0 then spots[math.random(#spots)] else nil
+	if chosen and chosen:IsA("BasePart") then
+		return chosen.Position
+	end
 	local pod = CollectionService:GetTagged("DropSpot")[1]
 	local home = if pod and pod:IsA("BasePart") then pod.Position else Vector3.zero
 	local params = RaycastParams.new()

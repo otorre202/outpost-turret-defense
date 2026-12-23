@@ -3,7 +3,7 @@
 --   require(game.ServerStorage.Tests.Tools.MapBuild:Clone()).build()
 -- The cover is what the first landing left: its own pods, hull panels, crates and beams. It is made of the Long Watch's meshes and
 -- the drop capsule, so it costs no new assets. What you bump into and shoot at is a plain unseen box around each.
--- It owns all the terrain and Workspace.OutpostArena.Cover and .Edge; it moves the first node of each attack route.
+-- It owns all the terrain and Workspace.OutpostArena.Cover, .Edge and .PortalSpots; it moves the first node of each attack route.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local Layout = require(script.Parent and script.Parent:FindFirstChild("MapLayout") or game:GetService("ServerStorage").Tests.Tools.MapLayout) :: any
@@ -14,11 +14,14 @@ local M = Enum.Material
 local CELL, LOW, HIGH = 4, -28, 72
 local FAR = 1024 -- the edge of the world
 local LIFT = 2 -- solid ground is drawn, and stood on, this much above what is written; water isn't
-local TINT = { Sand = Color3.fromRGB(108, 92, 80), Ground = Color3.fromRGB(96, 82, 70), Basalt = Color3.fromRGB(58, 52, 52), Rock = Color3.fromRGB(80, 69, 64), Mud = Color3.fromRGB(72, 61, 54) }
+local TINT = { Sand = Color3.fromRGB(108, 92, 80), Ground = Color3.fromRGB(96, 82, 70), Basalt = Color3.fromRGB(58, 52, 52), Rock = Color3.fromRGB(80, 69, 64), Mud = Color3.fromRGB(72, 61, 54), Limestone = Color3.fromRGB(74, 64, 57) }
 
 local function materialAt(x: number, y: number, z: number, h: number, inland: number): Enum.Material
 	local slope = math.max(math.abs(Layout.height(x + 2, z) - Layout.height(x - 2, z)), math.abs(Layout.height(x, z + 2) - Layout.height(x, z - 2))) / 4
 	local spot = math.noise(x / 19, 21, z / 19)
+	if h < 8.5 and Layout.shortcut(x, z) then
+		return M.Limestone -- paths go by what the ground is made of; a PathfindingModifier does nothing on terrain
+	end
 	if slope > 0.55 or h > 8 then
 		return if math.noise(x / 40, y / 5, z / 40) > 0 then M.Basalt else M.Rock -- bands, like strata
 	elseif inland < 15 + 8 * spot then
@@ -255,6 +258,18 @@ local function edge(arena: Instance)
 	end
 end
 
+-- Where the portal may open (tag PortalSpot, PhaseService), and what troopers would rather go round (RobotSpawner's path costs).
+local function marks(arena: Instance)
+	local spots = folder(arena, "PortalSpots")
+	for _, at in Layout.PORTALS do
+		local p = Instance.new("Part")
+		p.Name, p.Size, p.Position, p.Transparency = "PortalSpot", Vector3.one, ground(at.X, at.Z), 1
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p:AddTag("PortalSpot")
+		p.Parent = spots
+	end
+end
+
 function Build.build(coverOnly: boolean?): string
 	local arena = Workspace:FindFirstChild("OutpostArena") :: Model
 	if not coverOnly then
@@ -273,6 +288,7 @@ function Build.build(coverOnly: boolean?): string
 		edge(arena)
 	end
 	cover(arena)
+	marks(arena)
 	return `{#Layout.PLACED} pieces`
 end
 

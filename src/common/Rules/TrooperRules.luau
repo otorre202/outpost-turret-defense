@@ -12,7 +12,6 @@ TrooperRules.GAP = 0.16
 TrooperRules.REST_MIN, TrooperRules.REST_MAX = 1.3, 2.4 -- on the move between bursts
 TrooperRules.BOLT = 170 -- studs a second: slow enough to sidestep from range
 TrooperRules.SPREAD = 2.2 -- degrees
-TrooperRules.FLANK = 0.3 -- of a full circling step, while it is still coming: they arrive from different sides
 TrooperRules.SPACE = 7 -- studs it keeps from the next one
 -- Hit by a player: it may spring aside, which also breaks its aim. Elites don't.
 TrooperRules.DODGE, TrooperRules.DODGE_REST = 0.55, 2.6 -- chance, and seconds before it can again

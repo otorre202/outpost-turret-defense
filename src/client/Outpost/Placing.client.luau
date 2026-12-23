@@ -14,6 +14,8 @@ local TurretRules = require(Shared:WaitForChild("Rules"):WaitForChild("TurretRul
 local Marker = require(Shared.Rules:WaitForChild("Marker"))
 local TurretLook = require(Shared:WaitForChild("TurretLook"))
 local TurretSpot = require(Shared:WaitForChild("TurretSpot"))
+local Shield = require(script.Parent:WaitForChild("Shield"))
+local ShieldRules = require(Shared.Rules:WaitForChild("ShieldRules"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 
 local player = Players.LocalPlayer
@@ -31,7 +33,7 @@ local callRow = H.new("Frame", "Calls", gui, "Layout", { AutomaticSize = Enum.Au
 H.list(callRow, false, 8)
 type Call = { button: GuiObject, word: TextLabel, text: string }
 local calls: { [string]: Call } = {}
-for i, info in { { "MG", "Turret", "crosshairs", Enum.KeyCode.T, Enum.KeyCode.DPadLeft }, { "Mortar", "Mortar", "cube", Enum.KeyCode.G, Enum.KeyCode.DPadUp } } :: { { any } } do
+for i, info in { { "MG", "Turret", "crosshairs", Enum.KeyCode.T, Enum.KeyCode.DPadLeft }, { "Mortar", "Mortar", "cube", Enum.KeyCode.G, Enum.KeyCode.DPadUp }, { "Shield", "Shield", "shield-check", Enum.KeyCode.B, Enum.KeyCode.DPadRight } } :: { { any } } do
 	local button, _, word = H.button(callRow, info[2], { text = info[2], icon = info[3], tag = "GlassButton", height = 44, order = i, key = info[4], gamepad = info[5], onPress = function()
 		open(info[1])
 	end })
@@ -81,6 +83,9 @@ end
 local ghost = ghosts.MG
 local edge = Instance.new("Highlight")
 edge.FillTransparency, edge.OutlineTransparency, edge.DepthMode, edge.Parent = 0.75, 0, Enum.HighlightDepthMode.Occluded, ghost.model
+-- what a shield will cover
+local dome = Shield.shell()
+dome.Size, dome.Parent = Vector3.one * 2 * ShieldRules.RADIUS, ghosts.Shield.model
 -- the slice it will watch, on the ground
 local slice = Instance.new("Part")
 slice.Name, slice.Anchored, slice.CanCollide, slice.CanQuery, slice.CanTouch, slice.Transparency, slice.Size, slice.Parent = "Slice", true, false, false, false, 1, Vector3.one, ghost.model
@@ -147,12 +152,13 @@ local function follow()
 		for _, p in ghost.parts do
 			p.Color = color
 		end
+		dome.Color = color
 		for _, b in lines do
 			b.Color = ColorSequence.new(color)
 		end
 	end
 	TurretLook.pose(ghost, at, 1, if kind == "MG" then 25 * math.sin(os.clock() * 1.6) else 0, if kind == "MG" then 0 else TurretLook.REST, { 0, 0 })
-	slice.CFrame = at
+	slice.CFrame, dome.CFrame = at, CFrame.new(at.Position)
 	ghost.model.Parent = camera
 end
 
@@ -176,7 +182,7 @@ function open(name: string)
 	ghost = ghosts[name]
 	edge.Parent, slice.Parent = ghost.model, ghost.model
 	for _, b in lines do
-		b.Enabled = name == "MG" -- a mortar reaches all round
+		b.Enabled = name == "MG" -- a mortar reaches all round, and a shield shows its dome
 	end
 	turned, checked = 0, 0
 	player:SetAttribute("Placing", true)
@@ -203,7 +209,7 @@ local function show()
 		it.word.Text = if typeof(wait) == "number" and wait > 0 then `{it.text} in {math.ceil(wait)}` else it.text
 	end
 end
-for _, name in { "TurretWait", "MortarWait", "Aboard", "Dropping", "Downed", "Placing", "Mortar" } do
+for _, name in { "TurretWait", "MortarWait", "ShieldWait", "Aboard", "Dropping", "Downed", "Placing", "Mortar" } do
 	player:GetAttributeChangedSignal(name):Connect(show)
 end
 state:GetAttributeChangedSignal("Paused"):Connect(show)

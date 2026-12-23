@@ -1,6 +1,8 @@
 --!strict
 -- The MG-02's numbers and aim: the Laser Gun Turret in the specs, LaserGun in the saves (spec v1 section 8, ship loop spec "Turret placement"). Pure: angles in degrees,
 -- 0 is the way it was placed facing, positive to its left. Damage, health and times are first guesses.
+local ShieldRules = require(script.Parent:WaitForChild("ShieldRules"))
+
 local TurretRules = {}
 
 TurretRules.RANGE = 30 -- studs
@@ -26,11 +28,12 @@ TurretRules.UPGRADES = table.freeze({
 	Recall = table.freeze({ base = TurretRules.COOLDOWN, step = -9 }), -- seconds before a lost one can be called again
 })
 
--- Every turret you can call: one of each at a time. wait: the player attribute that says when.
+-- Every turret you can call: one of each at a time. wait: the player attribute that says when. once: no second one in a run.
 TurretRules.KINDS = table.freeze({
 	MG = table.freeze({ name = "turret", wait = "TurretWait" }),
 	Mortar = table.freeze({ name = "mortar", wait = "MortarWait", health = 220, recall = 120 }), -- no upgrades yet
-}) :: { [string]: { name: string, wait: string, health: number?, recall: number? } }
+	Shield = table.freeze({ name = "shield generator", wait = "ShieldWait", health = ShieldRules.HEALTH, once = true }),
+}) :: { [string]: { name: string, wait: string, health: number?, recall: number?, once: boolean? } }
 
 -- A damaged turret loses these many pieces by now (owner: they break before they fall apart). share: the health it has left.
 TurretRules.BREAKS = table.freeze({ 0.8, 0.6, 0.4, 0.2 })

@@ -18,7 +18,7 @@ local function still(p: BasePart)
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 end
 
-function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: Vector3, low: boolean): Set
+function DropSet.build(parent: Instance, sun: Vector3, origin: Vector3, low: boolean): Set
 	local stage = DropFilm.stage(sun, origin)
 	local folder = Instance.new("Folder")
 	folder.Name = "DropSet"
@@ -76,24 +76,31 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 	air.Color, air.Transparency = ColorSequence.new(Color3.fromRGB(200, 220, 255), Color3.fromRGB(255, 190, 140)), NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 0.8), NumberSequenceKeypoint.new(1, 1) })
 	air.Parent = airPart
 
-	-- anamorphic streak across the sun
-	local streaks: { Frame } = {}
-	if gui then
-		for _, spec in { { 1.4, 0.003, 0.5 }, { 0.7, 0.014, 0.86 } } do
-			local f = Instance.new("Frame")
-			f.AnchorPoint, f.BorderSizePixel, f.BackgroundColor3, f.Size = Vector2.new(0.5, 0.5), 0, Color3.fromRGB(150, 195, 255), UDim2.fromScale(spec[1], spec[2])
-			f.BackgroundTransparency, f.Visible, f.ZIndex = spec[3], false, 0 -- under the letterbox bars
-			local g = Instance.new("UIGradient")
-			g.Transparency, g.Parent = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) }), f
-			f:SetAttribute("Base", spec[3])
-			f.Parent = gui
-			table.insert(streaks, f)
+	-- the lens flare: a streak of light through the sun that thins out to nothing at both ends. It hangs in the scene, close to the
+	-- lens, so it adds light like a real one (a picture on the screen can't) and the pod passes in front of it.
+	-- Nested plain strips, each wider and fainter, so it has no edge; a soft picture on a beam leaves a thin line at its rim.
+	local FLARE = 26 -- studs from the lens
+	local flarePart = Instance.new("Part")
+	still(flarePart)
+	flarePart.Name, flarePart.Transparency, flarePart.Size, flarePart.Parent = "Flare", 1, Vector3.one * 0.05, folder
+	local flares: { { beam: Beam, a: Attachment, b: Attachment, long: number, wide: number, bright: number } } = {}
+	for i = 1, 7 do
+		local strong, thin = 0.42 * 0.62 ^ (i - 1), {}
+		for n = 0, 16 do
+			local x = math.abs(n / 8 - 1)
+			thin[n + 1] = NumberSequenceKeypoint.new(n / 16, 1 - strong * (math.exp(-x * 4) - math.exp(-4)) / (1 - math.exp(-4)))
 		end
+		local a, b, beam = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("Beam")
+		a.Parent, b.Parent = flarePart, flarePart
+		beam.FaceCamera, beam.Segments, beam.LightEmission, beam.LightInfluence, beam.Brightness = true, 30, 1, 0, 0
+		beam.Color, beam.Transparency = ColorSequence.new(Color3.fromRGB(225, 236, 255):Lerp(Color3.fromRGB(70, 125, 255), (i - 1) / 6)), NumberSequence.new(thin)
+		beam.Attachment0, beam.Attachment1, beam.Parent = a, b, flarePart
+		table.insert(flares, { beam = beam, a = a, b = b, long = 1.1 - 0.06 * i, wide = 0.0035 * 1.75 ^ (i - 1), bright = 2 }) -- length and height in screen heights
 	end
 	folder.Parent = parent
-
-	local released, flareK = false, 0
 	local camera = Workspace.CurrentCamera
+
+	local released, flareK, flareAt = false, 0, os.clock()
 	local function step(s: number, cam: CFrame)
 		local off = cam.Position - centre
 		local d = off.Magnitude
@@ -119,27 +126,25 @@ function DropSet.build(parent: Instance, gui: Instance?, sun: Vector3, origin: V
 			local x = stage.RightVector
 			airPart.CFrame = CFrame.fromMatrix(mid + v * 70 + x * 12, x, -v, x:Cross(-v)) -- ahead of the pod; its top face points back at us
 		end
-		if #streaks > 0 and camera then
+		if camera then
 			local pt, on = camera:WorldToViewportPoint(cam.Position + sun * 1000)
-			local toC = -dir
-			local clear = math.acos(math.clamp(toC:Dot(sun), -1, 1)) - math.asin(math.min(1, R / d)) -- over the planet's edge?
-			local behindPod = (mid - cam.Position).Unit:Dot(sun) > math.cos(math.atan(4.5 / (mid - cam.Position).Magnitude))
-			flareK += ((if on and clear > -0.01 and not behindPod then 1 else 0) - flareK) * 0.2
-			local vp = camera.ViewportSize
-			for _, f in streaks do
-				f.Visible = flareK > 0.02
-				f.Position = UDim2.fromScale(pt.X / vp.X, pt.Y / vp.Y)
-				local base = f:GetAttribute("Base") :: number
-				f.BackgroundTransparency = 1 - (1 - base) * flareK
+			local x, y = pt.X / camera.ViewportSize.X, pt.Y / camera.ViewportSize.Y
+			local clear = math.acos(math.clamp(-dir:Dot(sun), -1, 1)) - math.asin(math.min(1, R / d)) -- over the planet's edge?
+			local want = if on then math.clamp((clear + 0.015) / 0.03, 0, 1) * math.clamp((0.5 - math.max(math.abs(x - 0.5), math.abs(y - 0.5))) / 0.15, 0, 1) else 0
+			local now = os.clock()
+			flareK += (want - flareK) * (1 - math.exp(-math.min(now - flareAt, 0.1) * 9))
+			flareAt = now
+			flarePart.CFrame = CFrame.fromMatrix(cam.Position + sun * FLARE, cam.RightVector, cam.UpVector)
+			local tall = 2 * FLARE * math.tan(math.rad(camera.FieldOfView / 2))
+			for _, f in flares do
+				local w, out = f.wide * tall, f.long * tall / 2
+				f.a.Position, f.b.Position = Vector3.new(-out, 0, 0), Vector3.new(out, 0, 0)
+				f.beam.Width0, f.beam.Width1, f.beam.Brightness, f.beam.Enabled = w, w, f.bright * flareK, flareK > 0.02
 			end
 		end
 	end
 	local function destroy()
 		folder:Destroy()
-		for _, f in streaks do
-			f:Destroy()
-		end
-		table.clear(streaks)
 	end
 	return { stage = stage, step = step, destroy = destroy }
 end

@@ -25,7 +25,7 @@ local BANDS: { Band } = {
 	{ from = 0, to = 170, near = rgb(58, 84, 220), far = rgb(24, 34, 120), nearA = 0.6, farA = 0.2, power = 2, glow = 1.1 }, -- the last of it
 	{ from = -2, to = 61, near = rgb(255, 140, 62), far = rgb(255, 120, 60), nearA = 0.5, farA = 0, power = 9, glow = 1.6 }, -- sunrise, only by the sun
 	{ from = 3, to = -110, near = rgb(84, 150, 255), far = rgb(34, 76, 170), nearA = 0.5, farA = 0.2, power = 2, glow = 0.9 }, -- haze over the ground at the edge
-	{ from = 57, to = 66, near = rgb(96, 226, 170), far = rgb(70, 190, 140), nearA = 0.2, farA = 0.13, power = 1, glow = 1 }, -- a thin green line of its own, above a gap; it also covers the outer edge of the blue, where the picture bleeds
+	{ from = 54, to = 92, near = rgb(96, 200, 190), far = rgb(60, 140, 170), nearA = 0.1, farA = 0.06, power = 1, glow = 1 }, -- a faint green glow that thins out; it also covers the outer edge of the blue, where the picture bleeds
 }
 
 -- sun: unit, toward it.

@@ -158,8 +158,8 @@ local maxLabel = plateText("Max", "/ 50", BODY, 14, MUTED, 76)
 plateText("Gun", "TC-16", BODY, 13, MUTED, 116)
 
 -- A visible Modal button is Roblox's supported way to free the mouse in
--- LockFirstPerson: shown between waves / while paused so the Outpost HUD's
--- Start Wave, Upgrades and Pause buttons can be clicked.
+-- LockFirstPerson: shown in the drop film, while paused and at a mortar. Aboard the mouse
+-- looks around as it does on the beach; every menu there frees it with its own Modal scrim.
 local unlockGui = Instance.new("ScreenGui")
 unlockGui.Name = "FPSMouseUnlock"
 unlockGui.ResetOnSpawn = false
@@ -256,7 +256,7 @@ end
 local function applyInputMode()
 	local aiming = isAiming()
 	local armed = aiming and not player:GetAttribute("Placing") -- placing a turret keeps the camera but not the trigger
-	unlockButton.Visible = not aiming
+	unlockButton.Visible = not aiming and (player:GetAttribute("Aboard") == false or player:GetAttribute("Dropping") == true)
 	crosshair.Visible = aiming
 	ammoPlate.Visible = player:GetAttribute("Aboard") == false and not player:GetAttribute("Placing") and not player:GetAttribute("Mortar")
 	if fireButton then fireButton.Visible = armed end

@@ -23,14 +23,19 @@ type Chassis = { pivot: number, hip: Vector3, step: number, hinge: Vector3, flap
 local CHASSIS: { [string]: Chassis } = {
 	MG = { pivot = PIVOT, hip = Vector3.new(0, 2.05, -1.76), step = 1.86, hinge = Vector3.new(0, 0.74, -1.98), flap = 2.15, back = 30, low = 2.4, tip = 80 },
 	Mortar = { pivot = 3.7, hip = Vector3.new(0, 1.3, -2.02), step = 2.1, hinge = Vector3.new(0, 1.22, -2.2), flap = 2.12, back = nil, low = 1.5, tip = 45 },
+	Shield = { pivot = 7.35, hip = Vector3.new(0, 1.3, -2.02), step = 2.1, hinge = Vector3.new(0, 1.22, -2.2), flap = 2.12, back = nil, low = 2.4, tip = 0 },
 }
 TurretLook.MORTAR = Vector3.new(0, CHASSIS.Mortar.pivot, 0) -- its pivot, from the ground
+-- the shield generator: its ball of plasma, and what the lightning jumps to, from the ball
+TurretLook.BALL, TurretLook.TIPS = 0.95, { Vector3.new(1.64, -0.2, 0), Vector3.new(-1.64, -0.2, 0), Vector3.new(0, -1.19, 0) }
+local ARM = Vector3.new(-1.3, 2.9, 0) -- an arm's hinge
+local KITS = { MG = { "TurretMG02" }, Mortar = { "TurretMT03", "TurretMG02" }, Shield = { "TurretFF04", "TurretMT03", "TurretMG02" } } -- the MT-03's base, the MG-02's legs
 TurretLook.REST = 42 -- degrees its tube points up when nobody aims it
 
 type Piece = { part: BasePart, rel: CFrame, at: CFrame, gone: boolean? }
 type Leg = { thigh: Piece, shin: Piece, foot: Piece }
 export type Look = {
-	kind: string, scale: number, model: Model, parts: { BasePart }, pod: { Piece }, hull: { Piece }, petals: { Piece }, legs: { Leg }, yoke: { Piece }, head: { Piece }, guns: { { Piece } },
+	kind: string, scale: number, model: Model, parts: { BasePart }, pod: { Piece }, hull: { Piece }, petals: { Piece }, legs: { Leg }, yoke: { Piece }, head: { Piece }, guns: { { Piece } }, arms: { { Piece } }, ball: BasePart?,
 	ground: { number }, still: CFrame?, folded: boolean?,
 }
 
@@ -38,7 +43,6 @@ export type Look = {
 function TurretLook.build(kind: string, size: number?, pod: boolean?): Look
 	local whole = size or 1
 	local assets = ReplicatedStorage:WaitForChild("Assets")
-	local kits = { assets:WaitForChild(if kind == "MG" then "TurretMG02" else "TurretMT03"), assets.TurretMG02 }
 	local model, parts = Instance.new("Model"), {}
 	model.Name = "TurretLook"
 	local function add(src: BasePart, scale: number, rel: CFrame, at: CFrame?): Piece
@@ -54,19 +58,31 @@ function TurretLook.build(kind: string, size: number?, pod: boolean?): Look
 		return { part = p, rel = rel, at = at or CFrame.identity }
 	end
 	local function piece(name: string, at: CFrame?): Piece
-		local src = (kits[1]:FindFirstChild(name) or kits[2]:WaitForChild(name)) :: BasePart
-		return add(src, 1, src.PivotOffset:Inverse(), at) -- each is drawn around its own hinge
+		for _, kit in KITS[kind] do
+			local src = assets:WaitForChild(kit):FindFirstChild(name)
+			if src then
+				return add(src, 1, src.PivotOffset:Inverse(), at) -- each is drawn around its own hinge
+			end
+		end
+		error(`no {name} for the {kind}`)
 	end
-	local gun = kind == "MG"
+	local gun, shield = kind == "MG", kind == "Shield"
 	local look: Look = {
-		kind = kind, scale = whole, model = model, parts = parts, pod = {}, hull = if gun then { piece("Hull"), piece("HullGlow") } else { piece("Base"), piece("BaseGlow") }, petals = {}, legs = {}, yoke = { piece("Yoke") },
-		head = { piece("Cradle"), piece("CradleGlow") }, guns = {}, ground = { 0, 0, 0, 0, 0, 0, 0, 0 }, still = nil, folded = nil,
+		kind = kind, scale = whole, model = model, parts = parts, pod = {}, hull = if gun then { piece("Hull"), piece("HullGlow") } else { piece("Base"), piece("BaseGlow") }, petals = {}, legs = {}, yoke = if shield then { piece("Core"), piece("CoreGlow"), piece("Glass") } else { piece("Yoke") },
+		head = if shield then {} else { piece("Cradle"), piece("CradleGlow") }, guns = {}, arms = {}, ball = nil, ground = { 0, 0, 0, 0, 0, 0, 0, 0 }, still = nil, folded = nil,
 	}
 	for i = 1, 4 do
 		look.petals[i] = piece(if gun then "Petal" else "Ramp")
 		look.legs[i] = { thigh = piece("Thigh"), shin = piece("Shin"), foot = piece("Foot") }
 	end
-	if not gun then
+	if shield then
+		table.insert(look.hull, piece("Drum"))
+		table.insert(look.hull, piece("DrumGlow"))
+		look.arms = { { piece("Arm"), piece("ArmGlow") }, { piece("Arm"), piece("ArmGlow") } }
+		local ball = Instance.new("Part")
+		ball.Name, ball.Shape, ball.Size, ball.Material, ball.Color, ball.CastShadow = "Ball", Enum.PartType.Ball, Vector3.one * TurretLook.BALL, Enum.Material.Neon, Color3.fromRGB(120, 235, 255), false
+		look.ball = add(ball, 1, CFrame.identity).part
+	elseif not gun then
 		local cell = CFrame.new(-1.72, CHASSIS.Mortar.pivot - 0.62, 0.1)
 		table.insert(look.yoke, piece("Cell", cell))
 		table.insert(look.yoke, piece("CellGlow", cell))
@@ -194,6 +210,17 @@ function TurretLook.pose(look: Look, at: CFrame, up: number, yaw: number, pitch:
 			put(p, head * CFrame.new(0, 0, kicks[i] / size))
 		end
 	end
+	for i, arm in look.arms do
+		local hinge = CFrame.new(0, down / 1.5, 0) * CFrame.Angles(0, (i - 1) * math.pi, 0) * CFrame.new(ARM) * CFrame.Angles(0, 0, math.rad(-24) * (1 - stage(0.5, 1)))
+		for _, p in arm do
+			put(p, hinge)
+		end
+	end
+	local ball = look.ball
+	if ball then
+		ball.CFrame = at * (head.Rotation + head.Position * size)
+		ball.Size = Vector3.one * math.max(0.05, TurretLook.BALL * size * stage(0.85, 1)) -- it lights once the arms are up
+	end
 	return at * (head.Rotation + head.Position * size)
 end
 
@@ -207,10 +234,19 @@ function TurretLook.loose(look: Look): ({ { Piece } }, { { Piece } })
 		table.insert(rest, { look.head[6], look.head[7] })
 	else
 		first[2], first[4] = { look.petals[1] }, { look.petals[4] }
-		table.insert(rest, { look.yoke[2], look.yoke[3] })
 	end
-	table.insert(rest, { look.head[1], look.head[2] })
-	table.insert(rest, { look.yoke[1] })
+	if look.kind == "Shield" then
+		table.insert(rest, look.yoke)
+	else
+		if look.kind == "Mortar" then
+			table.insert(rest, { look.yoke[2], look.yoke[3] })
+		end
+		table.insert(rest, { look.head[1], look.head[2] })
+		table.insert(rest, { look.yoke[1] })
+	end
+	for _, arm in look.arms do
+		table.insert(rest, arm)
+	end
 	for _, gun in look.guns do
 		table.insert(rest, gun)
 	end

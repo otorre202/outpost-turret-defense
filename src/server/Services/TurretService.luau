@@ -3,7 +3,8 @@
 -- PhaseService decides who may call one and when. A turret is a Model in Workspace.Turrets, tagged "Turret", with an unseen
 -- body; clients draw the rest (Outpost/Turret.client) from its attributes: Born (server time), Health, MaxHealth, Dead, and Target.
 -- Attributes too: Kind (TurretRules.KINDS), and on a mortar AimAt (where its tube points) and ReadyAt (server time).
--- Player attributes TurretWait and MortarWait: 0 = you can call one, more = seconds until you can again, nil = not now (yours is standing).
+-- On a shield generator, Dome while its dome is up (Domes, EnemyFire).
+-- Player attributes TurretWait, MortarWait and ShieldWait: 0 = you can call one, more = seconds until you can again, nil = not now (yours is standing, or it was the only one).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -12,8 +13,10 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local TurretRules = require(Shared:WaitForChild("Rules"):WaitForChild("TurretRules"))
 local MortarRules = require(Shared.Rules:WaitForChild("MortarRules"))
+local ShieldRules = require(Shared.Rules:WaitForChild("ShieldRules"))
 local Timing = require(Shared.Rules:WaitForChild("Timing"))
 local TurretLook = require(Shared:WaitForChild("TurretLook"))
+local Domes = require(Shared:WaitForChild("Domes"))
 
 local DataService = require(script.Parent:WaitForChild("DataService"))
 
@@ -93,6 +96,16 @@ local function watch(t: Turret)
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText, prompt.ObjectText, prompt.HoldDuration = "Aim", "Plasma mortar", 0
 		prompt.MaxActivationDistance, prompt.RequiresLineOfSight, prompt.Parent = MortarRules.USE, false, t.body
+		return
+	elseif t.kind == "Shield" then
+		t.model:SetAttribute("Dome", true)
+		while wait(t, ShieldRules.EVERY) do
+			for _, robot in robots() do
+				if ShieldRules.inside(chest(robot), Domes.middle(t.model)) then
+					strike(t.owner, robot, ShieldRules.BURN * ShieldRules.EVERY)
+				end
+			end
+		end
 		return
 	end
 	local aim = Instance.new("ObjectValue")
@@ -248,19 +261,25 @@ function TurretService.hit(model: Model, damage: number)
 	model:SetAttribute("Health", math.max(0, health))
 	local here = t.owner.Parent == Players
 	if health > 0 then
-		if here and os.clock() - t.warned > 10 then
+		local quiet = t.kind == "Shield" and health > (model:GetAttribute("MaxHealth") :: number) * ShieldRules.LOW -- being shot at is its job
+		if here and not quiet and os.clock() - t.warned > 10 then
 			t.warned = os.clock()
-			Net.fireClient(t.owner, "UINotice", `Your {TurretRules.KINDS[t.kind].name} is under attack.`)
+			Net.fireClient(t.owner, "UINotice", if t.kind == "Shield" then "Your shield is failing." else `Your {TurretRules.KINDS[t.kind].name} is under attack.`)
 		end
 		return
 	end
 	turrets[model] = nil
 	model:RemoveTag("Turret")
+	model:SetAttribute("Dome", nil)
 	model:SetAttribute("Dead", true)
 	t.body.CanCollide = false
 	task.delay(4, model.Destroy, model) -- the wreck burns and sinks (Turret.client)
 	if here and t.owner:GetAttribute("Haul") ~= nil then
 		local info = TurretRules.KINDS[t.kind]
+		if info.once then
+			Net.fireClient(t.owner, "UINotice", `Your {info.name} is lost. The next one comes with your next drop.`)
+			return
+		end
 		local recall = info.recall or stat(t.owner, "Recall")
 		t.owner:SetAttribute(info.wait, recall)
 		Net.fireClient(t.owner, "UINotice", `Your {info.name} is lost. You can call another in {recall} seconds.`)

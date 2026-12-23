@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Cine = require(Shared:WaitForChild("Rules"):WaitForChild("Cine"))
 local TurretLook = require(Shared:WaitForChild("TurretLook"))
 local Ring = require(script.Parent:WaitForChild("Ring"))
+local Shield = require(script.Parent:WaitForChild("Shield"))
 
 local TurretBay = {}
 local V = Vector3.new
@@ -88,7 +89,7 @@ function TurretBay.build(ship: Ship)
 
 	local function label(z: number, name: string, does: string, ready: boolean)
 		local plate = Instance.new("Part")
-		plate.Size, plate.CFrame = V(6.6, 2, 0.05), O * CFrame.new(42.5, 9, z) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(math.rad(-6), 0, 0)
+		plate.Size, plate.CFrame = V(6.3, 2, 0.05), O * CFrame.new(42.5, 9, z) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(math.rad(-6), 0, 0)
 		dress(plate, Enum.Material.SmoothPlastic, CYAN, 1)
 		local gui = Instance.new("SurfaceGui")
 		gui.Face, gui.LightInfluence, gui.Brightness, gui.SizingMode, gui.PixelsPerStud, gui.Parent = Enum.NormalId.Front, 0, 1.5, Enum.SurfaceGuiSizingMode.PixelsPerStud, 60, plate
@@ -132,10 +133,10 @@ function TurretBay.build(ship: Ship)
 
 	-- ===== 1: the MG-02, twin plasma machine gun. Sweeps, stops on a trooper, shoots =====
 	do
-		local Z = 8
+		local Z = 4.8
 		ship.collar(CFrame.new(45, 0, Z), 0.62)
 		label(Z, "TWIN PLASMA MG", "Sweeps its side and shoots troopers", true)
-		local full = TurretLook.build("MG", 0.85) -- its feet stay off the next stand
+		local full = TurretLook.build("MG", 0.8) -- its feet stay off the next stand
 		full.model.Parent = room
 		local stand = O * CFrame.new(45, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0)
 
@@ -195,7 +196,7 @@ function TurretBay.build(ship: Ship)
 
 	-- ===== 2: the MT-03 mortar. You mark a spot from above, the round comes down on it =====
 	do
-		local Z = 0
+		local Z = -1.7
 		ship.collar(CFrame.new(45, 0, Z), 0.62)
 		label(Z, "PLASMA MORTAR", "You pick where each round lands", true)
 		local full = TurretLook.build("Mortar", 0.8)
@@ -251,9 +252,50 @@ function TurretBay.build(ship: Ship)
 		end)
 	end
 
-	-- ===== 3: the SAM Site. Follows an aircraft round and brings it down =====
+	-- ===== 3: the FF-04 Breakwater. Bolts die on its dome, and who walks in burns =====
 	do
-		local Z = 16
+		local Z = 11.3
+		ship.collar(CFrame.new(45, 0, Z), 0.62)
+		label(Z, "FORCE FIELD", "Stops their fire, burns who walks in", true)
+		local full = TurretLook.build("Shield", 0.8)
+		full.model.Parent = room
+		TurretLook.pose(full, O * CFrame.new(45, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0), 1, 0, 0, { 0, 0 })
+		local arcs = Shield.arcs(full)
+
+		local at = beach(Z)
+		local small = TurretLook.build("Shield", MINI)
+		for _, p in small.parts do
+			p:ClearAllChildren()
+			dress(p, Enum.Material.SmoothPlastic, FIGURE_CYAN, 0)
+		end
+		TurretLook.pose(small, O * at * CFrame.Angles(0, math.pi / 2, 0), 1, 0, 0, { 0, 0 })
+		local R = 1.45
+		local dome = Shield.shell(true)
+		dome.Size, dome.CFrame, dome.Parent = V(2 * R, R, 2 * R), O * at * CFrame.new(0, R / 2, 0), room
+		local men = squad(3)
+		local shots = { line(FIGURE_RED, 0.07, 0), line(FIGURE_RED, 0.07, 0) }
+		local fizz = { burst(CYAN, 0.5), burst(CYAN, 0.5) }
+		local BEAR, ROUND = { -44, 38 }, 6
+		table.insert(ship.steps, function(t)
+			arcs(true)
+			local r = t % ROUND
+			for i, bearing in BEAR do -- two shoot at it in turns
+				local from, chest = spot(at, bearing, 2.1), spot(at, bearing, 2, 0.45)
+				march(men[i], from, at.Position, 0, 1, 0)
+				local stop = spot(at, bearing, R * 0.955, 0.43)
+				local beat = (t + i * 0.55) % 1.1
+				local u = beat / 0.22
+				shots[i](chest:Lerp(stop, math.clamp(u - 0.35, 0, 1)), chest:Lerp(stop, math.clamp(u, 0, 1)), if u < 1.35 then 1 else 0)
+				fizz[i](stop, (beat - 0.2) / 0.45)
+			end
+			local out = 2.1 - 0.42 * math.min(r, 3.4) -- the third walks in
+			march(men[3], spot(at, -4, out), at.Position, t, Cine.smooth(0, 0.5, r) * (1 - Cine.smooth(4.4, 5, r)), Cine.smooth(3.4, 3.8, r))
+		end)
+	end
+
+	-- ===== 4: the SAM Site. Follows an aircraft round and brings it down =====
+	do
+		local Z = 17.8
 		ship.collar(CFrame.new(45, 0, Z), 0.62)
 		label(Z, "SAM SITE", "Brings down aircraft", false)
 		local base, cells = holo("Holo_SAM_Base", 1.2, Enum.Material.ForceField, CYAN, 0), holo("Holo_SAM_Box", 1.2, Enum.Material.ForceField, CYAN, 0)
@@ -306,10 +348,10 @@ function TurretBay.build(ship: Ship)
 
 	-- nobody sees it from the beach: ShipLife only runs these aboard. In the hall it rests until you come near
 	local all = {}
-	for i = #ship.steps - 2, #ship.steps do
+	for i = #ship.steps - 3, #ship.steps do
 		table.insert(all, ship.steps[i])
 	end
-	for _ = 1, 3 do
+	for _ = 1, 4 do
 		table.remove(ship.steps)
 	end
 	local door = O * V(28, 5, 8)

@@ -1,6 +1,6 @@
 --!strict
 -- The troopers' bolts: real ones with a flight time, so you can sidestep them or put something in between.
--- They hit players by what they touch; a turret has no solid body for rays, so for those it is how near they pass.
+-- A shield dome stops them on the way in. They hit players by what they touch; a turret has no solid body for rays, so for those it is how near they pass.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -9,6 +9,9 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local TrooperRules = require(Shared:WaitForChild("Rules"):WaitForChild("TrooperRules"))
+local Domes = require(Shared:WaitForChild("Domes"))
+
+local TurretService = require(script.Parent:WaitForChild("TurretService"))
 
 local EnemyFire = {}
 
@@ -54,6 +57,11 @@ local function step(b: Bolt, dt: number): boolean -- true: it is over
 	local to = b.at + b.velocity * dt
 	local touched = Workspace:Raycast(b.at, to - b.at, params)
 	local stop = if touched then touched.Position else to
+	local _, dome = Domes.stop(b.at, stop)
+	if dome then
+		TurretService.hit(dome, b.damage)
+		return true
+	end
 	if b.prey:HasTag("Turret") and TrooperRules.passes(b.at, stop, EnemyFire.middle(b.prey), TURRET_SIZE) then
 		b.hit(b.prey, b.damage, b.from)
 		return true

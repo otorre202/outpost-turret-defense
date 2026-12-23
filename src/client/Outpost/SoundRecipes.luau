@@ -79,6 +79,12 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9114431677, volume = 1.5, pitch = 0.7, delay = 0.05 }, -- Fire Burst 2, low: plasma going up
 		{ id = 9114034583, volume = 1, pitch = 1, delay = 0.45 }, -- Debris Rain 4
 	},
+	ShieldUp = {
+		{ id = 9114344096, volume = 1.6, pitch = 1.35 }, -- Energy Presence 6, quicker: the dome opens
+		{ id = 9117889191, volume = 1, pitch = 0.7 }, -- the arms lock
+	},
+	ShieldHit = { { id = 9118883081, volume = 0.45, pitch = 1.9 } }, -- Searing Bursts 15, high: a bolt fizzles out
+	ShieldDown = { { id = 9114344096, volume = 2.2, pitch = 0.5 } }, -- Energy Presence 6, dying
 	TurretLost = {
 		{ id = 9120730275, volume = 2.2, pitch = 0.6 }, -- Whoosh Impact 1, low: it goes up
 		{ id = 9114431677, volume = 1.3, pitch = 0.8, delay = 0.1 }, -- Fire Burst 2

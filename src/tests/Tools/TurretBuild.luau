@@ -49,6 +49,19 @@ local KITS: { [string]: Kit } = {
 			Yoke = { 0.0000, 2.9790, 0.0000, 3.2000, 2.3620, 3.1767 },
 		},
 	},
+	TurretFF04 = {
+		asset = 114387065884220, tell = { "Drum", "Arm" }, -- Turret_FF04_v01.fbx
+		skins = { { maps = { 108032813654954, 91472619321391, 132919765404737, 84911820880327 } } },
+		meshes = {
+			Arm = { -0.8376, 2.0513, -0.0004, 2.0352, 4.4626, 0.9153 },
+			ArmGlow = { -0.6404, 2.7635, -0.0000, 0.8776, 3.0681, 0.1500 },
+			Core = { 0.0000, 4.4281, 0.0000, 1.9700, 3.4562, 2.0387 },
+			CoreGlow = { -0.0000, 4.4250, 0.0000, 1.2944, 2.3800, 1.9021 },
+			Drum = { 0.0000, 2.3193, 0.0000, 4.0338, 1.5614, 4.0338 },
+			DrumGlow = { -0.0000, 1.9900, 0.0000, 0.8500, 0.1200, 3.9200 },
+			Glass = { 0.0000, 4.4000, 0.0000, 1.4000, 1.8000, 1.4000 },
+		},
+	},
 }
 local PAINT = Color3.fromRGB(188, 191, 194) -- the bay's lamps wash the grey out
 
@@ -103,6 +116,9 @@ function Build.build(name: string, imported: Instance): { string }
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
 		if mesh:find("Glow") then
 			p.Material, p.Color, p.CastShadow = Enum.Material.Neon, Color3.fromRGB(70, 225, 255), false
+			p.DoubleSided = true -- the FF-04's plasma has small gaps
+		elseif mesh == "Glass" then
+			p.Material, p.Color, p.Transparency, p.CastShadow = Enum.Material.Glass, Color3.fromRGB(70, 215, 245), 0.45, false
 		else
 			for i, it in kit.skins do
 				if not it.on or it.on[mesh] then

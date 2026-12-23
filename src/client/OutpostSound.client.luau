@@ -5,6 +5,8 @@ local Players = game:GetService("Players")
 local GunneryConfig = require(ReplicatedStorage:WaitForChild("GunneryConfig"))
 local MusicRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("MusicRules"))
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio"))
+local Domes = require(ReplicatedStorage.Shared:WaitForChild("Domes"))
+local Shield = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Shield"))
 local clips = ReplicatedStorage:WaitForChild("AgentAudio")
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -108,12 +110,18 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
         local nextPos = pos + vel * dt
         local result = workspace:Raycast(pos, nextPos - pos, params)
         local stopPos = result and result.Position or nextPos
+        local shieldAt, generator
+        if enemy then shieldAt, generator = Domes.stop(pos, stopPos) end -- as on the server (EnemyFire)
+        if shieldAt and generator then
+            stopPos = shieldAt
+            Shield.flash(shieldAt, Domes.middle(generator))
+        end
         if (stopPos - pos).Magnitude > 0.05 then
             bolt.CFrame = CFrame.new(pos, stopPos)
         end
         bolt.Position = stopPos
         pos, vel = stopPos, nextVel
-        if result or elapsed > 2.5 or pos.Y < -200 then
+        if result or shieldAt or elapsed > 2.5 or pos.Y < -200 then
             conn:Disconnect()
             if result then
                 local impact = Instance.new("PointLight")

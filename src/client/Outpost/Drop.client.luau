@@ -698,7 +698,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		else
 			local sun = CinematicGrade.shot("exit", 0).sun :: CinematicGrade.Sun
 			Lighting.ClockTime, Lighting.GeographicLatitude = sun.clock, sun.latitude
-			local orbit = DropSet.build(fx, g, Lighting:GetSunDirection(), STAGE_AT, ShipLight.lowQuality())
+			local orbit = DropSet.build(fx, Lighting:GetSunDirection(), STAGE_AT, ShipLight.lowQuality())
 			set = orbit
 			local arena = Workspace:FindFirstChild("OutpostArena")
 			local spots = arena and arena:FindFirstChild("DropSpots")

@@ -13,6 +13,7 @@ local TurretLook = require(Shared:WaitForChild("TurretLook"))
 local Debris = require(script.Parent:WaitForChild("Debris"))
 local jolt = require(script.Parent:WaitForChild("Jolt"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
+local Shield = require(script.Parent:WaitForChild("Shield"))
 
 local CYAN, HEAT = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60)
 local DROP, SEEN = 260, 1 -- studs up, and seconds before the hit, when the pod comes into view
@@ -20,7 +21,7 @@ local BLOW = 0.3 -- seconds after the hit: the pod bursts and the turret unfolds
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 
 type Turret = {
-	model: Model, look: TurretLook.Look, at: CFrame, born: number, last: number, yaw: number, pitch: number, kicks: { number }, dead: number?, lost: number, loose: { { any } }, rest: { { any } },
+	model: Model, look: TurretLook.Look, at: CFrame, born: number, last: number, yaw: number, pitch: number, kicks: { number }, dead: number?, lost: number, loose: { { any } }, rest: { { any } }, arcs: ((boolean) -> ())?, dome: ((number, boolean, number) -> ())?,
 	rig: BasePart, sight: Beam, spot: { Beam }, spotLight: PointLight, muzzles: { Attachment }, flash: PointLight, dust: ParticleEmitter, sparks: ParticleEmitter, smoke: ParticleEmitter, fire: ParticleEmitter,
 }
 local turrets: { [Model]: Turret } = {}
@@ -100,6 +101,7 @@ local function add(model: Instance)
 	look.model.Parent = Workspace
 	turrets[model] = {
 		model = model, look = look, at = at, born = born, last = Workspace:GetServerTimeNow() - born, yaw = 0, pitch = 0, kicks = { 0, 0 }, dead = nil, lost = 0, loose = loose, rest = rest,
+		arcs = if kind == "Shield" then Shield.arcs(look) else nil, dome = if kind == "Shield" then Shield.dome(look.model, at.Position) else nil,
 		rig = rig, sight = sight, spot = spot, spotLight = spotLight, muzzles = muzzles, flash = flash,
 		dust = emitter(base, SMOKE, {
 			Size = NumberSequence.new(3, 11), Lifetime = NumberRange.new(1.2, 2.4), Speed = NumberRange.new(9, 26), SpreadAngle = Vector2.new(75, 75), Drag = 3, Rotation = NumberRange.new(0, 360),
@@ -189,6 +191,10 @@ local function step(t: Turret, dt: number)
 				p.Material, p.Color = Enum.Material.Glass, Color3.fromRGB(14, 30, 34)
 			end
 		end
+		if t.look.ball then
+			t.look.ball.Transparency = 1
+			SoundRecipes.play("ShieldDown", t.at.Position)
+		end
 		t.sparks:Emit(60)
 		t.dust:Emit(16)
 		t.flash.Color, t.flash.Range, t.flash.Brightness = HEAT, 40, 14
@@ -222,7 +228,7 @@ local function step(t: Turret, dt: number)
 			t.yaw += ((want - t.yaw + 180) % 360 - 180) * math.min(1, dt * 11)
 			t.pitch += (tilt - t.pitch) * math.min(1, dt * 11)
 		end
-	elseif online then
+	elseif online and t.look.kind == "MG" then
 		local aim = t.model:FindFirstChild("Target")
 		local prey = if aim and aim:IsA("ObjectValue") then aim.Value else nil
 		local want, tilt = TurretRules.sweep(now - TurretRules.FALL - TurretRules.RISE), -4
@@ -238,6 +244,13 @@ local function step(t: Turret, dt: number)
 	if t.dead then -- only the hull is left: it slumps, burns and sinks
 		at = at * CFrame.new(0, -0.35 * smooth((now - t.dead) / 0.35) - 5 * smooth((now - t.dead - 2.4) / 1.5), 0) * CFrame.Angles(math.rad(7) * smooth((now - t.dead) / 0.35), 0, math.rad(-5) * smooth((now - t.dead) / 0.35))
 	end
+	if t.arcs and t.dome then
+		if passed(TurretRules.FALL + TurretRules.RISE) then
+			SoundRecipes.play("ShieldUp", t.at.Position)
+		end
+		t.arcs(up >= 1 and not t.dead)
+		t.dome(dt, t.model:GetAttribute("Dome") == true, share)
+	end
 	t.sight.Enabled = online and t.look.kind == "MG"
 	local burning = t.dead ~= nil and now - t.dead < 2.6
 	t.smoke.Rate = if burning then 26 elseif not t.dead and share < 0.45 then 9 else 0
@@ -247,6 +260,9 @@ local function step(t: Turret, dt: number)
 		t.kicks[i] *= math.exp(-dt * (if t.look.kind == "Mortar" then 6 else 16))
 	end
 	t.rig.CFrame = TurretLook.pose(t.look, at, up, t.yaw, t.pitch, t.kicks)
+	if t.dead then
+		t.rig.CFrame = at * CFrame.new(0, 3, 0) -- the hull is what burns
+	end
 	t.last = now
 end
 

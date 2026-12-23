@@ -187,7 +187,7 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 	humanoid.HealthChanged:Connect(function(health)
 		if health < previousHealth and generation == run then
 			lastGunner = shooterOf(humanoid) or lastGunner
-			if lastGunner and lastGunner.Parent then
+			if lastGunner and lastGunner.Parent and not humanoid:GetAttribute("ByTurret") then -- hit markers are for your own aim
 				Net.fireClient(lastGunner, "HitConfirmed", robot)
 				Net.fireClient(lastGunner, "EnemyDamaged", robot.Name, math.max(0, health), humanoid.MaxHealth, previousHealth - health)
 			end

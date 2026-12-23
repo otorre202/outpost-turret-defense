@@ -28,8 +28,7 @@ local LASER_CORE_COLOR = GunneryConfig.PlasmaCoreColor
 local BOLT_CONVERGE_DISTANCE = 220
 local TOOL_NAME = "PlasmaMG"
 
-local function gunMuzzle(shooter: Player?): Attachment?
-    local character = shooter and shooter.Character
+local function gunMuzzle(shooter: Player?, character: Model?): Attachment?
     -- your own gun is drawn on the camera (GunView), not on your body
     local tool = if shooter == Players.LocalPlayer then workspace.CurrentCamera else character and character:FindFirstChild(TOOL_NAME)
     local muzzle = tool and tool:FindFirstChild("Muzzle", true)
@@ -103,16 +102,18 @@ end
 
 tracer.OnClientEvent:Connect(function(shooter, origin, velocity, gravity)
     if typeof(origin) ~= "Vector3" or typeof(velocity) ~= "Vector3" then return end
-    local muzzle = gunMuzzle(shooter)
+    local isPlayer = typeof(shooter) == "Instance" and shooter:IsA("Player")
+    local body = if isPlayer then shooter.Character else shooter -- a turret's shot comes from the turret's Model, and starts at its muzzle already
+    local muzzle = if isPlayer then gunMuzzle(shooter, body) else nil
     local shot = clips:FindFirstChild("TurretShot")
-    if shot then GameAudio.play(shot, {at = (muzzle and muzzle.Parent) or nil, cooldown = 0.05}) end
+    if shot then GameAudio.play(shot, {at = (muzzle and muzzle.Parent) or (not isPlayer and body and body.PrimaryPart) or nil, cooldown = 0.05}) end
     if muzzle and velocity.Magnitude > 0 then
         local from = muzzle.WorldPosition
         local target = origin + velocity.Unit * BOLT_CONVERGE_DISTANCE
         velocity = (target - from).Unit * velocity.Magnitude
         origin = from
     end
-    fireBolt(origin, velocity, typeof(gravity) == "number" and gravity or 36, shooter and shooter.Character or nil)
+    fireBolt(origin, velocity, typeof(gravity) == "number" and gravity or 36, body)
 end)
 
 -- The music stops when a run is lost and starts again with the next drop.

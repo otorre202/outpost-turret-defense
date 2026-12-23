@@ -20,6 +20,7 @@ local FOLDER_NAME = "Remotes"
 local REMOTES: { [string]: { unreliable: boolean? } } = {
 	Deploy = {},
 	CallPortal = {},
+	PlaceTurret = {}, -- client -> server: (where: Vector3, facing: radians)
 	SetPaused = {},
 	RunResult = {}, -- server -> client: one settled run, for the result screen
 	UpgradeDamage = {},

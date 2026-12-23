@@ -257,14 +257,15 @@ end
 
 local function applyInputMode()
 	local aiming = isAiming()
+	local armed = aiming and not player:GetAttribute("Placing") -- placing a turret keeps the camera but not the trigger
 	unlockButton.Visible = not aiming
 	crosshair.Visible = aiming
-	ammoPlate.Visible = player:GetAttribute("Aboard") == false
-	if fireButton then fireButton.Visible = aiming end
-	if reloadButton then reloadButton.Visible = aiming end
-	if not aiming then firing = false end
+	ammoPlate.Visible = player:GetAttribute("Aboard") == false and not player:GetAttribute("Placing")
+	if fireButton then fireButton.Visible = armed end
+	if reloadButton then reloadButton.Visible = armed end
+	if not armed then firing = false end
 end
-for _, name in { "Aboard", "Dropping" } do
+for _, name in { "Aboard", "Dropping", "Placing" } do
 	player:GetAttributeChangedSignal(name):Connect(applyInputMode)
 end
 state:GetAttributeChangedSignal("Paused"):Connect(applyInputMode)
@@ -420,7 +421,7 @@ local function tryFireOnce()
 end
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed or not equipped or not isAiming() then return end
+	if gameProcessed or not equipped or not isAiming() or player:GetAttribute("Placing") then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		firing = true
 	elseif input.KeyCode == Enum.KeyCode.R then
@@ -441,7 +442,7 @@ end)
 
 -- other players' muzzle flashes (their gun FX run on every client)
 TracerShot.OnClientEvent:Connect(function(shooter: Player)
-	if shooter == player then return end
+	if shooter == player or typeof(shooter) ~= "Instance" or not shooter:IsA("Player") then return end -- turrets fire too (Turret.client)
 	local c = shooter and shooter.Character
 	local tool = c and c:FindFirstChild(TOOL_NAME)
 	local m = tool and tool:FindFirstChild("Muzzle", true)

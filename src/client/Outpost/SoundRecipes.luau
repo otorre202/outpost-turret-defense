@@ -57,6 +57,19 @@ local RECIPES: { [string]: { Layer } } = {
 	Weld = { { id = 9119992534, volume = 0.35, pitch = 1.05 } }, -- Tesla Coil 2: the weaponsmith's arc
 	ShipSteam = { { id = 9118883081, volume = 0.3, pitch = 0.8 } }, -- a pipe letting go
 	ShipClank = { { id = 9114776906, volume = 0.22, pitch = 0.55 } }, -- work somewhere down the hull
+	TurretIncoming = { { id = 9114428742, volume = 1.3, pitch = 1.1 } }, -- Fireball Burning Whoosh By 1: a small pod on its way
+	TurretLand = {
+		{ id = 9126233944, volume = 1.7, pitch = 0.95 }, -- the capsule's slam, lighter
+		{ id = 9114034583, volume = 1, pitch = 1, delay = 0.4 }, -- Debris Rain 4
+	},
+	TurretRise = {
+		{ id = 9118883081, volume = 0.8, pitch = 1.2 }, -- seals letting go
+		{ id = 9117889191, volume = 1.4, pitch = 0.8, delay = 0.65 }, -- the guns lock in
+	},
+	TurretLost = {
+		{ id = 9120730275, volume = 2.2, pitch = 0.6 }, -- Whoosh Impact 1, low: it goes up
+		{ id = 9114431677, volume = 1.3, pitch = 0.8, delay = 0.1 }, -- Fire Burst 2
+	},
 	Knocked = {
 		{ id = 9113469641, volume = 1.6, pitch = 0.75 }, -- Body Fall 3: onto your knees
 		{ id = 9120730275, volume = 1.1, pitch = 0.45 }, -- Whoosh Impact 1, very low: the blow itself

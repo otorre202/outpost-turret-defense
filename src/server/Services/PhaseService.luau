@@ -23,6 +23,9 @@ local DataService = require(script.Parent:WaitForChild("DataService"))
 local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
 local DropService = require(script.Parent:WaitForChild("DropService"))
 local DownService = require(script.Parent:WaitForChild("DownService"))
+local TurretService = require(script.Parent:WaitForChild("TurretService"))
+local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
+local TurretSpot = require(Shared:WaitForChild("TurretSpot"))
 
 local PhaseService = { Priority = 50 }
 
@@ -80,6 +83,7 @@ local function endMission()
 	table.clear(beenDown)
 	elapsed, charge, lastPortalClosed = 0, 0, nil
 	RobotSpawner.clear()
+	TurretService.clear()
 	state:SetAttribute("Paused", false)
 	state:SetAttribute("Threat", 1)
 	state:SetAttribute("RunTime", 0)
@@ -112,6 +116,7 @@ local function settle(player: Player, outcome: RunRules.Outcome, data: any?)
 	local payout = RunRules.settle(run, outcome, threat, save.Streak)
 	runs[player] = nil
 	beenDown[player] = true
+	TurretService.disarm(player)
 	if not payout then
 		return
 	end
@@ -153,6 +158,10 @@ end
 
 -- With a partner around, the hit that would have killed you puts you down instead.
 local function onPunched(prey: Model, damage: number)
+	if prey:HasTag("Turret") then
+		TurretService.hit(prey, damage)
+		return
+	end
 	local player, humanoid = Players:GetPlayerFromCharacter(prey), prey:FindFirstChildOfClass("Humanoid")
 	if not player or not humanoid or not fighting(player) then
 		return
@@ -173,13 +182,31 @@ local hooks: RobotSpawner.Hooks = {
 	hit = onPunched,
 	onDied = onKilled,
 	targets = function()
-		local list = {}
+		local list = TurretService.standing()
 		for _, char in squad() do
 			table.insert(list, char)
 		end
 		return list
 	end,
 }
+
+-- ===== turrets =====
+-- The hologram already asked TurretSpot; the server asks again, because the client could say anything.
+local function onPlaceTurret(player: Player, where: Vector3, facing: number)
+	local char = fighting(player)
+	if not char or paused() or phase() == "Ship" or player:GetAttribute("Reviving") or not TurretService.ready(player) then
+		return
+	end
+	if not ((char:GetPivot().Position - where).Magnitude <= TurretRules.REACH + 8) then -- this way round also rejects NaN
+		return
+	end
+	local ok, at, why = TurretSpot.check(where, facing)
+	if ok then
+		TurretService.call(player, at)
+	else
+		Net.fireClient(player, "UINotice", why .. ".")
+	end
+end
 
 -- ===== the portal =====
 -- A flat place 70 to 100 studs from the beachhead.
@@ -263,6 +290,7 @@ local function runMission(id: number)
 			return
 		end
 		DownService.tick(waited, canHelp)
+		TurretService.tick(waited)
 		if RunService:IsStudio() then
 			waited *= (state:GetAttribute("QA_TimeScale") :: number?) or 1 -- QA only: run the mission clock faster
 		end
@@ -307,6 +335,7 @@ local function onLanded(player: Player)
 		return
 	end
 	runs[player] = RunRules.newRun()
+	TurretService.arm(player)
 	showRun(player)
 	player:SetAttribute("CurrentAmmo", player:GetAttribute("MaxAmmo"))
 	if phase() == "Ship" or phase() == "Deploying" then
@@ -393,6 +422,7 @@ function PhaseService:Start()
 
 	Net.on("Deploy", {}, onDeploy, 2)
 	Net.on("CallPortal", {}, onCallPortal, 2)
+	Net.on("PlaceTurret", { "Vector3", "number" }, onPlaceTurret, 3)
 	Net.on("SetPaused", { "boolean" }, onSetPaused, 2)
 
 	-- Leaving mid-run counts as going down, so quitting never saves a bad run. A server shutdown is nobody's fault: the run is banked.

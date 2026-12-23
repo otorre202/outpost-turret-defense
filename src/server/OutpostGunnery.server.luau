@@ -160,6 +160,7 @@ FireGun.OnServerEvent:Connect(function(player: Player, direction: any)
 				if target and target.Health > 0 then
 					-- credit the shooter (OutpostDefense awards hit/kill points from this)
 					target:SetAttribute("LastHitBy", player.UserId)
+					target:SetAttribute("ByTurret", nil)
 					target:TakeDamage(damage)
 				end
 				return

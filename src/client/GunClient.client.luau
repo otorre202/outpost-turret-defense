@@ -2,9 +2,9 @@
 -- GunClient — first-person (R15) controller for the Plasma Machine Gun.
 --
 --  * Locked first-person camera; the player walks freely.
---  * You see copies of the soldier's arms (Shared.GunView), not the character's own. They and the real gun follow
---    one motion, authored in Blender: the gun by re-aiming its GunGrip.C0 each frame, the drum by its AmmoBox joint.
---    Other players see your avatar hold the gun, posed by GunHold.client.
+--  * You see copies of the soldier's arms and of the gun (Shared.GunView), placed from the camera. The gun on your
+--    body is hidden on your own screen: it moves with physics and shakes against the view when you walk.
+--    Other players see your character hold the gun, posed by GunHold.client.
 --  * Humanoid.CameraOffset pushes the eye forward of the shoulders.
 --  * Fire: muzzle flash/sparks/light + recoil locally; the server ammo, cooldown, projectile and
 --    damage.
@@ -40,18 +40,11 @@ local RECOIL_CAMERA_RECOVER = math.rad(12) -- rad/sec
 -- ===== per-equip state =====
 type Equipped = {
 	tool: Tool,
-	grip: Motor6D,
-	drum: Motor6D,
-	drumC0: CFrame, -- seated
-	drumParts: { BasePart },
 	root: BasePart,
-	upperTorso: BasePart,
-	muzzle: Attachment,
 	flash: ParticleEmitter?,
 	smoke: ParticleEmitter?,
 	sparks: ParticleEmitter?,
 	flashLight: PointLight?,
-	gunParts: { BasePart },
 	humanoid: Humanoid?,
 	view: GunView.View,
 }
@@ -352,7 +345,6 @@ local function onRender()
 		hiddenForDrop = true
 		e.view.model.Parent = nil
 		lastView = nil
-		for _, p in e.gunParts do p.LocalTransparencyModifier = 1 end
 		return
 	end
 	if hiddenForDrop then
@@ -376,14 +368,6 @@ local function onRender()
 	local frame = GunView.frame(now - shotTime, shots, stepReload())
 	e.view.pose(view, frame)
 	e.view.model.Parent = camera
-	e.grip.C0 = e.upperTorso.CFrame:ToObjectSpace(view * GunView.sample("Gun", frame))
-	-- the drum's track is in the gun's frame; its joint sits at the drum
-	local seat = e.grip.C1:Inverse() * e.drumC0
-	e.drum.C0 = e.drumC0 * seat:Inverse() * GunView.sample("Drum", frame) * seat
-	for _, p in e.gunParts do p.LocalTransparencyModifier = 0 end
-	if GunView.drumHidden(frame) then
-		for _, p in e.drumParts do p.LocalTransparencyModifier = 1 end
-	end
 end
 
 -- ===== firing =====
@@ -438,41 +422,27 @@ local RENDER_NAME = "PlasmaMG_FPS"
 
 local function onEquip(tool: Tool, character: Model)
 	local root = tool:WaitForChild(GunRig.ROOT, 5)
-	local upperTorso = character:WaitForChild("UpperTorso", 5)
-	if not (root and root:IsA("BasePart") and upperTorso and upperTorso:IsA("BasePart")) then return end
-	root:WaitForChild(GunRig.GRIP, 5) -- server joins the gun to UpperTorso on equip
-	if tool.Parent ~= character then return end
-	local grip, drum = root:FindFirstChild(GunRig.GRIP), root:WaitForChild("AmmoBox", 5)
-	if not (grip and grip:IsA("Motor6D") and drum and drum:IsA("Motor6D")) then return end
-	local muzzle = tool:FindFirstChild("Muzzle", true) :: Attachment
-	tintMuzzle(muzzle)
-	local gunParts, drumParts = {}, {}
+	if not (root and root:IsA("BasePart")) or tool.Parent ~= character then return end
 	for _, d in tool:GetDescendants() do
-		if d:IsA("BasePart") then
-			table.insert(gunParts, d)
-			if d.Name:find("^AmmoBox_") then table.insert(drumParts, d) end
-		end
+		if d:IsA("BasePart") then d.LocalTransparencyModifier = 1 end
 	end
+	local assets = RS.GunneryAssets
+	local view = GunView.build(assets:WaitForChild("TidelineArms") :: Model, assets:WaitForChild(TOOL_NAME))
+	local muzzle = view.muzzle
+	tintMuzzle(muzzle)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.CameraOffset = FPS_CAMERA_OFFSET
 	end
 	equipped = {
 		tool = tool,
-		grip = grip,
-		drum = drum,
-		drumC0 = drum.C0,
-		drumParts = drumParts,
 		root = root,
-		upperTorso = upperTorso,
-		muzzle = muzzle,
 		flash = muzzle:FindFirstChild("Flash") :: ParticleEmitter?,
 		smoke = muzzle:FindFirstChild("Smoke") :: ParticleEmitter?,
 		sparks = muzzle:FindFirstChild("PlasmaSparks") :: ParticleEmitter?,
 		flashLight = muzzle:FindFirstChild("FlashLight") :: PointLight?,
-		gunParts = gunParts,
 		humanoid = humanoid,
-		view = GunView.build(RS.GunneryAssets:WaitForChild("TidelineArms") :: Model),
+		view = view,
 	}
 	gunGui.Enabled = true
 	RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 1, onRender)

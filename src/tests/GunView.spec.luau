@@ -25,13 +25,22 @@ return function(Shared: any)
 			t.ok(V.sample("Drum", 98).Position.Magnitude > 0.8, "out of the gun")
 			t.ok(V.drumHidden(100.5) and not V.drumHidden(98) and not V.drumHidden(103), "hidden for the swap only")
 		end,
-		["the block arms follow the hands, keep their place from the wrist, and come back after the reload"] = function(t)
+		["arms, gun and drum follow the camera together and come back after the reload"] = function(t)
 			local source, seat = Instance.new("Model"), CFrame.new(0.2, -0.1, 0.4) * CFrame.Angles(0, math.pi, 0)
 			for _, n in { "Arm_Left", "Glow_Left", "Arm_Right", "Glow_Right" } do
 				local p = Instance.new("Part")
 				p.Name, p.Anchored, p.CFrame, p.Parent = n, true, seat, source
 			end
-			local view, camera = V.build(source), CFrame.new(40, 900, -12) * CFrame.Angles(0.3, 2, 0)
+			-- a gun as stored: its receiver at an arbitrary place, its looks and muzzle around it
+			local gun, pivot = Instance.new("Folder"), CFrame.new(7, 3, -5) * CFrame.Angles(0, 1, 0)
+			local bodySeat, drumSeat = CFrame.new(0, -0.1, -0.7), CFrame.new(0, -0.3, -0.5)
+			for n, at in { MainReceiver = CFrame.identity, MainReceiver_TidelineBody = bodySeat, AmmoBox_TidelineDrum = drumSeat } do
+				local p = Instance.new("Part")
+				p.Name, p.Anchored, p.CFrame, p.Parent = n, true, pivot * at, gun
+			end
+			local muzzle = Instance.new("Attachment")
+			muzzle.Name, muzzle.Position, muzzle.Parent = "Muzzle", Vector3.new(0, 0, -2.2), gun.MainReceiver
+			local view, camera = V.build(source, gun), CFrame.new(40, 900, -12) * CFrame.Angles(0.3, 2, 0)
 			for _, f in { 0, 90, 112 } do
 				view.pose(camera, f)
 				for _, side in { "Left", "Right" } do
@@ -39,12 +48,21 @@ return function(Shared: any)
 					t.ok(apart(view.model["Arm_" .. side].CFrame, want) < 0.01, `{side} arm at {f}`)
 					t.ok(apart(view.model["Glow_" .. side].CFrame, want) < 0.01, `{side} light at {f}`)
 				end
+				-- the gun is drawn with the arms, off the camera alone, so walking can't shake them apart
+				local held = camera * V.sample("Gun", f)
+				t.ok(apart(view.model.MainReceiver_TidelineBody.CFrame, held * bodySeat) < 0.01, `gun at {f}`)
+				t.ok(apart(view.model.AmmoBox_TidelineDrum.CFrame, held * V.sample("Drum", f) * drumSeat) < 0.01, `drum at {f}`)
+				t.ok((view.muzzle.WorldPosition - held * Vector3.new(0, 0, -2.2)).Magnitude < 0.01, `muzzle at {f}`)
 			end
 			for _, n in { "LeftHand", "RightHand", "LeftFore", "RightFore" } do
 				t.ok(apart(V.sample(n, 155), V.sample(n, 0)) < 0.05, n .. " returns")
 			end
+			t.ok(view.model:FindFirstChild("MainReceiver") == nil, "the old invisible parts stay out")
+			view.pose(camera, 100.5)
+			t.eq(view.model.AmmoBox_TidelineDrum.LocalTransparencyModifier, 1)
 			view.destroy()
 			source:Destroy()
+			gun:Destroy()
 		end,
 		["nothing jumps between frames"] = function(t)
 			for _, n in { "Gun", "LeftHand", "RightHand", "LeftFore", "RightFore" } do

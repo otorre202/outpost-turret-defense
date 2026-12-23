@@ -1,6 +1,7 @@
 -- OutpostSound — ambience/music, and the plasma bolt visual for every shot.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
 local GunneryConfig = require(ReplicatedStorage:WaitForChild("GunneryConfig"))
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio"))
 local clips = ReplicatedStorage:WaitForChild("AgentAudio")
@@ -28,7 +29,8 @@ local TOOL_NAME = "PlasmaMG"
 
 local function gunMuzzle(shooter: Player?): Attachment?
     local character = shooter and shooter.Character
-    local tool = character and character:FindFirstChild(TOOL_NAME)
+    -- your own gun is drawn on the camera (GunView), not on your body
+    local tool = if shooter == Players.LocalPlayer then workspace.CurrentCamera else character and character:FindFirstChild(TOOL_NAME)
     local muzzle = tool and tool:FindFirstChild("Muzzle", true)
     if muzzle and muzzle:IsA("Attachment") then return muzzle end
     return nil

@@ -1,7 +1,8 @@
 --!strict
--- Your own first-person arms: copies of the soldier's own, posed from the approved Blender motion
--- (Config/TidelineMotion). GunClient puts the real gun on the same motion, so arms, gun and drum always agree.
--- The model is ReplicatedStorage.GunneryAssets.TidelineArms, built by tools/PrepareTidelineArms.luau.
+-- Everything in your own first-person view: copies of the soldier's arms and of the gun, posed from the approved
+-- Blender motion (Config/TidelineMotion). All of it is anchored and placed from the camera, in one step. The gun you
+-- really hold hangs on your walking body, a physics step behind, and shakes against the arms if it is drawn instead.
+-- The arms are ReplicatedStorage.GunneryAssets.TidelineArms, built by tools/PrepareTidelineArms.luau.
 local motion = require(script.Parent:WaitForChild("Config"):WaitForChild("TidelineMotion"))
 local Encoding = game:GetService("EncodingService")
 
@@ -48,24 +49,53 @@ function GunView.drumHidden(frame: number): boolean
 	return frame > SWAP_FROM and frame < SWAP_TO
 end
 
-export type View = { model: Model, pose: (view: CFrame, frame: number) -> (), destroy: () -> () }
-type Piece = { part: BasePart, seat: CFrame, hand: string, fore: string }
+export type View = { model: Model, muzzle: Attachment, pose: (view: CFrame, frame: number) -> (), destroy: () -> () }
+type Piece = { part: BasePart, seat: CFrame, track: string, own: string? } -- own: a second motion on top, in track's frame
 
--- `view` is the camera, with any sway already applied.
-function GunView.build(source: Model): View
-	local model = source:Clone()
+-- arms: TidelineArms. gun: the PlasmaMG template. pose's `view` is the camera, with any sway already applied.
+function GunView.build(arms: Model, gun: Instance): View
+	local model = arms:Clone()
 	local pieces: { Piece } = {}
 	for _, p in model:GetChildren() do
 		if p:IsA("BasePart") then -- stored at its place from the wrist
 			local side = p.Name:match("_(%a+)$") :: string
-			table.insert(pieces, { part = p, seat = p.CFrame, hand = side .. "Hand", fore = side .. "Fore" })
+			table.insert(pieces, { part = p, seat = p.CFrame, track = side .. "Hand", own = side .. "Fore" })
+		end
+	end
+	local receiver = gun:FindFirstChild("MainReceiver") :: BasePart
+	local home = receiver:GetPivot():Inverse()
+	local muzzle = (gun:FindFirstChild("Muzzle", true) :: Attachment):Clone()
+	local drum: BasePart? = nil
+	for _, source in gun:GetChildren() do
+		if source:IsA("BasePart") and source.Name:find("_Tideline") then
+			local p = source:Clone()
+			for _, d in p:GetChildren() do
+				if not d:IsA("SurfaceAppearance") then
+					d:Destroy()
+				end
+			end
+			p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
+			p.Parent = model
+			local isDrum = source.Name:find("^AmmoBox_") ~= nil
+			table.insert(pieces, { part = p, seat = home * source.CFrame, track = "Gun", own = if isDrum then "Drum" else nil })
+			if isDrum then
+				drum = p
+			elseif source.Name == "MainReceiver_TidelineBody" then
+				muzzle.CFrame = source.CFrame:ToObjectSpace((gun:FindFirstChild("Muzzle", true) :: Attachment).WorldCFrame)
+				muzzle.Parent = p
+			end
 		end
 	end
 	return {
 		model = model,
+		muzzle = muzzle,
 		pose = function(view, frame)
 			for _, p in pieces do
-				p.part.CFrame = view * GunView.sample(p.hand, frame) * GunView.sample(p.fore, frame) * p.seat
+				local at = view * GunView.sample(p.track, frame)
+				p.part.CFrame = (if p.own then at * GunView.sample(p.own, frame) else at) * p.seat
+			end
+			if drum then
+				drum.LocalTransparencyModifier = if GunView.drumHidden(frame) then 1 else 0
 			end
 		end,
 		destroy = function()

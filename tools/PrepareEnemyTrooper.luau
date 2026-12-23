@@ -3,7 +3,7 @@
 -- Assets/Enemy Trooper v01/EnemyTrooper.fbx placed in ServerStorage as TrooperImport.
 -- Same body as tools/PrepareTidelineSoldier: fifteen unseen R15 blocks with the armour welded on, because the importer turns
 -- every mesh to face the other way. The rifle is laid out like PlasmaMG (MainReceiver, +Z = muzzle), so GunRig can pose the hands.
-local COLOR_MAP = 0 -- EnemyTrooper_Color.png
+local COLOR_MAP = 101608273969281 -- EnemyTrooper_Color.png; the model is asset 95353745943209 (both 2026-12-22)
 -- studs from the ground between the feet: +X its right, front -Z. The rifle's own: from its grip.
 local CENTRE = {
 	Glow_Head = Vector3.new(0, 4.281, -0.531),

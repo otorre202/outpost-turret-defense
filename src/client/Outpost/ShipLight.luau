@@ -7,6 +7,7 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local CinematicGrade = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("CinematicGrade"))
 
@@ -50,6 +51,19 @@ function ShipLight.off()
 end
 
 local ship: Instance? = nil
+
+-- Below about graphics 7 of 10 Roblox leaves out metalness and draws the bare paint color, much paler: the steel turned white.
+-- So those players get darker paint.
+local METAL_FROM, PALE = 7, 0.66
+local paint: { [BasePart]: Color3 } = {}
+local function matchGraphics()
+	local settings = UserSettings():GetService("UserGameSettings")
+	local q = settings.SavedQualityLevel
+	local low = if q == Enum.SavedQualitySetting.Automatic then UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled else q.Value < METAL_FROM
+	for part, color in paint do
+		part.Color = if low then Color3.new(color.R * PALE, color.G * PALE, color.B * PALE) else color
+	end
+end
 -- Shows or hides the ship on this client. PodRide needs it for the boarding, then lets it go.
 function ShipLight.present(on: boolean): Instance?
 	if ship then
@@ -168,6 +182,13 @@ if player.Character then
 end
 task.spawn(function()
 	ship = Workspace:WaitForChild("LongWatch", 60) -- the ship can arrive after this script
+	for _, part in (ship :: Instance):GetDescendants() do
+		if part:IsA("BasePart") and part.MaterialVariant ~= "" then
+			paint[part] = part.Color
+		end
+	end
+	matchGraphics()
+	UserSettings():GetService("UserGameSettings"):GetPropertyChangedSignal("SavedQualityLevel"):Connect(matchGraphics)
 	sync()
 end)
 

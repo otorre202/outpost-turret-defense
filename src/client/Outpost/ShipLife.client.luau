@@ -653,8 +653,54 @@ local function drone()
 	end)
 end
 
+-- ===== wear: what use leaves behind (Material kit v01) =====
+local FILM, LEAK, DUST, GLARE = "rbxassetid://113294860693792", "rbxassetid://130265853877922", "rbxassetid://115725085616860", "rbxassetid://70547551525947"
+local function wear()
+	-- at: the middle, facing out of the surface
+	local function decal(image: string, at: CFrame, width: number, height: number, clear: number)
+		local p = Instance.new("Part")
+		prop(p)
+		p.Transparency, p.Size, p.CFrame = 1, V(width, height, 0.05), O * at * CFrame.new(0, 0, -0.03)
+		local d = Instance.new("Decal")
+		d.Texture, d.Face, d.Transparency, d.Parent = image, Enum.NormalId.Front, clear, p
+		p.Parent = room
+	end
+	local function wall(x: number, y: number, z: number, facing: Vector3): CFrame
+		return CFrame.lookAlong(V(x, y, z), facing)
+	end
+	local right, left, ahead = Vector3.xAxis, -Vector3.xAxis, -Vector3.zAxis
+	-- flat spots, measured on the walls: water runs down from the pipes above
+	decal(LEAK, wall(-28.05, 8.2, 26.6, right), 4.4, 4.6, 0.1)
+	decal(LEAK, wall(28.05, 8.2, 20.3, left), 3.6, 4.6, 0.2)
+	decal(LEAK, wall(-22.9, 6.8, 32.3, ahead), 2.6, 6.4, 0.05)
+	decal(LEAK, wall(23.1, 6.8, 32.3, ahead), 2.6, 6.4, 0.2)
+	decal(LEAK, wall(-11.2, 8.2, 31.15, ahead), 4, 4.2, 0.25)
+	decal(LEAK, wall(17.6, 8.2, 31.15, ahead), 4.4, 4.4, 0.1)
+	for _, s in { -1, 1 } do
+		decal(LEAK, wall(s * 28.64, 6.6, 6.5, -s * right), 1.7, 3.4, 0.35)
+	end
+	-- dust where nobody walks: along the walls and around the crates
+	for i, spot in { V(-24, 0, 24), V(24, 0, 25), V(-22, 0, 3), V(22, 0, 12), V(-12, 0, 28), V(13, 0, 28), V(-24, 0, -12), V(24, 0, -14) } do
+		decal(DUST, CFrame.new(spot + V(0, 0.05, 0)) * CFrame.Angles(0, i * 1.3, 0) * CFrame.Angles(math.pi / 2, 0, 0), 11, 9, 0)
+	end
+	for _, x in { -15, 0, 15 } do -- the window, pane by pane
+		decal(FILM, wall(x, 10.5, -33.5, Vector3.zAxis), 14.6, 14, 0.15)
+	end
+	for _, s in { -1, 1 } do
+		decal(FILM, wall(s * 27.1, 5.3, -23.6, -s * right), 7.4, 1.4, 0.35)
+	end
+	for _, z in { 24, 8, -8, -23.6 } do -- one soft flare that never quite goes out, so it doesn't blink
+		local e = Instance.new("ParticleEmitter")
+		e.Texture, e.Rate, e.Lifetime, e.Speed, e.LockedToPart = GLARE, 2, NumberRange.new(2), NumberRange.new(0), true
+		e.Size, e.LightEmission, e.LightInfluence, e.ZOffset, e.Color = NumberSequence.new(9), 1, 0, 1.5, ColorSequence.new(Color3.fromRGB(225, 236, 255))
+		e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.86), NumberSequenceKeypoint.new(1, 1) })
+		e.Parent = point(V(0, 17.9, z))
+	end
+end
+
 rack()
 crew()
+wear()
 missionWall()
 energy()
 signs()

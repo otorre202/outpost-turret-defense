@@ -17,6 +17,7 @@ MoveRules.WALK, MoveRules.RUN, MoveRules.CROUCH, MoveRules.CRAWL = 16, 24, 9, 3
 MoveRules.BACK = 0.8 -- of the walk, going backwards
 MoveRules.SLIDE, MoveRules.SLIDE_TIME, MoveRules.SLIDE_REST = 36, 0.7, 0.45
 local START = 8 -- where a first step begins
+local HIPS, BACKING = math.rad(55), math.rad(120) -- a waist turns no further; past this it is walking backwards
 local UP, DOWN = 70, 110 -- studs/s^2: the weight in starting and slowing
 
 type Pose = { [string]: Vector3 } -- joint degrees, as in DropActor
@@ -44,6 +45,8 @@ function MoveRules.step(m: Move, i: Input, dt: number)
 	elseif i.low and canRun then
 		if m.stance == "run" and i.grounded and m.rest == 0 then
 			m.stance, m.left, m.dir = "slide", MoveRules.SLIDE_TIME, i.move.Unit
+		else
+			m.stance = "run"
 		end
 	elseif i.low then
 		m.stance = if m.stance == "crouch" then "stand" else "crouch"
@@ -73,7 +76,8 @@ function MoveRules.legs(velocity: Vector3): number
 		return 0
 	end
 	local a = math.atan2(-velocity.X, -velocity.Z)
-	return if a > math.rad(100) then a - math.pi elseif a < -math.rad(100) then a + math.pi else a
+	a = if a > BACKING then a - math.pi elseif a < -BACKING then a + math.pi else a
+	return math.clamp(a, -HIPS, HIPS)
 end
 
 return table.freeze(MoveRules)

@@ -1,13 +1,14 @@
 --!strict
 -- GunHold: other players' PlasmaMG hold, posed on this client every frame:
 -- chest turned, head back to the target, hands on the grip and under the barrel
--- (GunRig.poseHold). Your own view is posed by GunClient. Local only: joint
+-- (GunRig.poseHold), then the legs (Stride). Your own view is posed by GunClient. Local only: joint
 -- Transforms don't replicate, so every client runs this for everyone else.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
+local Stride = require(script.Parent:WaitForChild("Stride"))
 
 local TOOL_NAME = "PlasmaMG"
 local localPlayer = Players.LocalPlayer
@@ -15,6 +16,9 @@ local localPlayer = Players.LocalPlayer
 -- one Hold per equipped tool; rebuilt when the tool or character changes
 local holds: { [Instance]: GunRig.Hold } = {}
 setmetatable(holds :: any, { __mode = "k" })
+
+local bodies: { [Instance]: Stride.Body } = {}
+setmetatable(bodies :: any, { __mode = "k" })
 
 local function holdOf(character: Model): GunRig.Hold?
 	local tool = character:FindFirstChild(TOOL_NAME)
@@ -32,13 +36,18 @@ local function holdOf(character: Model): GunRig.Hold?
 	return fresh
 end
 
-RunService.PreSimulation:Connect(function()
+RunService.PreSimulation:Connect(function(dt)
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		if player ~= localPlayer and character then
 			local h = holdOf(character)
 			if h then
 				GunRig.poseHold(h, 1)
+			end
+			local body = bodies[character] or Stride.body(character)
+			if body and not (player:GetAttribute("Downed") or player:GetAttribute("Dropping")) then
+				bodies[character] = body
+				Stride.pose(body, dt, player:GetAttribute("Stance") :: string?)
 			end
 		end
 	end

@@ -7,13 +7,14 @@ local Workspace = game:GetService("Workspace")
 
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
+local Stride = require(script.Parent:WaitForChild("Stride"))
 
 local RED, HEAT = Color3.fromRGB(255, 40, 24), Color3.fromRGB(255, 160, 60)
 local NEAR = 220 -- studs from the camera: further out nobody can see how the rifle is held
 local LIES, FADE = 4, 0.7 -- seconds: RobotSpawner removes it after LIES
 
 type Trooper = {
-	robot: Model, humanoid: Humanoid, root: BasePart, rifle: Instance, hold: GunRig.Hold?, muzzle: Attachment, tip: Attachment, line: Beam, flash: PointLight, fx: { ParticleEmitter },
+	robot: Model, humanoid: Humanoid, root: BasePart, rifle: Instance, hold: GunRig.Hold?, body: Stride.Body?, muzzle: Attachment, tip: Attachment, line: Beam, flash: PointLight, fx: { ParticleEmitter },
 	pitch: number, aiming: number, died: number?, meshes: { BasePart },
 }
 local troopers: { [Instance]: Trooper } = {}
@@ -57,7 +58,7 @@ local function add(robot: Instance)
 		end
 	end
 	local t: Trooper = {
-		robot = robot :: Model, humanoid = humanoid :: Humanoid, root = root :: BasePart, rifle = rifle, hold = nil, muzzle = muzzle :: Attachment, tip = tip, line = line, flash = flash, fx = fx,
+		robot = robot :: Model, humanoid = humanoid :: Humanoid, root = root :: BasePart, rifle = rifle, hold = nil, body = nil, muzzle = muzzle :: Attachment, tip = tip, line = line, flash = flash, fx = fx,
 		pitch = 0, aiming = 0, died = nil, meshes = meshes,
 	}
 	troopers[robot] = t
@@ -123,6 +124,11 @@ local function pose(t: Trooper, dt: number, eye: Vector3)
 	end
 	if hold then
 		GunRig.poseHold(hold, 1, CFrame.Angles(t.pitch, 0, 0))
+	end
+	local body = t.body or Stride.body(t.robot)
+	t.body = body
+	if body then
+		Stride.pose(body, dt)
 	end
 end
 

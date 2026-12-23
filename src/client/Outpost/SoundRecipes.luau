@@ -80,6 +80,10 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9118883081, volume = 0.6, pitch = 1.3 }, -- the suit takes pressure again
 		{ id = 9117889191, volume = 1.3, pitch = 1.2, delay = 0.2 }, -- and the gun comes up
 	},
+	Slide = {
+		{ id = 9118768545, volume = 1.1, pitch = 0.95 }, -- Sand Impacts 7: the boots go out
+		{ id = 9118883081, volume = 0.35, pitch = 0.6 }, -- Searing Bursts 15, low: cloth and grit dragging
+	},
 	GunReady = { { id = 9117889191, volume = 2.5, pitch = 0.9 } }, -- PPSH cocking and loading
 }
 

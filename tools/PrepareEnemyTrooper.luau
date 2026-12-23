@@ -112,8 +112,11 @@ for name, centre in CENTRE do
 			skin:Clone().Parent = p
 		end
 	end
-	local w = Instance.new("WeldConstraint")
+	-- A Weld, not a WeldConstraint: that one takes its offset from where the parts happen to be, and the grip joint turns the
+	-- receiver 40 degrees when the trooper spawns, so the rifle you see pointed away from the one that fires.
+	local w = Instance.new("Weld")
 	w.Part0, w.Part1 = if held then receiver else parts[limb], p
+	w.C0 = (w.Part0 :: BasePart).CFrame:ToObjectSpace(p.CFrame)
 	w.Parent = p
 	p.Parent = if held then rifle else trooper
 end

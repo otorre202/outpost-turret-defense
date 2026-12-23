@@ -224,6 +224,10 @@ section("Battle HUD", function()
     local upgradeButton = H.button(hudRoot, "OpenUpgrades", {text = "Upgrades", icon = "gear", tag = "QuietButton", height = 44, key = Enum.KeyCode.M, gamepad = Enum.KeyCode.DPadUp, onPress = function() if toggleUpgrades then toggleUpgrades() end end})
     upgradeButton.AnchorPoint, upgradeButton.Position = Vector2.new(1, 0), UDim2.new(1, -16, 0, 142)
     compact(upgradeButton)
+    -- Phones only: aboard, under Upgrades. In a mission it is in the pause menu.
+    local moveButton = H.button(hudRoot, "MoveButtons", {text = "Move buttons", tag = "QuietButton", height = 44, onPress = function() player:SetAttribute("EditingTouch", true) end})
+    moveButton.AnchorPoint, moveButton.Position = Vector2.new(1, 0), UDim2.new(1, -16, 0, 194)
+    compact(moveButton)
     -- One big button: Deploy aboard the ship, Call portal on the planet.
     local button, _, actionWord = H.button(hudRoot, "Action", {text = "DEPLOY", icon = "play-large", tag = "PrimaryButton", height = 52, key = Enum.KeyCode.N, onPress = function() (if aboard() then deployRemote else portalRemote):FireServer() end})
     actionButton = button
@@ -278,6 +282,7 @@ section("Battle HUD", function()
             actionButton.AnchorPoint, actionButton.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 10 + mission.AbsoluteSize.Y + 8)
         end
         upgradeButton.Visible = up and not dropping -- bought aboard the ship
+        moveButton.Visible = upgradeButton.Visible and UserInputService.TouchEnabled
         pauseButton.Visible = not up and not dropping
     end
     updateHud()
@@ -290,6 +295,7 @@ section("Battle HUD", function()
     mission:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateHud)
     loot:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
         upgradeButton.Position = UDim2.new(1, -16, 0, 62 + loot.AbsoluteSize.Y + 10)
+        moveButton.Position = upgradeButton.Position + UDim2.fromOffset(0, upgradeButton.AbsoluteSize.Y + 8)
     end)
 end)
 
@@ -472,6 +478,9 @@ section("Pause", function()
     local body = H.label(panel, "Body", "The mission is frozen for everyone.", {tag = "Word", order = 2, wrap = 270})
     local resume = H.button(panel, "Resume", {text = "Resume", icon = "play-large", tag = "PrimaryButton", height = 44, key = Enum.KeyCode.P, onPress = function() pauseRemote:FireServer(false) end})
     resume.LayoutOrder = 3
+    if UserInputService.TouchEnabled then
+        H.button(panel, "MoveButtons", {text = "Move buttons", tag = "QuietButton", height = 44, order = 4, onPress = function() player:SetAttribute("EditingTouch", true) end})
+    end
     dialog = H.dialog(panel, {scrim = scrim, first = resume, freeze = true, onOpen = function()
         -- Free the mouse so the player can interact with the pause menu while the turret camera holds it locked.
         UserInputService.MouseBehavior = Enum.MouseBehavior.Default

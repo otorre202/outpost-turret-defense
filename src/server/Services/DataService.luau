@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ProfileStore = require(script.Parent.Parent:WaitForChild("Packages"):WaitForChild("ProfileStore")) :: any
 local ProfileTemplate = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Data"):WaitForChild("ProfileTemplate"))
+local TouchRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("TouchRules"))
 
 local STORE_NAME = "OutpostProfile_v1"
 local LEGACY_STORE = "OutpostPlayerState_v1"
@@ -38,6 +39,10 @@ local function mirror(player: Player)
 	end
 	for stat, attr in UPGRADE_ATTRS do
 		player:SetAttribute(attr, d.Weapons.PlasmaMG[stat])
+	end
+	for _, name in TouchRules.NAMES do
+		local at = d.Touch[name]
+		player:SetAttribute("Touch" .. name, if at then Vector2.new(at[1], at[2]) else nil)
 	end
 end
 

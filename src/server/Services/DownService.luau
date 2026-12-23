@@ -6,11 +6,12 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local RunRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("RunRules"))
+local Rules = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules")
+local RunRules = require(Rules:WaitForChild("RunRules"))
+local MoveRules = require(Rules:WaitForChild("MoveRules"))
 
 local DownService = {}
 
-local CRAWL = 3 -- studs a second
 local LAG = 0.4 -- the client finishes its 3 seconds a little before the server has counted them
 
 type Down = { clock: RunRules.Down, humanoid: Humanoid, walk: number, jump: number, prompt: ProximityPrompt, helper: Player? }
@@ -71,7 +72,7 @@ function DownService.knock(player: Player, humanoid: Humanoid, root: BasePart)
 	local d: Down = { clock = RunRules.newDown(), humanoid = humanoid, walk = humanoid.WalkSpeed, jump = humanoid.JumpPower, prompt = prompt, helper = nil }
 	downs[player] = d
 	humanoid.Health = 1
-	humanoid.WalkSpeed, humanoid.JumpPower = CRAWL, 0
+	humanoid.WalkSpeed, humanoid.JumpPower = MoveRules.CRAWL, 0
 	player:SetAttribute("DownLeft", RunRules.REVIVE_WINDOW)
 	player:SetAttribute("Downed", true)
 	humanoid:UnequipTools()

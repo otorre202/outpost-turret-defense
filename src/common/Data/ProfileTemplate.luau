@@ -20,6 +20,7 @@ export type Data = {
 	Weapons: { PlasmaMG: { Damage: number, FireRate: number, Ammo: number, Reload: number } },
 	Armor: { Durability: number, Current: number },
 	Purchases: { [string]: boolean },
+	Touch: { [string]: { number } }, -- phone buttons they moved (TouchRules)
 }
 
 ProfileTemplate.TEMPLATE = table.freeze({
@@ -39,6 +40,7 @@ ProfileTemplate.TEMPLATE = table.freeze({
 	Weapons = table.freeze({ PlasmaMG = table.freeze({ Damage = 0, FireRate = 0, Ammo = 0, Reload = 0 }) }),
 	Armor = table.freeze({ Durability = 0, Current = 0 }),
 	Purchases = table.freeze({}),
+	Touch = table.freeze({}),
 })
 
 local function count(v: any): number

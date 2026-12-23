@@ -40,6 +40,10 @@ local VIEW_OFFSET = CFrame.new(0.075, -0.075, 0.2175)
 local FPS_CAMERA_OFFSET = Vector3.new(0, 0, -0.8) -- eye forward of the shoulders (HRP space)
 local RECOIL_CAMERA_PITCH = math.rad(1.6)
 local RECOIL_CAMERA_RECOVER = math.rad(12) -- rad/sec
+-- running: the gun comes down across the chest. sliding: canted in, one-handed look
+local RUN_POSE = CFrame.new(-0.1, -0.16, 0.06) * CFrame.Angles(math.rad(-16), math.rad(34), math.rad(12))
+local SLIDE_POSE = CFrame.new(-0.05, -0.02, 0.03) * CFrame.Angles(math.rad(2), 0, math.rad(17))
+local UP_ENOUGH = 0.3 -- how far down the gun may still be when it fires
 -- ===== per-equip state =====
 type Equipped = {
 	tool: Tool,
@@ -167,6 +171,7 @@ unlockButton.Parent = unlockGui
 
 local fireButton: TextButton? = nil
 local reloadButton: TextButton? = nil
+local lowButton: TextButton? = nil
 local firing = false
 
 local function isAiming(): boolean
@@ -226,33 +231,13 @@ if UserInputService.TouchEnabled then
 	rb.Size = UDim2.fromOffset(56, 56)
 	rb.Activated:Connect(doReload)
 	reloadButton = rb
-	-- Fixed offsets from the bottom pushed Reload off the top of short phones (375 px tall),
-	-- so place Fire beside Roblox's jump button, Reload above it and the ammo count to its left.
-	-- AbsolutePosition is one shared space for every ScreenGui; subtracting our gui's origin
-	-- turns it into offsets for this gui, whatever its inset settings.
-	task.spawn(function()
-		local touchGui = playerGui:WaitForChild("TouchGui", 60)
-		local frame = touchGui and touchGui:WaitForChild("TouchControlFrame", 60)
-		local jump = frame and frame:WaitForChild("JumpButton", 60)
-		if not (jump and jump:IsA("GuiObject")) then return end
-		local function place(obj: GuiObject, right: number, bottom: number)
-			local origin = gunGui.AbsolutePosition
-			obj.AnchorPoint = Vector2.new(1, 1)
-			obj.Position = UDim2.fromOffset(right - origin.X, bottom - origin.Y)
-		end
-		local function layout()
-			local jp, js = jump.AbsolutePosition, jump.AbsoluteSize
-			local size = math.clamp(math.floor(js.Y * 1.15), 72, 110)
-			fb.Size = UDim2.fromOffset(size, size)
-			local fireRight, bottom = jp.X - 12, jp.Y + js.Y
-			place(fb, fireRight, bottom)
-			place(rb, fireRight - (size - 56) / 2, bottom - size - 10)
-			place(ammoPlate, fireRight - size - 12, bottom)
-		end
-		jump:GetPropertyChangedSignal("AbsolutePosition"):Connect(layout)
-		jump:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
-		layout()
+	local lb = thumbButton("LowButton", "person-crouching", FRIENDLY) -- crouch, or slide out of a run
+	lb.Size = UDim2.fromOffset(56, 56)
+	lb.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then player:SetAttribute("LowAsked", os.clock()) end
 	end)
+	lowButton = lb
+	-- TouchLayout.client puts them, and the ammo plate, in their places
 end
 
 local function applyInputMode()
@@ -263,6 +248,7 @@ local function applyInputMode()
 	ammoPlate.Visible = player:GetAttribute("Aboard") == false and not player:GetAttribute("Placing")
 	if fireButton then fireButton.Visible = armed end
 	if reloadButton then reloadButton.Visible = armed end
+	if lowButton then lowButton.Visible = armed end
 	if not armed then firing = false end
 end
 for _, name in { "Aboard", "Dropping", "Placing" } do
@@ -296,6 +282,7 @@ local lastClock = os.clock()
 local lastView: CFrame? = nil
 local turn = Vector2.zero -- how fast you are looking around, smoothed
 local stride, gait = 0, 0
+local lowered, canted = 0, 0 -- how far into RUN_POSE and SLIDE_POSE
 
 player:GetAttributeChangedSignal("Reloading"):Connect(function()
 	if reloading() and not reloadActive then
@@ -342,13 +329,17 @@ local function carry(camera: CFrame, humanoid: Humanoid?, dt: number, now: numbe
 	turn = turn:Lerp(if rate.Magnitude > 4 then rate.Unit * 4 else rate, 1 - math.exp(-14 * dt))
 	local root = humanoid and humanoid.RootPart
 	local speed = if root and (humanoid :: Humanoid).FloorMaterial ~= Enum.Material.Air
-		then math.min((root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude, 20) else 0
+		then math.min((root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude, 24) else 0
+	local pace = player:GetAttribute("Pace")
+	lowered += ((if pace == "run" and not reloadActive then 1 else 0) - lowered) * (1 - math.exp(-(if pace == "run" then 9 else 15) * dt))
+	canted += ((if pace == "slide" then 1 else 0) - canted) * (1 - math.exp(-14 * dt))
+	if pace == "slide" then speed = 0 end
 	stride = (stride + speed * dt * 0.63) % (2 * math.pi)
 	gait += (speed / 20 - gait) * (1 - math.exp(-10 * dt))
 	local scale = if GuiService.ReducedMotionEnabled then 0.15 else 1
-	local walk = math.sin(stride) * gait
+	local walk = math.sin(stride) * gait * (1 + 1.3 * lowered)
 	local lift = 0.009 * math.sin(now * 1.9) + 0.023 * math.sin(2 * stride - 0.6) * gait
-	return CFrame.new(Vector3.new(walk * 0.03, lift, 0) * scale)
+	return CFrame.identity:Lerp(RUN_POSE, lowered) * CFrame.identity:Lerp(SLIDE_POSE, canted) * CFrame.new(Vector3.new(walk * 0.03, lift, 0) * scale)
 		* CFrame.Angles(-turn.X * 0.006 * scale, -turn.Y * 0.007 * scale, (walk * 0.014 - turn.Y * 0.008) * scale)
 end
 
@@ -432,7 +423,9 @@ UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then firing = false end
 end)
 RunService.Heartbeat:Connect(function()
-	if not firing or not equipped or not isAiming() or player:GetAttribute("Reviving") then return end -- hands full
+	local pulled = firing and equipped ~= nil and isAiming() and not player:GetAttribute("Reviving") -- not with your hands full
+	if (player:GetAttribute("Trigger") == true) ~= pulled then player:SetAttribute("Trigger", pulled) end
+	if not pulled or lowered > UP_ENOUGH then return end -- it ends a run (Movement); the gun has to come up first
 	local now = time()
 	if now >= nextFireTime then
 		nextFireTime = now + GunneryConfig.GetFireCooldown(player:GetAttribute("FireRateLevel") or 0)
@@ -481,7 +474,7 @@ local function onEquip(tool: Tool, character: Model)
 		view = view,
 	}
 	gunGui.Enabled = true
-	RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 1, onRender)
+	RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 2, onRender) -- after Movement has moved the camera
 end
 
 local function onUnequip()

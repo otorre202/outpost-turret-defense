@@ -186,7 +186,7 @@ local function breakUp(robot: Model, away: Vector3)
 	end
 end
 
-local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: number, shooters: number, hooks: Hooks, run: number)
+local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: number, shooters: number, elite: boolean, hooks: Hooks, run: number)
 	local size = robot:GetScale()
 	local side = if math.random() < 0.5 then 1 else -1
 	local target = Instance.new("ObjectValue")
@@ -197,8 +197,24 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 	face.Mode, face.Attachment0, face.MaxTorque, face.Responsiveness = Enum.OrientationAlignmentMode.OneAttachment, pivot, math.huge, 18
 	face.Enabled, face.Parent = false, root
 
+	local struck, dodged, dodges, before = false, -math.huge, 0, humanoid.Health
+	humanoid.HealthChanged:Connect(function(health)
+		struck = struck or (health < before and not humanoid:GetAttribute("ByTurret"))
+		before = health
+	end)
+
 	local function gone(): boolean
 		return not robot.Parent or humanoid.Health <= 0 or not alive[robot]
+	end
+	local function go(to: Vector3)
+		local others = {}
+		for other in alive do
+			local at = if other ~= robot then other.PrimaryPart else nil
+			if at then
+				table.insert(others, at.Position)
+			end
+		end
+		humanoid:MoveTo(TrooperRules.apart(to, others))
 	end
 	local function look(prey: Model?)
 		local to = if prey then (EnemyFire.middle(prey) - root.Position) * Vector3.new(1, 0, 1) else Vector3.zero
@@ -208,14 +224,38 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 			face.CFrame = CFrame.lookAlong(Vector3.zero, to)
 		end
 	end
-	-- Waits, turning with the prey. false: this trooper is finished.
+	local dodge: (Model) -> boolean
+	-- Waits, turning with the prey. A dodge cuts it short. false: this trooper is finished.
 	local function hold(seconds: number, prey: Model): boolean
 		while seconds > 0 do
 			look(prey)
 			if not activeWait(math.min(0.1, seconds), run) or gone() then
 				return false
 			end
+			if dodge(prey) then
+				return not gone()
+			end
 			seconds -= 0.1
+		end
+		return true
+	end
+	-- Just hit by a player? It may spring aside. true: it did.
+	function dodge(prey: Model): boolean
+		local hit, now = struck, os.clock()
+		struck = false
+		if not hit or elite or now - dodged < TrooperRules.DODGE_REST then
+			return false
+		end
+		dodged = now -- one roll per rest, or a machine gun always gets its dodge
+		if math.random() > TrooperRules.DODGE then
+			return false
+		end
+		side, dodges = -side, dodges + 1
+		local pace = humanoid.WalkSpeed
+		humanoid.WalkSpeed = TrooperRules.DODGE_FAR / TrooperRules.DODGE_TIME
+		humanoid:MoveTo(TrooperRules.dodge(root.Position, EnemyFire.middle(prey), side))
+		if hold(TrooperRules.DODGE_TIME, prey) then
+			humanoid.WalkSpeed = pace
 		end
 		return true
 	end
@@ -225,14 +265,15 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 	local function volley(prey: Model): boolean
 		humanoid:MoveTo(root.Position)
 		robot:SetAttribute("Aiming", true)
+		local steady = dodges
 		local up = hold(TrooperRules.AIM, prey)
 		local share = math.random() * 0.9 -- the whole burst leads you as well, or as badly
-		for _ = 1, if up then TrooperRules.BURST else 0 do
+		for _ = 1, if up and dodges == steady then TrooperRules.BURST else 0 do
 			local from, body = muzzle(), prey.PrimaryPart
 			local at = TrooperRules.lead(from, EnemyFire.middle(prey), if body then body.AssemblyLinearVelocity else Vector3.zero, share)
 			EnemyFire.shoot(robot, from, TrooperRules.scatter(at - from, math.random(), math.sqrt(math.random())), prey, damage, hooks.hit)
-			if not hold(TrooperRules.GAP, prey) then
-				up = false
+			up = hold(TrooperRules.GAP, prey)
+			if not up or dodges ~= steady then
 				break
 			end
 		end
@@ -274,14 +315,14 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 				end
 			end
 			if sees then
-				humanoid:MoveTo(TrooperRules.step(root.Position, EnemyFire.middle(prey), side))
+				go(TrooperRules.step(root.Position, EnemyFire.middle(prey), side))
 				if not hold(waitFor, prey) then
 					return
 				end
 				continue
 			end
 			look(nil)
-			humanoid:MoveTo(EnemyFire.middle(prey))
+			go(TrooperRules.step(root.Position, EnemyFire.middle(prey), side * TrooperRules.FLANK))
 			stuckFor = if (root.Position - lastPos).Magnitude < 0.6 then stuckFor + 1 else 0
 			if stuckFor >= 3 then
 				humanoid.Jump = true
@@ -384,7 +425,7 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 	end
 
 	if root then
-		task.spawn(fight, robot, humanoid, root, damage, stats.shooters, hooks, run)
+		task.spawn(fight, robot, humanoid, root, damage, stats.shooters, elite, hooks, run)
 	end
 	return robot
 end

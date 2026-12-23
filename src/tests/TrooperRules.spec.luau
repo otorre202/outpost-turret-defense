@@ -45,5 +45,21 @@ return function(Shared: any)
 			t.eq(Rules.passes(Vector3.zero, Vector3.new(10, 0, 0), Vector3.new(12, 0, 0), 1.5), false)
 			t.eq(Rules.passes(Vector3.zero, Vector3.zero, Vector3.new(1, 0, 0), 1.5), true)
 		end,
+		["they keep apart: a goal next to another trooper moves away from it"] = function(t)
+			local goal = Vector3.new(0, 0, 0)
+			local moved = Rules.apart(goal, { Vector3.new(2, 0, 0), Vector3.new(50, 0, 0) })
+			t.near((moved - Vector3.new(2, 0, 0)).Magnitude, Rules.SPACE, 1e-3)
+			t.ok(moved.X < 0, "away, not through")
+			t.eq(Rules.apart(goal, { Vector3.new(0, 0, 30) }), goal, "far ones don't matter")
+			local on = Rules.apart(goal, { goal })
+			t.ok(on == on and on ~= goal, "exactly on top: somewhere, not NaN")
+		end,
+		["a dodge goes across your aim, both ways"] = function(t)
+			local from = prey + Vector3.new(0, 0, 40)
+			local a, b = Rules.dodge(from, prey, 1), Rules.dodge(from, prey, -1)
+			t.near((a - from):Dot((prey - from).Unit), 0, 1e-3)
+			t.near((a - from).Magnitude, Rules.DODGE_FAR, 1e-3)
+			t.ok((a - from):Dot(b - from) < 0)
+		end,
 	}
 end

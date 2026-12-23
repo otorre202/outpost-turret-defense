@@ -54,6 +54,23 @@ return function(Shared: any)
 			local on = Rules.apart(goal, { goal })
 			t.ok(on == on and on ~= goal, "exactly on top: somewhere, not NaN")
 		end,
+		["it picks the near cover that brings it closer, and hides on the far side of it"] = function(t)
+			local from, at = Vector3.new(0, 3, 60), Vector3.new(0, 3, 0)
+			local wall = { at = CFrame.new(2, 3, 40), size = Vector3.new(10, 7, 2) }
+			local behind = { at = CFrame.new(0, 3, 75), size = Vector3.new(10, 7, 2) }
+			local c = Rules.cover(from, at, { behind, wall }, {})
+			t.eq(c.index, 2, "never falls back")
+			t.ok(c.spot.Z > 41 + 1.5, "the wall is between you")
+			t.near(c.spot.X / c.spot.Z, 2 / 40, 0.02, "on the line from you through the wall")
+			t.eq(c.low, false)
+			t.eq(Rules.cover(from, at, { behind, wall }, { [2] = true }), nil, "one trooper to a cover")
+		end,
+		["low cover means kneeling, and cover on top of you is no use"] = function(t)
+			local at = Vector3.new(0, 3, 0)
+			t.eq(Rules.cover(Vector3.new(0, 3, 50), at, { { at = CFrame.new(0, 1.6, 34), size = Vector3.new(8, 3.3, 1.8) } }, {}).low, true)
+			t.eq(Rules.cover(Vector3.new(0, 3, 50), at, { { at = CFrame.new(0, 1.6, 6), size = Vector3.new(8, 3.3, 1.8) } }, {}), nil)
+			t.eq(Rules.cover(at, at, {}, {}), nil)
+		end,
 		["a dodge goes across your aim, both ways"] = function(t)
 			local from = prey + Vector3.new(0, 0, 40)
 			local a, b = Rules.dodge(from, prey, 1), Rules.dodge(from, prey, -1)

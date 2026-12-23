@@ -1,10 +1,14 @@
 --!strict
--- The rifle troopers. One spawns at the edge of the map and hunts the nearest player or turret: aim, burst, move up (TrooperRules).
+-- The rifle troopers. One spawns behind the ridge and hunts the nearest player or turret: aim, burst, get behind something nearer
+-- (parts tagged Cover), do it again (TrooperRules).
 -- Rewards and who can be hunted are the caller's (hooks). Its bolts are EnemyFire's; what players see is Outpost/Troopers.client, from
--- its attribute Aiming (the red line is on) and its ObjectValue Target.
+-- its attributes Aiming (the red line is on) and Stance (it kneels), and its ObjectValue Target.
+local CollectionService = game:GetService("CollectionService")
+local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
@@ -38,6 +42,12 @@ local LIES = 4 -- seconds the pieces stay (Troopers.client fades them)
 -- It comes apart in seven: head, arms, legs, torso and rifle (vault: Enemy break-apart studies)
 local SEAMS = { Head = "Neck", RightUpperArm = "RightShoulder", LeftUpperArm = "LeftShoulder", RightUpperLeg = "RightHip", LeftUpperLeg = "LeftHip" }
 local aimed: { [Model]: number } = {} -- how many are aiming at it now
+local covers: { TrooperRules.Box } = {}
+local taken: { [number]: Model } = {} -- cover by index: who is behind it, or on the way
+local WIDE, KNEE = 1.7, 1.1 -- studs: half a trooper, and how high a thing has to be to stop it
+local REPATH = 2.5 -- seconds a way round stays good
+local AGENT = { AgentRadius = 2.6, AgentHeight = 6, AgentCanJump = false, WaypointSpacing = math.huge }
+local solid, hills = RaycastParams.new(), RaycastParams.new()
 
 -- Waits `seconds` of unpaused time; false if clear() ran meanwhile.
 local function activeWait(seconds: number, run: number): boolean
@@ -97,7 +107,16 @@ function RobotSpawner.init()
 	folder.Parent = workspace
 	activeFolder = folder
 	EnemyFire.init(folder)
-	local routesFolder = workspace:WaitForChild("OutpostArena"):WaitForChild("AttackRoutes")
+	local arena = workspace:WaitForChild("OutpostArena")
+	solid.FilterType, solid.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { arena }
+	hills.FilterType, hills.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { workspace.Terrain }
+	hills.IgnoreWater = true
+	for _, part in CollectionService:GetTagged("Cover") do
+		if part:IsA("BasePart") and part:IsDescendantOf(arena) then
+			table.insert(covers, { at = part.CFrame, size = part.Size })
+		end
+	end
+	local routesFolder = arena:WaitForChild("AttackRoutes")
 	for _, route in routesFolder:GetChildren() do
 		local index = route:GetAttribute("EntryIndex")
 		if typeof(index) == "number" then
@@ -206,6 +225,49 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 	local function gone(): boolean
 		return not robot.Parent or humanoid.Health <= 0 or not alive[robot]
 	end
+	local goal, corners, corner, found = root.Position, {} :: { Vector3 }, 1, -math.huge -- the way round, and when it was found
+	-- Called every tick of a wait: on to the next corner.
+	local function walk()
+		while corner < #corners and ((corners[corner] - root.Position) * Vector3.new(1, 0, 1)).Magnitude < 2.5 do
+			corner += 1
+		end
+		humanoid:MoveTo(corners[corner] or goal)
+	end
+	-- Straight there if nothing is in between, round it if something is.
+	local function head(to: Vector3)
+		local moved = (to - goal).Magnitude > 8
+		goal = to
+		local feet = root.Position - Vector3.new(0, (humanoid.HipHeight + root.Size.Y / 2), 0)
+		local along = (to - root.Position) * Vector3.new(1, 0, 1)
+		if along.Magnitude < 3 or not (Workspace:Spherecast(feet + Vector3.new(0, KNEE + WIDE, 0), WIDE, along, solid) or Workspace:Raycast(feet + Vector3.new(0, 4, 0), along, hills)) then
+			corners = {}
+		elseif #corners == 0 or moved or os.clock() - found > REPATH then
+			local path = PathfindingService:CreatePath(AGENT)
+			local ok = pcall(path.ComputeAsync, path, feet, to - Vector3.new(0, to.Y - feet.Y, 0))
+			corners, corner, found = {}, 2, os.clock()
+			if ok and path.Status == Enum.PathStatus.Success then
+				for _, point in path:GetWaypoints() do
+					table.insert(corners, point.Position)
+				end
+			end
+		end
+		walk()
+	end
+	local function kneel(low: boolean)
+		if low ~= (robot:GetAttribute("Stance") ~= nil) then
+			robot:SetAttribute("Stance", if low then "crouch" else nil)
+			humanoid.HipHeight += TrooperRules.KNEEL * size * (if low then -1 else 1)
+		end
+	end
+	local mine: number? = nil -- the cover it holds
+	local function leave()
+		if mine and taken[mine] == robot then
+			taken[mine] = nil
+		end
+		mine = nil
+	end
+	robot.Destroying:Once(leave)
+	humanoid.Died:Once(leave)
 	local function go(to: Vector3)
 		local others = {}
 		for other in alive do
@@ -214,7 +276,7 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 				table.insert(others, at.Position)
 			end
 		end
-		humanoid:MoveTo(TrooperRules.apart(to, others))
+		head(TrooperRules.apart(to, others))
 	end
 	local function look(prey: Model?)
 		local to = if prey then (EnemyFire.middle(prey) - root.Position) * Vector3.new(1, 0, 1) else Vector3.zero
@@ -225,10 +287,14 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 		end
 	end
 	local dodge: (Model) -> boolean
+	local marching = false -- on its way somewhere while it waits
 	-- Waits, turning with the prey. A dodge cuts it short. false: this trooper is finished.
 	local function hold(seconds: number, prey: Model): boolean
 		while seconds > 0 do
 			look(prey)
+			if marching then
+				walk()
+			end
 			if not activeWait(math.min(0.1, seconds), run) or gone() then
 				return false
 			end
@@ -250,7 +316,8 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 		if math.random() > TrooperRules.DODGE then
 			return false
 		end
-		side, dodges = -side, dodges + 1
+		side, dodges, marching = -side, dodges + 1, false
+		kneel(false)
 		local pace = humanoid.WalkSpeed
 		humanoid.WalkSpeed = TrooperRules.DODGE_FAR / TrooperRules.DODGE_TIME
 		humanoid:MoveTo(TrooperRules.dodge(root.Position, EnemyFire.middle(prey), side))
@@ -263,6 +330,8 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 		return root.CFrame:PointToWorldSpace(MUZZLE * size)
 	end
 	local function volley(prey: Model): boolean
+		marching = false
+		kneel(false)
 		humanoid:MoveTo(root.Position)
 		robot:SetAttribute("Aiming", true)
 		local steady = dodges
@@ -281,7 +350,47 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 		return up
 	end
 
-	-- shortcut: straight at the target with a hop when stuck, fine on open ground. Use pathfinding once the map has walls.
+	-- Between two bursts: behind the best cover near it, kneeling if that is low, or just nearer when there is none.
+	-- Twice behind the same one, then it has to move on.
+	local last, stays = 0, 0
+	local function rest(prey: Model, seconds: number): boolean
+		leave()
+		local no = taken
+		if stays >= TrooperRules.COVER_STAY then
+			no = table.clone(taken)
+			no[last] = robot
+		end
+		local hide = if elite then nil else TrooperRules.cover(root.Position, EnemyFire.middle(prey), covers, no)
+		stays = if hide and hide.index == last then stays + 1 else 1
+		last = if hide then hide.index else 0
+		marching = true
+		if not hide then
+			go(TrooperRules.step(root.Position, EnemyFire.middle(prey), side))
+			local up = hold(seconds, prey)
+			marching = false
+			return up
+		end
+		mine, taken[hide.index] = hide.index, robot
+		head(hide.spot)
+		local before, until_ = dodges, os.clock() + TrooperRules.COVER_FAR / humanoid.WalkSpeed * 1.6
+		while os.clock() < until_ and ((hide.spot - root.Position) * Vector3.new(1, 0, 1)).Magnitude > 1.6 do
+			if not hold(0.1, prey) then
+				return false
+			elseif dodges ~= before then
+				break
+			end
+		end
+		marching = false
+		if dodges ~= before then
+			return true
+		end
+		humanoid:MoveTo(root.Position)
+		kneel(hide.low)
+		local up = hold(seconds, prey)
+		kneel(false)
+		return up
+	end
+
 	local lastPos, stuckFor = root.Position, 0
 	while not gone() do
 		local prey: Model? = nil
@@ -315,18 +424,30 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 				end
 			end
 			if sees then
-				go(TrooperRules.step(root.Position, EnemyFire.middle(prey), side))
-				if not hold(waitFor, prey) then
+				if not rest(prey, waitFor) then
 					return
+				end
+				if mine and not EnemyFire.clear(muzzle(), EnemyFire.middle(prey)) then -- too tall to shoot over: round the side it likes
+					local box = covers[mine]
+					local out = (EnemyFire.middle(prey) - root.Position) * Vector3.new(1, 0, 1)
+					local across = if out.Magnitude > 0.1 then out.Unit:Cross(Vector3.yAxis) * side else Vector3.xAxis
+					marching = true
+					head(root.Position + across * (math.max(box.size.X, box.size.Z) / 2 + 3))
+					local up = hold(0.9, prey)
+					marching = false
+					if not up then
+						return
+					end
 				end
 				continue
 			end
 			look(nil)
+			leave()
 			go(TrooperRules.step(root.Position, EnemyFire.middle(prey), side * TrooperRules.FLANK))
 			stuckFor = if (root.Position - lastPos).Magnitude < 0.6 then stuckFor + 1 else 0
 			if stuckFor >= 3 then
 				humanoid.Jump = true
-				stuckFor = 0
+				stuckFor, found = 0, -math.huge -- and look for another way
 			end
 			lastPos = root.Position
 		end
@@ -365,7 +486,8 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 	local pivot = robot:GetPivot()
 	local box, size = robot:GetBoundingBox()
 	local bottomOffset = pivot.Position.Y - (box.Position.Y - size.Y / 2)
-	local pos = at + Vector3.new(0, bottomOffset + 0.25, 0)
+	local floor = Workspace:Raycast(at + Vector3.new(0, 30, 0), Vector3.new(0, -60, 0), hills)
+	local pos = (if floor then floor.Position else at) + Vector3.new(0, bottomOffset + 0.25, 0)
 	robot:PivotTo(CFrame.new(pos) * (pivot - pivot.Position))
 	robot.Parent = activeFolder
 	local root = robot:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -437,6 +559,7 @@ function RobotSpawner.clear()
 	table.clear(alive)
 	table.clear(frozen)
 	table.clear(aimed)
+	table.clear(taken)
 	EnemyFire.reset()
 	for _, robot in activeFolder:GetChildren() do
 		robot:Destroy()

@@ -38,7 +38,7 @@ return function(Shared: any)
 				local angle, mm = F.beachLens(h)
 				local half = math.atan(12 / mm * 0.76)
 				for _,y in {h - 1.65, h + 14} do
-					local a = math.atan2(y - 1.9, 120)
+					local a = math.atan2(y - 1.9, F.BEACH_FAR)
 					t.ok(math.abs(a-angle)<half, `pod clipped at {h}`)
 				end
 			end

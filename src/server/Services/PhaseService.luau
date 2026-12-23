@@ -210,18 +210,27 @@ local function onPlaceTurret(player: Player, where: Vector3, facing: number)
 end
 
 -- ===== the portal =====
--- A flat place 70 to 100 studs from the beachhead.
+-- A flat, dry, empty place 70 to 100 studs from the beachhead.
 local function portalSpot(): Vector3
 	local pod = CollectionService:GetTagged("DropSpot")[1]
 	local home = if pod and pod:IsA("BasePart") then pod.Position else Vector3.zero
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { Workspace.Terrain }
-	for _ = 1, 20 do
+	local standing = OverlapParams.new()
+	standing.FilterType = Enum.RaycastFilterType.Include
+	standing.FilterDescendantsInstances = { Workspace:FindFirstChild("OutpostArena") :: Instance }
+	for _ = 1, 80 do
 		local a, dist = math.random() * 2 * math.pi, math.random(RunRules.PORTAL_MIN_DIST + 10, RunRules.PORTAL_MAX_DIST)
 		local hit = Workspace:Raycast(home + Vector3.new(math.cos(a) * dist, 150, math.sin(a) * dist), Vector3.new(0, -400, 0), params)
-		if hit and hit.Normal.Y > 0.94 and hit.Material ~= Enum.Material.Water then
-			return hit.Position
+		if hit and hit.Normal.Y > 0.94 and hit.Material ~= Enum.Material.Water and math.abs(hit.Position.Y - home.Y) < 4 then
+			local clear = true
+			for _, part in Workspace:GetPartBoundsInRadius(hit.Position, RunRules.PORTAL_RADIUS - 2, standing) do
+				clear = clear and not part.CanCollide
+			end
+			if clear then
+				return hit.Position
+			end
 		end
 	end
 	return home + Vector3.new(0, 0, RunRules.PORTAL_MIN_DIST + 10)

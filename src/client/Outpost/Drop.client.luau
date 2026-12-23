@@ -20,7 +20,7 @@
 	| 0 - 2.4      | EXIT          | 22 -> 46 mm, just under the keel          | outside: it bursts out, the tilt after it finds the planet |
 	| 2.4 - 4.6    | PASS          | 24 -> 45 mm, fixed beside the path   | it tears past the lens and dwindles toward the light |
 	| 4.6 - 7.2    | ENTRY         | 27 -> 31 mm, close alongside, pushing in  | thin air streaks by, the shield lights up; WHITE FLASH |
-	| 7.2 - 9.8    | BEACH         | 48 -> 35 mm at a soldier's eye height  | looking up as it burns in, tilting down with it to the surf line |
+	| 7.2 - 9.8    | BEACH         | 32 -> 23 mm at a soldier's eye height  | looking up as it burns in, tilting down with it to the surf line |
 	| 9.8 - 10.25  | SLAM (0.35x)  | 44 -> 32 mm low, punch-in                       | flash, shockwave, dirt hangs in the air    |
 	| 10.25 - 11.4 | HATCH         | 35 mm three-quarters, focus on the hatch  | steam, then the canopy eject (0.5x)        |
 	| 11.4 - 12.3  | BOOTS         | 43 mm at ground level, shallow focus      | he drops into frame: only his boots        |
@@ -160,7 +160,11 @@ end
 local STAGE_AT = Vector3.new(0, 6000, 0) -- where the space stage hangs: clear of the map and of the ship room at 1000
 -- the beach camera: a soldier's eyes, off to one side of the landing spot
 local function BEACH_CAM(spot: CFrame): Vector3
-	return spot.Position + spot.LookVector * 112 + spot.RightVector * 44 + Vector3.yAxis * 1.9
+	local at = spot:PointToWorldSpace(DropFilm.BEACH)
+	local params = RaycastParams.new()
+	params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { Workspace.Terrain }
+	local hit = Workspace:Raycast(at + Vector3.yAxis * 30, Vector3.yAxis * -60, params)
+	return Vector3.new(at.X, (if hit then hit.Position.Y else spot.Position.Y) + 1.9, at.Z)
 end
 
 local function lowQuality(): boolean
@@ -721,7 +725,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			ride = PodRide(fx, lane, lowQuality())
 			Lighting.ClockTime, Lighting.GeographicLatitude = baseClock, baseLatitude
 			-- the war on the horizon behind the landing: standing smoke columns, each lit from below by its fire
-			for _, spec in { { -330, -210, 26 }, { -430, 40, 34 }, { -300, 250, 22 } } do
+			for _, spec in { { -190, -340, 26 }, { -60, -430, 34 }, { 170, -330, 22 } } do -- ships, burning out at sea
 				local foot = ground + front * spec[1] + right * spec[2]
 				for _, b in { { 7, 1, 2.6, Color3.fromRGB(30, 28, 33), Color3.fromRGB(52, 48, 56), 0, 0.25 }, { 1.1, 0.8, 1, Color3.fromRGB(255, 120, 40), Color3.fromRGB(120, 40, 15), 1, 0.45 } } do
 					local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")

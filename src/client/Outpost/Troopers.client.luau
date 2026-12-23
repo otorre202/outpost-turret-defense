@@ -128,7 +128,7 @@ local function pose(t: Trooper, dt: number, eye: Vector3)
 	local body = t.body or Stride.body(t.robot)
 	t.body = body
 	if body then
-		Stride.pose(body, dt)
+		Stride.pose(body, dt, t.robot:GetAttribute("Stance") :: string?)
 	end
 end
 

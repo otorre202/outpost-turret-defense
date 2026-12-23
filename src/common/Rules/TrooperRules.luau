@@ -17,6 +17,11 @@ TrooperRules.SPACE = 7 -- studs it keeps from the next one
 -- Hit by a player: it may spring aside, which also breaks its aim. Elites don't.
 TrooperRules.DODGE, TrooperRules.DODGE_REST = 0.55, 2.6 -- chance, and seconds before it can again
 TrooperRules.DODGE_FAR, TrooperRules.DODGE_TIME = 9, 0.42
+TrooperRules.COVER_FAR = 34 -- studs it will run to get behind something between bursts
+TrooperRules.COVER_STAY = 2 -- bursts from behind the same thing, then it moves on
+TrooperRules.COVER_LOW = 4.5 -- studs: it kneels behind anything lower
+TrooperRules.KNEEL = 0.9 -- how far down that is; MoveRules' crouch
+local COVER_GAP, COVER_BACK = 2.4, 3 -- between it and the cover; the most ground it gives up for one
 
 local FLAT = Vector3.new(1, 0, 1)
 
@@ -34,6 +39,32 @@ function TrooperRules.dodge(from: Vector3, prey: Vector3, side: number): Vector3
 	local to = (prey - from) * FLAT
 	local across = if to.Magnitude > 0.1 then to.Unit:Cross(Vector3.yAxis) else Vector3.xAxis
 	return from + across * TrooperRules.DODGE_FAR * side
+end
+
+export type Box = { at: CFrame, size: Vector3 }
+export type Cover = { index: number, spot: Vector3, low: boolean }
+
+-- Something to hide behind from `prey` that doesn't cost it ground: near, and nearer to its prey is better.
+-- taken: boxes (by index) other troopers are behind or running to.
+function TrooperRules.cover(from: Vector3, prey: Vector3, boxes: { Box }, taken: { [number]: any }): Cover?
+	local best: Cover?, bestCost = nil, math.huge
+	local away = ((from - prey) * FLAT).Magnitude
+	for i, box in boxes do
+		local out = (box.at.Position - prey) * FLAT
+		if taken[i] or out.Magnitude < 0.1 then
+			continue
+		end
+		local dir = out.Unit
+		local deep = math.abs(dir:Dot(box.at.RightVector)) * box.size.X / 2 + math.abs(dir:Dot(box.at.LookVector)) * box.size.Z / 2
+		local far = out.Magnitude + deep + COVER_GAP
+		local spot = prey + dir * far
+		local walk = ((spot - from) * FLAT).Magnitude
+		local cost = walk - (away - far) * 0.8
+		if far >= TrooperRules.RING - 4 and far <= TrooperRules.RANGE - 6 and far <= away + COVER_BACK and walk <= TrooperRules.COVER_FAR and cost < bestCost then
+			best, bestCost = { index = i, spot = spot, low = box.size.Y < TrooperRules.COVER_LOW }, cost
+		end
+	end
+	return best
 end
 
 -- The same goal, moved off any of the others (positions) it would end up beside.

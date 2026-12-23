@@ -103,10 +103,12 @@ end
 
 -- Ground camera tracks the shield, then leads down to show the landing zone.
 -- Blend angles, since height interpolation loses the pod near the horizon.
+DropFilm.BEACH = Vector3.new(78, 0, 4) -- where it stands, from the landing spot (its right, its back): the pod comes down before the sun and the sea
+DropFilm.BEACH_FAR = DropFilm.BEACH.Magnitude
 function DropFilm.beachLens(height: number): (number, number)
 	local descend = 1 - smooth(12, 190, height)
 	local lead = 3 + 5 * smooth(5, 65, height)
-	return math.atan2(height + 6 - 1.9 - lead, 120), 48 - 13 * descend
+	return math.atan2(height + 6 - 1.9 - lead, DropFilm.BEACH_FAR), 32 - 9 * descend
 end
 
 -- The camera at story time s, in stage space. mm is a full-frame lens; hand is handheld drift in degrees.

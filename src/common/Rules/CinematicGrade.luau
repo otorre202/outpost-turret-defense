@@ -32,10 +32,10 @@ local SPACE = { Ambient = Color3.fromRGB(13, 16, 26), OutdoorAmbient = Color3.fr
 
 -- Inside the Long Watch the room's own lamps do the work: no sun, a dim fill. ShipLight uses it while you walk around.
 CinematicGrade.INDOORS = table.freeze({
-	Ambient = Color3.fromRGB(70, 75, 88), OutdoorAmbient = Color3.fromRGB(70, 75, 88), Brightness = 0, ColorShift_Top = Color3.new(), ColorShift_Bottom = Color3.new(),
-	EnvironmentSpecularScale = 0.45, EnvironmentDiffuseScale = 0.3,
+	Ambient = Color3.fromRGB(22, 27, 38), OutdoorAmbient = Color3.fromRGB(22, 27, 38), Brightness = 0, ColorShift_Top = Color3.new(), ColorShift_Bottom = Color3.new(),
+	EnvironmentSpecularScale = 0.6, EnvironmentDiffuseScale = 0.12,
 }) :: { [string]: any }
-CinematicGrade.INDOOR_EXPOSURE = -0.55 -- added to the map's
+CinematicGrade.INDOOR_EXPOSURE = -0.6 -- added to the map's
 
 local COLD = Color3.fromRGB(232, 238, 255)
 local NEUTRAL = Color3.fromRGB(252, 250, 248)

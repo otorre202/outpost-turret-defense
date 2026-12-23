@@ -62,7 +62,7 @@ end
 
 -- uploaded 2026-12-22 from Assets/Vanguard_DropBay/textures
 local MAPS: { [string]: string } = {
-	Painted = "rbxassetid://71084496724942",
+	Painted = "rbxassetid://99632340692125", -- v02, a third of the grime (2026-12-22)
 	Bare = "rbxassetid://111646220440377",
 	Hazard = "rbxassetid://92090184244418",
 }
@@ -265,17 +265,17 @@ function Build.build(kitRoot: Instance): (Model, string)
 	local down = CFrame.Angles(-math.pi / 2, 0, 0)
 	local WHITE, AMBER, CYAN = Color3.fromRGB(255, 240, 222), Color3.fromRGB(255, 138, 40), Color3.fromRGB(70, 200, 255)
 	for _, z in { 24, 8, -8 } do
-		light("SpotLight", CFrame.new(0, 18.4, z) * down, WHITE, 52, 2.6, 150, z == 8)
+		light("SpotLight", CFrame.new(0, 18.4, z) * down, Color3.fromRGB(200, 222, 255), 52, 0.8, 150, z == 8)
 	end
 	for _, s in { -1, 1 } do
-		light("SpotLight", CFrame.lookAt(Vector3.new(s * 6.5, 17, -1), Vector3.new(s * 11.5, 5, -17)), Color3.fromRGB(255, 222, 180), 34, 3.6, 62, true) -- the pods are the heroes
-		light("SpotLight", CFrame.lookAt(Vector3.new(s * 19.5, 14.5, -8), Vector3.new(s * 29, 5.5, -8)), WHITE, 26, 5, 100)
-		light("PointLight", CFrame.new(s * 27.6, 8.3, -8), WHITE, 11, 2) -- under the cabinets
+		light("SpotLight", CFrame.lookAt(Vector3.new(s * 6.5, 17, -1), Vector3.new(s * 11.5, 5, -17)), Color3.fromRGB(255, 222, 180), 34, 1.7, 62, true) -- the pods are the heroes
+		light("SpotLight", CFrame.lookAt(Vector3.new(s * 19.5, 14.5, -8), Vector3.new(s * 29, 5.5, -8)), WHITE, 26, 1.4, 100)
+		light("PointLight", CFrame.new(s * 27.6, 8.3, -8), WHITE, 11, 0.9) -- under the cabinets
 		light("PointLight", CFrame.new(s * 11.5, -4.5, -15), CYAN, 16, 2.2)
 		light("PointLight", CFrame.new(s * 13, 26, -22), Color3.fromRGB(215, 236, 255), 22, 2.5)
 		for _, z in { 16, 0, -16 } do
-			light("PointLight", CFrame.new(s * 25.2, 4.4, z), AMBER, 9, 1.4)
-			light("PointLight", CFrame.new(s * 22.6, 14, z), CYAN, 14, 1.5)
+			light("PointLight", CFrame.new(s * 25.2, 4.4, z), AMBER, 12, 2.4)
+			light("PointLight", CFrame.new(s * 22.6, 14, z), CYAN, 17, 1.6)
 		end
 	end
 	light("SpotLight", CFrame.lookAt(Vector3.new(0, 14.5, 12), Vector3.new(0, 18.4, 0)), WHITE, 20, 5, 95) -- the ship's name

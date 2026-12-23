@@ -1,0 +1,99 @@
+--!strict
+-- How the Long Watch's deck crew move. Pure: seconds in, a pose out (joint degrees, as in DropActor).
+local DropActor = require(script.Parent.DropActor)
+local V = Vector3.new
+
+local Crew = {}
+export type Pose = DropActor.Pose
+
+local function wave(t: number, hz: number, shift: number?): number
+	return math.sin(2 * math.pi * hz * t + (shift or 0))
+end
+
+-- Standing easy: breathing, and the weight going from one leg to the other.
+function Crew.stand(t: number): Pose
+	local sway = wave(t, 0.07)
+	return {
+		Waist = V(1.5 * wave(t, 0.27), 3 * sway, 1.5 * sway), Neck = V(-1.5 * wave(t, 0.27), 0, 0),
+		LeftHip = V(4 + 2 * sway, 0, 0), RightHip = V(-3 + 2 * sway, 0, 0), LeftKnee = V(-6 - 3 * sway, 0, 0), RightKnee = V(-4 + 3 * sway, 0, 0),
+		LeftShoulder = V(4 + 2 * wave(t, 0.27), 0, -3), RightShoulder = V(4 - 2 * wave(t, 0.27), 0, 3), LeftElbow = V(16, 0, 0), RightElbow = V(16, 0, 0),
+	}
+end
+
+-- At a console: both hands on it, tapping in runs with a pause to read.
+function Crew.type(t: number): Pose
+	local pose = Crew.stand(t)
+	local busy = if t % 7 < 4.6 then 1 else 0
+	pose.Waist, pose.Neck = V(-9 + 1.2 * wave(t, 0.27), 5 * wave(t, 0.09), 0), V(-4, 14 * wave(t, 0.11), 0)
+	pose.LeftShoulder, pose.RightShoulder = V(44 + 5 * busy * wave(t, 3.1), 0, 5), V(44 + 5 * busy * wave(t, 2.7, 1), 0, -5)
+	pose.LeftElbow, pose.RightElbow = V(40 - 6 * busy * wave(t, 3.1), 0, 0), V(40 - 6 * busy * wave(t, 2.7, 1), 0, 0)
+	return pose
+end
+
+-- Seconds of each welding round: the arc burns, then he leans back and looks at it.
+Crew.WELD, Crew.ROUND = 2.4, 5.2
+function Crew.welding(t: number): boolean
+	return t % Crew.ROUND < Crew.WELD
+end
+function Crew.weld(t: number): Pose
+	local pose = Crew.stand(t)
+	local r = t % Crew.ROUND
+	local on = math.clamp(math.min(r + 0.25, Crew.WELD + 0.35 - r) / 0.35, 0, 1) -- 1 bent over the arc, 0 looking
+	pose.Waist, pose.Neck = V(-6 - 14 * on, 0, 0), V(-8 - 8 * on, 8 * (1 - on), 0)
+	pose.LeftShoulder, pose.LeftElbow = V(38, 0, 8), V(46, 0, 0)
+	pose.RightShoulder, pose.RightElbow = V(30 + 16 * on + on * wave(t, 1.3), 0, -6), V(58 - 14 * on, 0, 0)
+	return pose
+end
+
+-- The deck chief: waves you over to the pods. `calling` 0 to 1.
+function Crew.beckon(t: number, calling: number): Pose
+	local pose = Crew.stand(t)
+	local swing = wave(t, 1.1)
+	pose.RightShoulder = pose.RightShoulder:Lerp(V(112 + 10 * swing, 0, 14), calling)
+	pose.RightElbow = pose.RightElbow:Lerp(V(46 + 34 * swing, 0, 0), calling)
+	pose.LeftShoulder, pose.LeftElbow = pose.LeftShoulder:Lerp(V(8, 0, -14), calling), pose.LeftElbow:Lerp(V(60, 0, 0), calling)
+	return pose
+end
+
+Crew.STRIDE = 3.4 -- studs a full cycle covers, so the boots don't skate
+-- Walking: `along` in studs, `pace` 0 (standing) to 1, `load` 1 when carrying a crate in both arms.
+function Crew.walk(t: number, along: number, pace: number, load: number): Pose
+	local pose = Crew.stand(t)
+	local a = 2 * math.pi * along / Crew.STRIDE
+	local sin, cos = math.sin(a), math.cos(a)
+	local step: Pose = {
+		Waist = V(-3 + 7 * load, 6 * sin * (1 - load), 0), Neck = V(2, -5 * sin * (1 - load), 0),
+		LeftHip = V(3 + 26 * sin, 0, 0), RightHip = V(3 - 26 * sin, 0, 0),
+		LeftKnee = V(-19 - 17 * cos, 0, 0), RightKnee = V(-19 + 17 * cos, 0, 0),
+		LeftShoulder = V(-24 * sin, 0, 0), RightShoulder = V(24 * sin, 0, 0), LeftElbow = V(24, 0, 0), RightElbow = V(24, 0, 0),
+	}
+	for j, v in step do
+		pose[j] = (pose[j] or Vector3.zero):Lerp(v, pace)
+	end
+	for _, side in { "Left", "Right" } do
+		pose[side .. "Shoulder"] = pose[side .. "Shoulder"]:Lerp(V(34, 0, if side == "Left" then 4 else -4), load)
+		pose[side .. "Elbow"] = pose[side .. "Elbow"]:Lerp(V(56, 0, 0), load)
+	end
+	return pose
+end
+
+-- The loader's round between two places `far` studs apart: walk there with a crate, set it down, walk back, pick up.
+Crew.PACE, Crew.HANDS = 5.5, 2.6 -- studs a second, seconds at each end
+export type Trip = { along: number, back: boolean, pace: number, load: number, bend: number }
+function Crew.trip(t: number, far: number): Trip
+	local walk = far / Crew.PACE
+	local r = t % (2 * (walk + Crew.HANDS))
+	local back = r >= walk + Crew.HANDS
+	if back then
+		r -= walk + Crew.HANDS
+	end
+	if r < walk then
+		local along = Crew.PACE * r
+		return { along = if back then far - along else along, back = back, pace = math.clamp(math.min(r, walk - r) / 0.3, 0, 1), load = if back then 0 else 1, bend = 0 }
+	end
+	local u = (r - walk) / Crew.HANDS
+	local loaded = if back then u > 0.5 else u < 0.5 -- the crate changes hands at the bottom of the bend
+	return { along = if back then 0 else far, back = back, pace = 0, load = if loaded then 1 else 0, bend = math.sin(math.pi * u) }
+end
+
+return table.freeze(Crew)

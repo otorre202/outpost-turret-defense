@@ -8,7 +8,8 @@ export type Data = {
 	Score: number, -- lifetime score (was "Points")
 	XP: number,
 	Level: number,
-	TutorialDone: boolean,
+	TutorialDone: boolean, -- the training deploy is done, or was skipped
+	TrainingPaid: boolean, -- its points, paid when it starts
 	SeenIntro: boolean, -- set once the first capsule drop has landed (never on leaving mid-drop)
 	RunWave: number, -- from the wave game: kept in old saves, no longer used
 	BestWave: number,
@@ -31,6 +32,7 @@ ProfileTemplate.TEMPLATE = table.freeze({
 	XP = 0,
 	Level = 1,
 	TutorialDone = false,
+	TrainingPaid = false,
 	SeenIntro = false,
 	RunWave = 0,
 	BestWave = 0,

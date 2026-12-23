@@ -67,45 +67,28 @@ function Crew.downed(t: number, along: number): Pose
 	}
 end
 
-Crew.STRIDE = 3.4 -- studs a full cycle covers, so the boots don't skate
+Crew.STRIDE, Crew.SHORT = 3.4, 2.7 -- studs a full cycle covers, and with a load, so the boots don't skate
 -- Walking: `along` in studs, `pace` 0 (standing) to 1, `load` 1 when carrying a crate in both arms.
 function Crew.walk(t: number, along: number, pace: number, load: number): Pose
 	local pose = Crew.stand(t)
-	local a = 2 * math.pi * along / Crew.STRIDE
+	local a = 2 * math.pi * along / (Crew.STRIDE + (Crew.SHORT - Crew.STRIDE) * load)
 	local sin, cos = math.sin(a), math.cos(a)
+	local swing = 26 - 6 * load
 	local step: Pose = {
-		Waist = V(-3 + 7 * load, 6 * sin * (1 - load), 0), Neck = V(2, -5 * sin * (1 - load), 0),
-		LeftHip = V(3 + 26 * sin, 0, 0), RightHip = V(3 - 26 * sin, 0, 0),
+		-- the chest turns against the hips and rides over the standing leg; under a load it leans back and rolls instead
+		Waist = V(-4 + 9 * load + 1.5 * math.cos(2 * a), 6 * sin * (1 - load), (1.5 + 2 * load) * sin), Neck = V(2 - 4 * load, -5 * sin * (1 - load), -1.5 * sin),
+		LeftHip = V(3 + swing * sin, 0, 0), RightHip = V(3 - swing * sin, 0, 0),
 		LeftKnee = V(-19 - 17 * cos, 0, 0), RightKnee = V(-19 + 17 * cos, 0, 0),
-		LeftShoulder = V(-24 * sin, 0, 0), RightShoulder = V(24 * sin, 0, 0), LeftElbow = V(24, 0, 0), RightElbow = V(24, 0, 0),
+		LeftShoulder = V(-24 * sin, 0, 0), RightShoulder = V(24 * sin, 0, 0), LeftElbow = V(26 - 10 * sin, 0, 0), RightElbow = V(26 + 10 * sin, 0, 0),
 	}
+	for side, down in { Left = -cos, Right = cos } do -- the boot that carries him lies flat; the other hangs, toes up
+		local flat = math.clamp(0.5 + 1.2 * down, 0, 1)
+		step[side .. "Ankle"] = V(math.clamp(-(step[side .. "Hip"].X + step[side .. "Knee"].X), -25, 40) * flat + 6 * (1 - flat), 0, 0)
+	end
 	for j, v in step do
 		pose[j] = (pose[j] or Vector3.zero):Lerp(v, pace)
 	end
-	for _, side in { "Left", "Right" } do
-		pose[side .. "Shoulder"] = pose[side .. "Shoulder"]:Lerp(V(34, 0, if side == "Left" then 4 else -4), load)
-		pose[side .. "Elbow"] = pose[side .. "Elbow"]:Lerp(V(56, 0, 0), load)
-	end
 	return pose
-end
-
--- The loader's round between two places `far` studs apart: walk there with a crate, set it down, walk back, pick up.
-Crew.PACE, Crew.HANDS = 5.5, 2.6 -- studs a second, seconds at each end
-export type Trip = { along: number, back: boolean, pace: number, load: number, bend: number }
-function Crew.trip(t: number, far: number): Trip
-	local walk = far / Crew.PACE
-	local r = t % (2 * (walk + Crew.HANDS))
-	local back = r >= walk + Crew.HANDS
-	if back then
-		r -= walk + Crew.HANDS
-	end
-	if r < walk then
-		local along = Crew.PACE * r
-		return { along = if back then far - along else along, back = back, pace = math.clamp(math.min(r, walk - r) / 0.3, 0, 1), load = if back then 0 else 1, bend = 0 }
-	end
-	local u = (r - walk) / Crew.HANDS
-	local loaded = if back then u > 0.5 else u < 0.5 -- the crate changes hands at the bottom of the bend
-	return { along = if back then 0 else far, back = back, pace = 0, load = if loaded then 1 else 0, bend = math.sin(math.pi * u) }
 end
 
 return table.freeze(Crew)

@@ -11,9 +11,10 @@ local Workspace = game:GetService("Workspace")
 local Rules = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules")
 local Crew = require(Rules:WaitForChild("Crew"))
 local DropActor = require(Rules:WaitForChild("DropActor"))
+local Loader = require(Rules:WaitForChild("Loader"))
 local PlanetLayers = require(script.Parent:WaitForChild("PlanetLayers"))
 local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
-local TurretLook = require(ReplicatedStorage.Shared:WaitForChild("TurretLook"))
+local TurretBay = require(script.Parent:WaitForChild("TurretBay"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio")) :: any
 local player = Players.LocalPlayer
@@ -162,28 +163,6 @@ local function crew()
 	-- the deck chief at the foot of the stairs, waving you over
 	local chief = hand(Color3.fromRGB(255, 196, 70), false)
 	local calling = 0
-	-- the loader, bringing crates to the bench
-	local loader = hand(Color3.fromRGB(150, 160, 110), true)
-	local from, to = V(21.4, 0, 17), V(22.6, 0, -3.4)
-	local far = (to - from).Magnitude
-	local crate: { { BasePart | CFrame } } = {}
-	local props = (ship :: Model):FindFirstChild("Props")
-	local first = props and props:FindFirstChild("Crate_Olive") :: BasePart?
-	if props and first then
-		for _, name in { "Crate_Olive", "Crate_Dark", "Crate_Steel" } do
-			for _, p in props:GetChildren() do
-				if p.Name == name and p:IsA("BasePart") and (p.Position - first.Position).Magnitude < 1.6 then
-					local c = p:Clone()
-					prop(c)
-					c.Size *= 0.46
-					local rel = first.CFrame:ToObjectSpace(p.CFrame)
-					c.Parent = room
-					table.insert(crate, { c, rel.Rotation + rel.Position * 0.46 })
-					break
-				end
-			end
-		end
-	end
 	table.insert(steps, function(t, dt)
 		if tech then
 			pose(tech, CFrame.new(-23.6, 0, -23.4) * CFrame.Angles(0, math.pi / 2, 0), Crew.type(t), 0, dt)
@@ -194,28 +173,126 @@ local function crew()
 			calling += ((if near and t % 11 < 3.4 then 1 else 0) - calling) * math.min(1, dt * 5)
 			pose(chief, CFrame.new(-6.6, 0, -1.2) * CFrame.Angles(0, math.rad(186), 0), Crew.beckon(t, calling), 1, dt)
 		end
-		if loader then
-			local trip = Crew.trip(t, far)
-			local at = from:Lerp(to, trip.along / far)
-			local goal = if trip.back then from else to
-			local p = Crew.walk(t, trip.along, trip.pace, trip.load)
-			p.Waist += V(-34 * trip.bend, 0, 0)
-			p.LeftHip += V(30 * trip.bend, 0, 0)
-			p.RightHip += V(30 * trip.bend, 0, 0)
-			p.LeftKnee += V(-46 * trip.bend, 0, 0)
-			p.RightKnee += V(-46 * trip.bend, 0, 0)
-			p.LeftAnkle, p.RightAnkle = V(16 * trip.bend, 0, 0), V(16 * trip.bend, 0, 0)
-			local way = (goal - at) * V(1, 0, 1)
-			local facing = if way.Magnitude > 0.1 then way.Unit else (if trip.back then (from - to).Unit else (to - from).Unit)
-			local stand = CFrame.lookAt(at, at + facing)
-			pose(loader, stand, p, 0.4, dt)
-			local hold = O * stand * CFrame.new(0, 2.75 - 1.5 * trip.bend, -1.55 - 0.5 * trip.bend) * CFrame.Angles(0, math.pi / 2, 0)
-			for _, c in crate do
-				local part = c[1] :: BasePart
-				part.CFrame = hold * (c[2] :: CFrame)
-				part.LocalTransparencyModifier = if trip.load > 0 then 0 else 1
+	end)
+end
+
+-- ===== the loader: out of the storeroom with a box, back in with another, for ever (Rules/Loader) =====
+local BOXES = { -- long, high, deep, against the crate on the deck; and its paint
+	{ V(0.46, 0.46, 0.46), Color3.fromRGB(58, 60, 42) },
+	{ V(0.38, 0.6, 0.48), Color3.fromRGB(58, 68, 80) },
+	{ V(0.5, 0.36, 0.5), Color3.fromRGB(150, 92, 34) },
+}
+local CRATE = V(3.75, 1.95, 2.35)
+type Box = { parts: { { BasePart | CFrame } }, size: Vector3 }
+
+-- A smaller brother of the crate that stands in the storeroom at `from`.
+local function smaller(from: CFrame, kind: number): Box
+	local scale = BOXES[kind][1] :: Vector3
+	local box: Box = { parts = {}, size = CRATE * scale }
+	local props = (ship :: Model):FindFirstChild("Props")
+	for _, src in if props then props:GetChildren() else {} do
+		if src:IsA("BasePart") and (src.Position - from.Position).Magnitude < 2.2 then
+			local p = src:Clone()
+			prop(p)
+			local rel = from:ToObjectSpace(src.CFrame)
+			local s = rel:VectorToObjectSpace(scale) -- the mesh lies turned in its frame
+			p.Size = src.Size * V(math.abs(s.X), math.abs(s.Y), math.abs(s.Z))
+			if p.Name == "Crate_Olive" then
+				p.Color = BOXES[kind][2] :: Color3
+			end
+			p.Parent = room
+			table.insert(box.parts, { p, rel.Rotation + rel.Position * scale - V(0, CRATE.Y * scale.Y / 2, 0) }) -- about its middle
+		end
+	end
+	return box
+end
+
+local function loader()
+	local man = hand(Color3.fromRGB(150, 160, 110), true)
+	local doors = (ship :: Model):FindFirstChild("Bay_Doors")
+	if not (man and doors) then
+		return
+	end
+	local boxes = {}
+	for kind = 1, Loader.KINDS do
+		boxes[kind] = smaller(O * CFrame.new(-34.3, 0, 12.4) * CFrame.Angles(0, -math.pi / 2, 0), kind)
+	end
+	local leaves: { { any } } = {}
+	for _, p in doors:GetChildren() do
+		local at = O:PointToObjectSpace((p :: BasePart).Position)
+		if p.Name:find("^Bay_Leaf") and at.X < 0 then
+			table.insert(leaves, { p, (p :: BasePart).CFrame, if at.Z > 8 then 1 else -1 })
+		end
+	end
+	local sound, thud = point(V(-28.5, 5, 8)), point(V(-24.6, 2, 22.8))
+	local was, moving, stood = 0, false, true
+	local FACE_IN = CFrame.Angles(0, math.pi / 2, 0)
+	table.insert(steps, function(t, dt)
+		local s = Loader.at(t)
+		if s.door ~= was then
+			for _, leaf in leaves do
+				leaf[1].CFrame = leaf[2] + O:VectorToWorldSpace(V(0, 0, leaf[3] * 3.15 * s.door))
+			end
+			if not moving then
+				SoundRecipes.play("ShipDoor", sound)
 			end
 		end
+		moving, was = s.door ~= was, s.door
+
+		local p = Crew.walk(t, s.along, s.pace, s.load)
+		local b = s.bend
+		p.Waist += V(-25 * b, 0, 0)
+		p.Neck += V(-10 * b, 0, 0)
+		for side, more in { Left = 38, Right = 30 } do -- one leg takes a little more of it
+			p[side .. "Hip"] += V(more * b, 0, 0)
+			p[side .. "Knee"] += V(-1.55 * more * b, 0, 0)
+			p[side .. "Ankle"] = (p[side .. "Ankle"] or Vector3.zero) + V(0.55 * more * b, 0, 0)
+		end
+		-- the boots stay where they are: the hips go back as the knees bend
+		local back = 0
+		for _, side in { "Left", "Right" } do
+			local thigh = math.rad(p[side .. "Hip"].X)
+			back += (0.834 * math.sin(thigh) + 0.758 * math.sin(thigh + math.rad(p[side .. "Knee"].X))) / 2 * (1 - s.pace)
+		end
+		local floor = CFrame.new(s.place) * CFrame.Angles(0, s.yaw, 0) * CFrame.new(0, 0, back)
+		local root = O * floor * CFrame.new(0, DropActor.reach(p), 0)
+
+		for kind, box in boxes do
+			local at: CFrame? = nil
+			for spot, k in s.pile do
+				if k == kind then
+					at = O * CFrame.new(Loader.SPOTS[spot]) * FACE_IN * CFrame.new(0, box.size.Y / 2, 0)
+				end
+			end
+			if s.inHand == kind then
+				local carried = root * CFrame.new(0, -0.15 + box.size.Y * 0.1, -0.95 - box.size.Z / 2)
+				local spot = O * CFrame.new(Loader.SPOTS[s.spot]) * FACE_IN * CFrame.new(0, box.size.Y / 2, 0)
+				local lift = 0.3 * math.sin(math.pi * s.held)
+				at = spot:Lerp(carried, s.held) + V(0, lift, 0)
+				if s.grip > 0 then
+					for i, side in { "Left", "Right" } do
+						local x = if i == 1 then -1 else 1
+						local want = root:PointToObjectSpace(at * V(x * (box.size.X / 2 + 0.36), -0.08, 0.12))
+						local shoulder, elbow = Loader.arm(x, p.Waist, want)
+						p[side .. "Shoulder"] = p[side .. "Shoulder"]:Lerp(shoulder, s.grip)
+						p[side .. "Elbow"] = p[side .. "Elbow"]:Lerp(elbow, s.grip)
+					end
+				end
+			end
+			for _, part in box.parts do
+				local q = part[1] :: BasePart
+				q.LocalTransparencyModifier = if at then 0 else 1
+				if at then
+					q.CFrame = at * (part[2] :: CFrame)
+				end
+			end
+		end
+		local standing = s.inHand == nil or s.held < 0.02
+		if standing and not stood then
+			SoundRecipes.play("BoxDown", thud)
+		end
+		stood = standing
+		pose(man, floor, p, if s.bend > 0 then 0 else 0.4, dt)
 	end)
 end
 
@@ -345,6 +422,21 @@ local function display()
 	end)
 end
 
+-- A pod collar's smaller brother, set in the deck: what every hologram stands in.
+local function collar(at: CFrame, scale: number)
+	local ring = find("Launch_Pits", "Release_Collar_Hull")
+	for _, name in { "Release_Collar_Hull", "Release_Collar_Plate", "Release_Collar_Dark" } do
+		local src = find("Launch_Pits", name)
+		if ring and src and (src.Position - ring.Position).Magnitude < 4 then
+			local p = src:Clone()
+			prop(p)
+			local rel = ring.CFrame:ToObjectSpace(src.CFrame)
+			p.Size *= scale
+			p.CFrame, p.Parent = O * at * CFrame.new(0, 0.3, 0) * (rel.Rotation + rel.Position * scale), room
+		end
+	end
+end
+
 -- ===== the landing zone, as a hologram =====
 local function hologram()
 	local ring = find("Launch_Pits", "Release_Collar_Hull")
@@ -353,17 +445,7 @@ local function hologram()
 		return
 	end
 	local at = CFrame.new(-13.5, 0, 8)
-	local SCALE = 0.5
-	for _, name in { "Release_Collar_Hull", "Release_Collar_Plate", "Release_Collar_Dark" } do -- a pod collar's smaller brother, set in the deck
-		local src = find("Launch_Pits", name)
-		if src and (src.Position - ring.Position).Magnitude < 4 then
-			local p = src:Clone()
-			prop(p)
-			local rel = ring.CFrame:ToObjectSpace(src.CFrame)
-			p.Size *= SCALE
-			p.CFrame, p.Parent = O * at * CFrame.new(0, 0.3, 0) * (rel.Rotation + rel.Position * SCALE), room
-		end
-	end
+	collar(at, 0.5)
 	local halo = find("Emissive_Trim", "Emissive_Collar_Cyan")
 	local rings: { BasePart } = {}
 	if halo then
@@ -413,24 +495,6 @@ local function hologram()
 		end
 		line.TextTransparency = if t % 1.6 < 1.2 then 0 else 0.6
 		lamp.Brightness = 1.5 + 0.25 * math.sin(t * 3)
-	end)
-end
-
--- ===== the Turret Workshop's doorway: your turret, projected, keeping watch =====
-local function workshop()
-	local look = TurretLook.build()
-	for _, p in look.parts do
-		for _, c in p:GetChildren() do
-			c:Destroy()
-		end
-		p.Material, p.Color, p.Transparency, p.CastShadow = Enum.Material.ForceField, CYAN, 0, false
-	end
-	look.model.Parent = room
-	local at = O * CFrame.new(26.2, 0.3, 8) * CFrame.Angles(0, math.rad(90), 0) -- facing the room
-	local lamp = Instance.new("PointLight")
-	lamp.Color, lamp.Range, lamp.Brightness, lamp.Parent = CYAN, 12, 1.4, point(V(24.8, 3, 8))
-	table.insert(steps, function(t)
-		TurretLook.pose(look, at, 1, 38 * math.sin(t * 0.5), -4, { 0, 0 })
 	end)
 end
 
@@ -725,7 +789,8 @@ signs()
 drone()
 display()
 hologram()
-workshop()
+loader()
+TurretBay.build({ room = room, origin = O, steps = steps, collar = collar, word = word :: any })
 machinery()
 room.Parent = ship
 

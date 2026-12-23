@@ -5,6 +5,7 @@
 -- time), or by leaving. A settled player stays aboard until the mission is over, while a partner may still be fighting.
 -- GameState attributes the clients read: Phase, Threat, RunTime (s), PortalWait (s until it can be called),
 --   PortalAt (Vector3, nil when there is none), PortalCharge (0 to PORTAL_HOLD), Paused.
+--   Drill (everyone down there is in training: an easy mission that nobody can lose).
 -- Player attributes while on a run: Haul, RunXP, RunXenite. Going down and being helped up: DownService.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -24,6 +25,8 @@ local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
 local DropService = require(script.Parent:WaitForChild("DropService"))
 local DownService = require(script.Parent:WaitForChild("DownService"))
 local TurretService = require(script.Parent:WaitForChild("TurretService"))
+local TrainingService = require(script.Parent:WaitForChild("TrainingService"))
+local TrainingRules = require(Shared.Rules:WaitForChild("TrainingRules"))
 local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
 local TurretSpot = require(Shared:WaitForChild("TurretSpot"))
 
@@ -39,6 +42,7 @@ local mission = 0 -- bumped when a mission starts or ends
 local elapsed = 0 -- unpaused seconds since the first landing
 local lastPortalClosed: number? = nil
 local charge = 0
+local drill: { TrainingRules.State }? = nil -- how far each of them is, while they are all in training
 
 local function phase(): string
 	return state:GetAttribute("Phase") :: string
@@ -46,6 +50,17 @@ end
 
 local function paused(): boolean
 	return state:GetAttribute("Paused") == true
+end
+
+local function threatNow(): number
+	return if drill then 1 else RunRules.threatAt(elapsed)
+end
+
+local function portalWait(): number
+	if drill and not TrainingRules.portalOpen(drill) then
+		return RunRules.PORTAL_UNLOCK
+	end
+	return RunRules.portalWait(if drill then elapsed + RunRules.PORTAL_UNLOCK else elapsed, if drill then nil else lastPortalClosed)
 end
 
 local function notifyAll(msg: string)
@@ -81,9 +96,10 @@ local function endMission()
 	mission += 1
 	table.clear(ready)
 	table.clear(beenDown)
-	elapsed, charge, lastPortalClosed = 0, 0, nil
+	elapsed, charge, lastPortalClosed, drill = 0, 0, nil, nil
 	RobotSpawner.clear()
 	TurretService.clear()
+	state:SetAttribute("Drill", nil)
 	state:SetAttribute("Paused", false)
 	state:SetAttribute("Threat", 1)
 	state:SetAttribute("RunTime", 0)
@@ -112,7 +128,7 @@ local function settle(player: Player, outcome: RunRules.Outcome, data: any?)
 	if not run or not save then
 		return
 	end
-	local threat = RunRules.threatAt(elapsed)
+	local threat = threatNow()
 	local payout = RunRules.settle(run, outcome, threat, save.Streak)
 	runs[player] = nil
 	beenDown[player] = true
@@ -141,9 +157,10 @@ local function onKilled(killer: Player?, elite: boolean)
 	if not killer or not run then
 		return
 	end
-	local worth = RunRules.addKill(run, GameConfig.KILL_REWARD.Trooper, RunRules.threatAt(elapsed), elite)
+	local worth = RunRules.addKill(run, GameConfig.KILL_REWARD.Trooper, threatNow(), elite)
 	showRun(killer)
 	Net.fireClient(killer, "PointsGained", worth, "Kill")
+	TrainingService.event(killer, "kill")
 end
 
 -- Somebody is up, or in a pod on the way down.
@@ -167,6 +184,9 @@ local function onHit(prey: Model, damage: number, from: Vector3)
 		return
 	end
 	Net.fireClient(player, "Hurt", from)
+	if drill then
+		damage = math.clamp(humanoid.Health - TrainingRules.FLOOR, 0, damage)
+	end
 	if damage < humanoid.Health or not canHelp(player) then
 		humanoid:TakeDamage(damage)
 		return
@@ -204,6 +224,7 @@ local function onPlaceTurret(player: Player, where: Vector3, facing: number)
 	local ok, at, why = TurretSpot.check(where, facing)
 	if ok then
 		TurretService.call(player, at)
+		TrainingService.event(player, "placed")
 	else
 		Net.fireClient(player, "UINotice", why .. ".")
 	end
@@ -269,6 +290,7 @@ local function extract()
 	closePortal()
 	for _, player in home do
 		settle(player, "extracted")
+		TrainingService.event(player, "home")
 		DownService.clear(player)
 		DropService.returnToShip(player)
 	end
@@ -282,8 +304,11 @@ local function onCallPortal(player: Player)
 	if not fighting(player) or phase() ~= "OnPlanet" or paused() then
 		return
 	end
-	local wait = RunRules.portalWait(elapsed, lastPortalClosed)
-	if wait > 0 then
+	local wait = portalWait()
+	if wait > 0 and drill then
+		Net.fireClient(player, "UINotice", "Finish this step first.")
+		return
+	elseif wait > 0 then
 		Net.fireClient(player, "UINotice", `The portal is ready in {math.ceil(wait)} seconds.`)
 		return
 	end
@@ -291,6 +316,9 @@ local function onCallPortal(player: Player)
 	state:SetAttribute("PortalCharge", 0)
 	state:SetAttribute("PortalAt", portalSpot())
 	state:SetAttribute("Phase", "Extracting")
+	for down in runs do
+		TrainingService.event(down, "portal")
+	end
 	notifyAll(`Portal opening! Reach it and hold it for {RunRules.PORTAL_HOLD} seconds.`)
 end
 
@@ -310,14 +338,14 @@ local function runMission(id: number)
 			waited *= (state:GetAttribute("QA_TimeScale") :: number?) or 1 -- QA only: run the mission clock faster
 		end
 		elapsed += waited
-		local now = RunRules.threatAt(elapsed)
+		local now = threatNow()
 		if now > threat then
 			notifyAll(`Threat level {now}`)
 		end
 		threat = now
 		state:SetAttribute("Threat", threat)
 		state:SetAttribute("RunTime", math.floor(elapsed))
-		state:SetAttribute("PortalWait", math.ceil(RunRules.portalWait(elapsed, lastPortalClosed)))
+		state:SetAttribute("PortalWait", math.ceil(portalWait()))
 
 		local team, players, holding = squad(), 0, false
 		for _, char in team do
@@ -325,7 +353,10 @@ local function runMission(id: number)
 			holding = holding or inPortal(char)
 		end
 		local surge = phase() == "Extracting"
-		local d = RunRules.director(threat, players, surge)
+		local d = RunRules.director(threat, players, surge and not drill)
+		if drill then
+			d.cap, d.every = TrainingRules.cap(drill), TrainingRules.EVERY
+		end
 		if players > 0 and elapsed >= nextSpawn then
 			nextSpawn = elapsed + d.every
 			if RobotSpawner.aliveCount() < d.cap then
@@ -350,6 +381,9 @@ local function onLanded(player: Player)
 		return
 	end
 	runs[player] = RunRules.newRun()
+	TrainingService.event(player, "landed")
+	drill = TrainingService.drill(Players:GetPlayers())
+	state:SetAttribute("Drill", if drill then true else nil)
 	TurretService.arm(player)
 	showRun(player)
 	player:SetAttribute("CurrentAmmo", player:GetAttribute("MaxAmmo"))
@@ -357,7 +391,9 @@ local function onLanded(player: Player)
 		mission += 1
 		elapsed = 0
 		state:SetAttribute("Phase", "OnPlanet")
-		notifyAll("Hold the beachhead. The portal can be called after 3 minutes.")
+		if not drill then
+			notifyAll("Hold the beachhead. The portal can be called after 3 minutes.")
+		end
 		task.spawn(runMission, mission)
 	end
 end
@@ -466,6 +502,7 @@ function PhaseService:Start()
 		player:GetAttributeChangedSignal("Aboard"):Connect(function()
 			if DropService.aboard(player) then
 				DownService.clear(player)
+				TrainingService.event(player, "back")
 				settle(player, "lost") -- back aboard with a run still open: the body was lost without dying
 				checkOver()
 			end

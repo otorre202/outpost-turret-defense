@@ -14,14 +14,16 @@ TurretLook.MUZZLE = Vector3.new(SPREAD, PIVOT + 0.43, -3.8) -- of the right gun,
 TurretLook.PIVOT = PIVOT
 
 type Piece = { part: BasePart, rel: CFrame }
-export type Look = { model: Model, base: { Piece }, head: { Piece }, guns: { { Piece } }, parts: { BasePart } }
+export type Look = { scale: number, model: Model, base: { Piece }, head: { Piece }, guns: { { Piece } }, parts: { BasePart } }
 
 local FRONT = CFrame.Angles(0, math.pi, 0) -- the meshes face +Z
 
-function TurretLook.build(): Look
+-- scale: 1 on the battlefield, less for the ship's holograms.
+function TurretLook.build(size: number?): Look
+	local whole = size or 1
 	local pod = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("DropCapsule") :: Model
 	local gun = ReplicatedStorage:WaitForChild("GunneryAssets"):WaitForChild("PlasmaMG")
-	local look: Look = { model = Instance.new("Model"), base = {}, head = {}, guns = { {}, {} }, parts = {} }
+	local look: Look = { scale = whole, model = Instance.new("Model"), base = {}, head = {}, guns = { {}, {} }, parts = {} }
 	look.model.Name = "TurretLook"
 	local function piece(from: Instance, name: string, scale: number, rel: (CFrame) -> CFrame, list: { Piece })
 		local src = from:FindFirstChild(name, true) :: BasePart
@@ -31,11 +33,12 @@ function TurretLook.build(): Look
 				c:Destroy()
 			end
 		end
-		p.Size, p.Transparency = src.Size * scale, 0
+		p.Size, p.Transparency = src.Size * scale * whole, 0
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
 		p.Parent = look.model
 		table.insert(look.parts, p)
-		table.insert(list, { part = p, rel = FRONT * rel(src.CFrame) })
+		local at = FRONT * rel(src.CFrame)
+		table.insert(list, { part = p, rel = at.Rotation + at.Position * whole })
 	end
 	local hull = (pod:FindFirstChild("Hull", true) :: BasePart).CFrame
 	for _, name in { "Hull", "Armor", "FuelGauge", "Door", "DoorDecals", "Shield" } do
@@ -69,7 +72,7 @@ function TurretLook.pose(look: Look, at: CFrame, up: number, yaw: number, pitch:
 	for _, p in look.base do
 		p.part.CFrame = at * p.rel
 	end
-	local head = at * CFrame.new(0, PIVOT - 3.6 * (1 - up), 0) * CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(pitch), 0, 0)
+	local head = at * CFrame.new(0, (PIVOT - 3.6 * (1 - up)) * look.scale, 0) * CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(pitch), 0, 0)
 	for _, p in look.head do
 		p.part.CFrame = head * p.rel
 	end

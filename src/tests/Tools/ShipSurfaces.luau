@@ -39,6 +39,7 @@ Surfaces.PIECES = {
 	Ceiling_Plate = { "LW_Hull", Color3.fromRGB(46, 48, 52) },
 	Rib_Plate = { "LW_Paint", Color3.fromRGB(48, 50, 54) },
 	Pressure_Door_Plate = { "LW_Paint", Color3.fromRGB(66, 66, 67) },
+	Bay_Leaf_Hazard = { "LW_Paint", Color3.fromRGB(160, 104, 24) }, -- the stripes need a UV map, which this mesh has not
 	Crate_Dark = { "MAT_Polymer", Color3.fromRGB(34, 35, 37) },
 	Rib_Dark = { "MAT_Polymer", Color3.fromRGB(30, 31, 33) },
 	Release_Collar_Dark = { "MAT_Polymer", Color3.fromRGB(30, 31, 33) },

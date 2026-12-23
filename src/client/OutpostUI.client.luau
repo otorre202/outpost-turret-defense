@@ -303,6 +303,7 @@ section("Battle HUD", function()
         threat(danger / 10, C.Heat:Lerp(C.Danger, danger / 10))
         phaseLabel.Text = if up then "YOUR PARTNER IS STILL DOWN THERE"
             elseif now == "Extracting" then string.format("HOLD THE PORTAL  %d / %d", num("PortalCharge", 0), PORTAL_HOLD)
+            elseif wait > 0 and state:GetAttribute("Drill") then "TRAINING"
             elseif wait > 0 then "PORTAL IN " .. clock(wait)
             else "PORTAL READY"
 
@@ -318,7 +319,7 @@ section("Battle HUD", function()
         pauseButton.Visible = not up and not dropping
     end
     updateHud()
-    for _, key in ipairs({"Phase", "Threat", "RunTime", "PortalWait", "PortalCharge", "Paused"}) do
+    for _, key in ipairs({"Phase", "Drill", "Threat", "RunTime", "PortalWait", "PortalCharge", "Paused"}) do
         state:GetAttributeChangedSignal(key):Connect(updateHud)
     end
     for _, key in ipairs({"Points", "Xenite", "Streak", "Level", "XP", "Aboard", "Dropping", "Haul", "RunXenite"}) do
@@ -460,7 +461,7 @@ section("Point Feedback", function()
     pointsRemote.OnClientEvent:Connect(function(amount, kind)
         if type(amount) ~= "number" or amount <= 0 then return end
         serial += 1
-        local caption = kind == "Kill" and "KILL BONUS" or "HIT"
+        local caption = if kind == "Kill" then "KILL BONUS" elseif kind == "Training" then "TRAINING POINTS" else "HIT"
         local card = H.new("Frame", "Point", feed, "Layout", {Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY, LayoutOrder = -serial})
         H.label(card, "Value", "+" .. tostring(math.floor(amount)) .. "  " .. caption, {tag = "Gold"})
         table.insert(active, card)

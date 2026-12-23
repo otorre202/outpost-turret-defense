@@ -85,64 +85,263 @@ function Build.frame(side: string, s: number): CFrame
 	return CFrame.new(unpack(a, 2, 13)):Lerp(CFrame.new(unpack(b, 2, 13)), math.clamp((s - a[1]) / 2, 0, 1))
 end
 
--- Swaps only the chutes of the standing ship for the ones in this import (Straight_Chute_v01, 2026-12-23); each new piece takes
--- its look from an old one of the same material. Returns how many were taken out and put in.
-function Build.chute(kitRoot: Instance): (number, number)
-	local ship = workspace:FindFirstChild("LongWatch") :: Model
-	local function ours(name: string): boolean
-		return name:match("^Chute_") ~= nil or name:match("^Emissive_Chute_") ~= nil or name:match("^Trench_Funnel_") ~= nil or name:match("^Belly_Exit") ~= nil
+-- Where a row of Layout.place stands: the middle of its mesh.
+local function middle(row: { any }): CFrame
+	local m = Layout.meshes[row[1]]
+	return Build.ORIGIN * CFrame.new(unpack(row, 2, 13)) * CFrame.new(m[3], m[4], m[5])
+end
+
+local function group(ship: Instance, name: string): Model
+	local g = ship:FindFirstChild(name)
+	if not g then
+		g = Instance.new("Model")
+		g.Name, g.Parent = name, ship
 	end
+	return g :: Model
+end
+
+-- Brings the standing ship in line with DropBayLayout: takes out what the layout no longer has and puts in what is new, from this
+-- import or from a piece the ship already has. Then run ShipSurfaces.apply. Returns how many came out and went in.
+function Build.sync(kitRoot: Instance): (number, number)
+	local ship = workspace:FindFirstChild("LongWatch") :: Model
 	local kit: { [string]: BasePart } = {}
 	for _, d in kitRoot:GetDescendants() do
 		local name = d.Name:gsub("%.%d+$", "") -- as in build
-		if d:IsA("BasePart") and Layout.meshes[name] and ours(name) then
+		if d:IsA("BasePart") and Layout.meshes[name] then
 			kit[name] = d
 		end
 	end
-	for name in Layout.meshes do
-		assert(kit[name] or not ours(name), "missing from the import: " .. name)
-	end
 	local fit = fitOf(kit)
-	local looks: { [string]: BasePart }, out, put = {}, 0, 0
+	local standing: { [string]: { BasePart } }, looks: { [string]: BasePart } = {}, {}
+	local owned = {} -- the groups the layout fills; the rest (pods, backdrop, crew) is left alone
+	for _, m in Layout.meshes do
+		owned[m[1]] = true
+	end
 	for _, d in ship:GetDescendants() do
-		if d:IsA("BasePart") and ours(d.Name) then
-			looks[d.Name:match("_(%a+)$") :: string] = d
-			d.Parent = nil
-			out += 1
+		if d:IsA("MeshPart") and d.Parent and owned[d.Parent.Name] then
+			d.Name = d.Name:gsub("%.%d+$", "") -- the chutes were put in under the importer's numbered names
+			standing[d.Name] = standing[d.Name] or {}
+			table.insert(standing[d.Name], d)
+			looks[d.Name:match("_(%a+)$") or ""] = d
 		end
 	end
+	local keep: { [BasePart]: boolean }, put = {}, 0
+	local new = {}
 	for _, row in Layout.place do
-		local src = kit[row[1]]
+		local at, found = middle(row).Position, false
+		for _, p in standing[row[1]] or {} do
+			if not keep[p] and (p.Position - at).Magnitude < 0.15 then
+				keep[p], found = true, true
+				break
+			end
+		end
+		if not found then
+			table.insert(new, row)
+		end
+	end
+	for _, row in new do
+		local m, src, own = Layout.meshes[row[1]], kit[row[1]], standing[row[1]]
+		local p: BasePart
 		if src then
-			local m = Layout.meshes[row[1]]
 			local look = looks[m[2]]
-			local p = src:Clone()
+			p = src:Clone()
 			p:ClearAllChildren()
 			p.Size = src.Size * fit.scale
 			p.Material, p.MaterialVariant, p.Color = look.Material, look.MaterialVariant, look.Color
-			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, look.CastShadow
 			for _, c in look:GetChildren() do
 				c:Clone().Parent = p
 			end
-			p.CFrame = Build.ORIGIN * CFrame.new(unpack(row, 2, 13)) * CFrame.new(m[3], m[4], m[5]) * fit.turn:Inverse() * src.CFrame.Rotation
-			p.Parent = ship:FindFirstChild(m[1])
-			put += 1
+			p.CFrame = middle(row) * fit.turn:Inverse() * src.CFrame.Rotation
+		else
+			local copy: BasePart? = nil
+			for _, other in Layout.place do -- a piece that stands where the layout has it, so its turn is known
+				for _, o in if other[1] == row[1] then own or {} else {} do
+					if not copy and keep[o] and (middle(other).Position - o.Position).Magnitude < 0.15 then
+						copy = o:Clone();
+						(copy :: BasePart).CFrame = middle(row) * middle(other):ToObjectSpace(o.CFrame)
+					end
+				end
+			end
+			assert(copy, "neither in the import nor in the ship: " .. row[1])
+			p = copy
+		end
+		p.Name = row[1]
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
+		p.CastShadow = p.Size.Magnitude > 6 and not NEON[m[2]]
+		p.Parent = group(ship, m[1])
+		put += 1
+	end
+	local out = 0
+	for _, list in standing do
+		for _, p in list do
+			if not keep[p] then
+				p:Destroy()
+				out += 1
+			end
 		end
 	end
 	return out, put
+end
+
+-- The hologram silhouettes for the turret bay, true to size, each with its pivot where the drawing had it (Outpost/TurretBay).
+function Build.holos(kitRoot: Instance): number
+	local kit: { [string]: BasePart } = {}
+	for _, d in kitRoot:GetDescendants() do
+		local name = d.Name:gsub("%.%d+$", "")
+		if d:IsA("BasePart") and Layout.meshes[name] then
+			kit[name] = d
+		end
+	end
+	local fit = fitOf(kit)
+	local home = ReplicatedStorage.Assets
+	local old = home:FindFirstChild("TurretHolos")
+	if old then
+		old:Destroy()
+	end
+	local folder, n = Instance.new("Folder"), 0
+	for name, src in kit do
+		local m = Layout.meshes[name]
+		if m[1] == "Holo" then
+			local p = src:Clone()
+			p:ClearAllChildren()
+			p.Name, p.Size, p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = name, src.Size * fit.scale, true, false, false, false, false
+			p.PivotOffset = (CFrame.new(m[3], m[4], m[5]) * fit.turn:Inverse() * src.CFrame.Rotation):Inverse()
+			p.Parent = folder
+			n += 1
+		end
+	end
+	folder.Name, folder.Parent = "TurretHolos", home
+	return n
+end
+
+-- What players stand on and bump into: { x, y, z (centre), size x, y, z }.
+function Build.solids(ship: Instance)
+	local old = ship:FindFirstChild("Collision")
+	if old then
+		old:Destroy()
+	end
+	local solid = group(ship, "Collision")
+	local function block(name: string, at: CFrame, size: Vector3)
+		local p = Instance.new("Part")
+		p.Name, p.Anchored, p.Transparency, p.Size, p.CFrame, p.CastShadow = name, true, 1, size, Build.ORIGIN * at, false
+		p.Material = Enum.Material.DiamondPlate -- metal footsteps
+		p.Parent = solid
+	end
+	local function box(name: string, x: number, y: number, z: number, sx: number, sy: number, sz: number)
+		block(name, CFrame.new(x, y, z), Vector3.new(sx, sy, sz))
+	end
+	box("Deck", 0, -1, 0, 60, 2, 64) -- solid over the trenches too: nobody may fall down the chute (owner, 2026-12-22)
+	for _, s in { -1, 1 } do
+		box("TrenchFence", s * 12, 6, -8.8, 13.6, 12, 0.6)
+		box("TrenchFence", s * 12, 6, -23.4, 13.6, 12, 0.6)
+		box("TrenchFence", s * 18.8, 6, -16, 0.6, 12, 14.4)
+		block("Slant", CFrame.new(s * 24.9, 16.2, 0) * CFrame.Angles(0, 0, s * math.pi / 4), Vector3.new(2, 14, 64))
+		for _, z in { 32, 16, 0, -16, -30.4 } do
+			box("Rib", s * 27.4, 6, z, 2.4, 12, 3.2)
+		end
+		box("Console", s * 26.6, 2, -23.6, 3.6, 4, 8.6)
+		box("StairRail", s * 3.4, 3, -5.6, 0.4, 8, 6.2)
+		box("PlatformRail", s * 4.6, 5, -9.4, 2.6, 8, 0.6)
+		-- the platform's open side, either side of the hatch bridge, and the pod itself
+		box("PlatformRail", s * 5.9, 5, -10.8, 0.5, 8, 2)
+		box("BridgeRail", s * 7.6, 6, -12.0, 4, 8, 0.4)
+		box("BridgeRail", s * 7.6, 6, -17.6, 4, 8, 0.4)
+		box("Bridge", s * 7.3, 2.9, -14.8, 4.4, 0.6, 5.2)
+		box("Pod", s * 12.4, 7, -16.4, 5.6, 14, 8) -- the bridge ends at the hatch
+	end
+	box("Wall", -29.4, 6, 0, 2, 12, 64) -- solid behind the loader's door too: crew only
+	-- the right wall, open at the turret bay (z 4.8 to 11.2), and the bay
+	box("Wall", 29.4, 6, -13.6, 2, 12, 36.8)
+	box("Wall", 29.4, 6, 21.6, 2, 12, 20.8)
+	box("Lintel", 29.4, 10.6, 8, 2, 2.8, 6.4)
+	box("BayDeck", 40, -1, 8, 22, 2, 30)
+	box("BayWall", 50.8, 6, 8, 2, 12, 30)
+	box("BayWall", 40, 6, -6, 22, 12, 2)
+	box("BayWall", 40, 6, 22, 22, 12, 2)
+	box("BayCeiling", 40, 13, 8, 22, 2, 30)
+	for _, z in { 0, 8, 16 } do
+		box("Stand", 45, 4, z, 5.6, 8, 5.6)
+	end
+	box("Aft", 0, 10, 33, 60, 20, 2)
+	box("Viewport", 0, 10, -33, 60, 20, 2)
+	box("WindowRail", 0, 3, -28.6, 48, 6, 0.6)
+	box("Ceiling", 0, 21.4, 0, 60, 2, 64)
+	box("Locker", -28.3, 6, -8, 2.2, 12, 13.6)
+	box("Bench", 27.7, 2, -8, 3.4, 4, 13.4)
+	box("Platform", 0, 1.6, -12.4, 11.4, 3.2, 7.8)
+	box("PlatformRail", 0, 6, -16.1, 11, 8, 0.4)
+	block("Stairs", CFrame.new(0, 1.15, -5.45) * CFrame.Angles(math.rad(28.2), 0, 0), Vector3.new(6.4, 0.6, 7.2)) -- a ramp under the steps
+end
+
+-- A dark box around it all, so no sky shows through the seams between panels.
+function Build.shell(ship: Instance)
+	local old = ship:FindFirstChild("OuterShell")
+	if old then
+		old:Destroy()
+	end
+	local shell = group(ship, "OuterShell")
+	local function dark(x: number, y: number, z: number, sx: number, sy: number, sz: number)
+		local p = Instance.new("Part")
+		p.Name, p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.Material, p.Color = "Dark", true, false, false, false, Enum.Material.SmoothPlastic, Color3.fromRGB(10, 11, 14)
+		p.Size, p.CFrame, p.Parent = Vector3.new(sx, sy, sz), Build.ORIGIN * CFrame.new(x, y, z), shell
+	end
+	dark(0, 48, 0.5, 78, 1, 73)
+	dark(0, 23, 37, 78, 51, 1)
+	dark(0, 34.5, -35.8, 78, 27, 1) -- above the window
+	dark(0, -2.6, 14, 78, 1, 46) -- under the deck, open over the trenches
+	dark(0, -2.6, -29.6, 78, 1, 13)
+	dark(0, -2.6, -16, 11, 1, 14.4)
+	for _, s in { -1, 1 } do
+		dark(s * 28.4, -2.6, -16, 19, 1, 14.4)
+	end
+	dark(-38.5, 23, 0.5, 1, 51, 73)
+	dark(38, 31, 0.5, 1, 35, 73) -- over the turret bay
+	dark(38, 5, -21.4, 1, 17, 29.4)
+	dark(38, 5, 29.8, 1, 17, 14.4)
+	dark(52, 5.5, 8, 1, 18, 32)
+	dark(45, 14.2, 8, 15, 1, 32)
+	dark(41, -1.6, 8, 23, 1, 32)
+	for _, z in { -7.2, 23.2 } do
+		dark(45, 5.5, z, 15, 18, 1)
+	end
+end
+
+-- The lamps of the turret bay and of the storeroom behind the loader's door.
+function Build.roomLights(ship: Instance)
+	local old = ship:FindFirstChild("RoomLights")
+	if old then
+		old:Destroy()
+	end
+	local lights = group(ship, "RoomLights")
+	local function lamp(kind: string, at: CFrame, color: Color3, range: number, brightness: number, angle: number?)
+		local p = Instance.new("Part")
+		p.Name, p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.Transparency, p.Size = "Light", true, false, false, false, 1, Vector3.one * 0.4
+		p.CFrame, p.Parent = Build.ORIGIN * at, lights
+		local l = Instance.new(kind) :: any
+		l.Color, l.Range, l.Brightness, l.Shadows = color, range, brightness, false
+		if angle then
+			l.Angle, l.Face = angle, Enum.NormalId.Front
+		end
+		l.Parent = p
+	end
+	for _, z in { 0, 8, 16 } do
+		lamp("SpotLight", CFrame.lookAt(Vector3.new(38, 10.8, z), Vector3.new(45, 2.5, z)), Color3.fromRGB(226, 236, 250), 20, 5, 80)
+		lamp("PointLight", CFrame.new(48.6, 7, z + 4), Color3.fromRGB(255, 176, 104), 11, 1.6) -- warm on the back wall
+	end
+	lamp("PointLight", CFrame.new(-33.5, 9, 8), Color3.fromRGB(255, 190, 120), 15, 2)
 end
 
 function Build.build(kitRoot: Instance): (Model, string)
 	local kit: { [string]: BasePart } = {}
 	for _, d in kitRoot:GetDescendants() do
 		local name = d.Name:gsub("%.%d+$", "") -- Blender numbers its copies: Rib_Hull.001
-		if d:IsA("BasePart") and Layout.meshes[name] and not kit[name] then
+		if d:IsA("BasePart") and Layout.meshes[name] and Layout.meshes[name][1] ~= "Holo" and not kit[name] then
 			kit[name] = d
 		end
 	end
 	local missing = {}
 	for name in Layout.meshes do
-		if not kit[name] then
+		if not kit[name] and Layout.meshes[name][1] ~= "Holo" then -- those are Build.holos'
 			table.insert(missing, name)
 		end
 	end
@@ -203,64 +402,8 @@ function Build.build(kitRoot: Instance): (Model, string)
 		end
 	end
 
-	-- what players stand on and bump into: { x, y, z (centre), size x, y, z, pitch in degrees }
-	local solid = group("Collision")
-	local function block(name: string, at: CFrame, size: Vector3)
-		local p = Instance.new("Part")
-		p.Name, p.Anchored, p.Transparency, p.Size, p.CFrame, p.CastShadow = name, true, 1, size, O * at, false
-		p.Material = Enum.Material.DiamondPlate -- metal footsteps
-		p.Parent = solid
-	end
-	local function box(name: string, x: number, y: number, z: number, sx: number, sy: number, sz: number)
-		block(name, CFrame.new(x, y, z), Vector3.new(sx, sy, sz))
-	end
-	box("Deck", 0, -1, 0, 60, 2, 64) -- solid over the trenches too: nobody may fall down the chute (owner, 2026-12-22)
-	for _, s in { -1, 1 } do
-		box("TrenchFence", s * 12, 6, -8.8, 13.6, 12, 0.6)
-		box("TrenchFence", s * 12, 6, -23.4, 13.6, 12, 0.6)
-		box("TrenchFence", s * 18.8, 6, -16, 0.6, 12, 14.4)
-		box("Wall", s * 29.4, 6, 0, 2, 12, 64)
-		block("Slant", CFrame.new(s * 24.9, 16.2, 0) * CFrame.Angles(0, 0, s * math.pi / 4), Vector3.new(2, 14, 64))
-		for _, z in { 32, 16, 0, -16, -30.4 } do
-			box("Rib", s * 27.4, 6, z, 2.4, 12, 3.2)
-		end
-		box("Console", s * 26.6, 2, -23.6, 3.6, 4, 8.6)
-		box("StairRail", s * 3.4, 3, -5.6, 0.4, 8, 6.2)
-		box("PlatformRail", s * 4.6, 5, -9.4, 2.6, 8, 0.6)
-		-- the platform's open side, either side of the hatch bridge, and the pod itself
-		box("PlatformRail", s * 5.9, 5, -10.8, 0.5, 8, 2)
-		box("BridgeRail", s * 7.6, 6, -12.0, 4, 8, 0.4)
-		box("BridgeRail", s * 7.6, 6, -17.6, 4, 8, 0.4)
-		box("Bridge", s * 7.3, 2.9, -14.8, 4.4, 0.6, 5.2)
-		box("Pod", s * 12.4, 7, -16.4, 5.6, 14, 8) -- the bridge ends at the hatch
-	end
-	box("Aft", 0, 10, 33, 60, 20, 2)
-	box("Viewport", 0, 10, -33, 60, 20, 2)
-	box("WindowRail", 0, 3, -28.6, 48, 6, 0.6)
-	box("Ceiling", 0, 21.4, 0, 60, 2, 64)
-	box("Locker", -28.3, 6, -8, 2.2, 12, 13.6)
-	box("Bench", 27.7, 2, -8, 3.4, 4, 13.4)
-	box("Platform", 0, 1.6, -12.4, 11.4, 3.2, 7.8)
-	box("PlatformRail", 0, 6, -16.1, 11, 8, 0.4)
-	block("Stairs", CFrame.new(0, 1.15, -5.45) * CFrame.Angles(math.rad(28.2), 0, 0), Vector3.new(6.4, 0.6, 7.2)) -- a ramp under the steps
-
-	-- a dark box around it all, so no sky shows through the seams between panels
-	local shell = group("OuterShell")
-	local function dark(x: number, y: number, z: number, sx: number, sy: number, sz: number)
-		local p = Instance.new("Part")
-		p.Name, p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.Material, p.Color = "Dark", true, false, false, false, Enum.Material.SmoothPlastic, Color3.fromRGB(10, 11, 14)
-		p.Size, p.CFrame, p.Parent = Vector3.new(sx, sy, sz), O * CFrame.new(x, y, z), shell
-	end
-	dark(0, 48, 0.5, 78, 1, 73)
-	dark(0, 23, 37, 78, 51, 1)
-	dark(0, 34.5, -35.8, 78, 27, 1) -- above the window
-	dark(0, -2.6, 14, 78, 1, 46) -- under the deck, open over the trenches
-	dark(0, -2.6, -29.6, 78, 1, 13)
-	dark(0, -2.6, -16, 11, 1, 14.4)
-	for _, s in { -1, 1 } do
-		dark(s * 38, 23, 0.5, 1, 51, 73)
-		dark(s * 28.4, -2.6, -16, 19, 1, 14.4)
-	end
+	Build.solids(ship)
+	Build.shell(ship)
 
 	-- arrival spots (DropService): face the pods
 	for i, x in { -5, 5 } do
@@ -328,6 +471,8 @@ function Build.build(kitRoot: Instance): (Model, string)
 	light("SpotLight", CFrame.lookAt(Vector3.new(0, 14.5, 12), Vector3.new(0, 18.4, 0)), WHITE, 20, 5, 95) -- the ship's name
 	light("PointLight", CFrame.new(26, 5.6, -3.8), Color3.fromRGB(255, 170, 90), 8, 1.6) -- the bench lamp
 
+	Build.roomLights(ship)
+
 	-- cold steam off the collars, a slow weld on the bench
 	local function emit(name: string, at: CFrame, size: Vector3, props: { [string]: any })
 		local p = Instance.new("Part")
@@ -348,7 +493,7 @@ function Build.build(kitRoot: Instance): (Model, string)
 		Color = ColorSequence.new(Color3.fromRGB(255, 214, 140), Color3.fromRGB(255, 120, 30)), LightEmission = 1, Brightness = 5, Orientation = Enum.ParticleOrientation.VelocityParallel, Squash = NumberSequence.new(-2.4), Size = NumberSequence.new(0.12, 0) })
 
 	-- stations: one prompt each; the client decides what opens
-	for _, st in { { "WeaponsLocker", "Open Gun Locker", -26.6, -8 }, { "Gunsmith", "Weaponsmith", 25.6, -8 }, { "TurretWorkshop", "Turret Workshop", 27, 8 } } do
+	for _, st in { { "WeaponsLocker", "Open Gun Locker", -26.6, -8 }, { "Gunsmith", "Upgrade Weapon", 25.6, -8 }, { "TurretWorkshop", "Turret Workshop", 36, 8 } } do
 		local a = Instance.new("Part")
 		a.Name, a.Anchored, a.CanCollide, a.CanQuery, a.CanTouch, a.Transparency, a.Size = st[1] :: string, true, false, false, false, 1, Vector3.one
 		a.CFrame = O * CFrame.new(st[3] :: number, 4.5, st[4] :: number)

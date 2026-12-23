@@ -18,10 +18,28 @@ TurretRules.FALL = 3 -- the pod is on its way
 TurretRules.RISE = 1.4 -- the guns come up out of it
 TurretRules.COOLDOWN = 90 -- before a destroyed one can be called again
 
+-- Turret Workshop upgrades: what a level adds. They cost points, and Xenite from the third level (ship loop spec, "Stakes").
+TurretRules.MAX_LEVEL = 5
+TurretRules.UPGRADES = table.freeze({
+	Damage = table.freeze({ base = TurretRules.DAMAGE, step = 2 }), -- a bolt
+	Health = table.freeze({ base = TurretRules.HEALTH, step = 50 }),
+	Recall = table.freeze({ base = TurretRules.COOLDOWN, step = -9 }), -- seconds before a lost one can be called again
+})
+
 TurretRules.HOME = 45 -- studs from your landing zone
 TurretRules.SLOPE = 20
 TurretRules.REACH = 26 -- how far from yourself you can place it
 TurretRules.APART = 8 -- studs between two turrets
+
+function TurretRules.stat(name: string, level: number): number
+	local info = TurretRules.UPGRADES[name]
+	return info.base + info.step * level
+end
+
+-- Points and Xenite for the next level up from this one.
+function TurretRules.price(level: number): (number, number)
+	return math.floor(150 * 1.6 ^ level), math.max(0, level - 1) * 2
+end
 
 -- Where the sweep looks, `t` seconds after it came online.
 function TurretRules.sweep(t: number): number

@@ -40,6 +40,9 @@ local function mirror(player: Player)
 	for stat, attr in UPGRADE_ATTRS do
 		player:SetAttribute(attr, d.Weapons.PlasmaMG[stat])
 	end
+	for stat, level in d.Turrets.LaserGun do
+		player:SetAttribute("Turret" .. stat, level)
+	end
 	player:SetAttribute("LookBlur", d.Look.Blur)
 	player:SetAttribute("LookMarks", d.Look.Marks)
 	player:SetAttribute("LookMusic", d.Look.Music)

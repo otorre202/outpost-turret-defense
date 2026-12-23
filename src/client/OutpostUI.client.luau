@@ -16,6 +16,7 @@ local pauseRemote = remotes:WaitForChild("SetPaused")
 local resultRemote = remotes:WaitForChild("RunResult")
 local Progression = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Progression"))
 local Marker = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("Marker"))
+local TurretRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("TurretRules"))
 local PORTAL_HOLD = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("RunRules")).PORTAL_HOLD
 local hitRemote = remotes:WaitForChild("HitConfirmed")
 local enemyRemote = remotes:WaitForChild("EnemyDamaged")
@@ -330,16 +331,18 @@ section("Battle HUD", function()
     end)
 end)
 
-section("Upgrade Menu", function()
-    local scrimGui = H.screen("UpgradeScrim", 29, Enum.ScreenInsets.None, sheet)
+-- A station's shop on the ship: a row per upgrade, opened at its bench (a ShipStation prompt). Returns its open/close toggle.
+-- Each row: { name, icon, text = () -> string, press = () -> () }. watch: the player attributes its words depend on.
+local function stationMenu(name, order, heading, station, rows, balanceText, watch)
+    local scrimGui = H.screen(name .. "Scrim", order - 1, Enum.ScreenInsets.None, sheet)
     local scrim = H.new("TextButton", "Scrim", scrimGui, "Scrim", {Size = UDim2.fromScale(1, 1), Text = "", AutoButtonColor = false})
-    local gui = H.screen("UpgradeMenu", 30, Enum.ScreenInsets.CoreUISafeInsets, sheet)
+    local gui = H.screen(name .. "Menu", order, Enum.ScreenInsets.CoreUISafeInsets, sheet)
     local root = H.new("Frame", "Root", gui, "Layout", {Size = UDim2.fromScale(1, 1)})
     H.consoleScale(root)
     local panel = H.new("Frame", "Panel", root, "Panel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(400, 220), Visible = false})
     H.list(panel, false, 12)
     local header = H.new("Frame", "Header", panel, "Layout", {Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 1})
-    local title = H.label(header, "Title", "WEAPON UPGRADES", {tag = "Title"})
+    local title = H.label(header, "Title", heading, {tag = "Title"})
     title.Position = UDim2.new(0, 0, 0.5, 0)
     title.AnchorPoint = Vector2.new(0, 0.5)
     local dialog
@@ -348,18 +351,13 @@ section("Upgrade Menu", function()
     close.Position = UDim2.new(1, 0, 0.5, 0)
     local scroll = H.new("ScrollingFrame", "Content", panel, "Scroll", {Size = UDim2.new(1, 0, 0, 150), LayoutOrder = 2, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar})
     local list = H.list(scroll, false, 12)
-    local damageButton, _, damageWord = H.button(scroll, "Damage", {text = "Damage  Lv 0  |  100 points", icon = "crosshairs", tag = "PrimaryButton", height = 44, onPress = function() damageRemote:FireServer() end})
-    damageButton.LayoutOrder = 1
-    local fireButton, _, fireWord = H.button(scroll, "FireRate", {text = "Fire rate  Lv 0  |  100 points", icon = "lightning-bolt", tag = "PrimaryButton", height = 44, onPress = function() fireRateRemote:FireServer() end})
-    fireButton.LayoutOrder = 2
-    local ammoButton, _, ammoWord = H.button(scroll, "Ammo", {text = "Max ammo  Lv 0  |  80 points", icon = "cube", tag = "PrimaryButton", height = 44, onPress = function() ammoRemote:FireServer() end})
-    ammoButton.LayoutOrder = 3
-    local reloadButton, _, reloadWord = H.button(scroll, "ReloadSpeed", {text = "Reload speed  Lv 0  |  80 points", icon = "arrow-rotate-right", tag = "PrimaryButton", height = 44, onPress = function() reloadRemote:FireServer() end})
-    reloadButton.LayoutOrder = 4
-    local balance = H.label(scroll, "Balance", "POINTS  0", {tag = "Gold", order = 0}) -- first, so a short phone screen shows it without scrolling
-    for _, row in {damageButton, fireButton, ammoButton, reloadButton} do -- equal-width rows
-        row.AutomaticSize = Enum.AutomaticSize.None
-        row.Size = UDim2.new(1, 0, 0, 44)
+    local balance = H.label(scroll, "Balance", "", {tag = "Gold", order = 0}) -- first, so a short phone screen shows it without scrolling
+    local words, first = {}, nil
+    for i, row in rows do
+        local button, _, word = H.button(scroll, row.name, {text = row.text(), icon = row.icon, tag = "PrimaryButton", order = i, height = 44, onPress = row.press})
+        button.AutomaticSize = Enum.AutomaticSize.None -- equal-width rows
+        button.Size = UDim2.new(1, 0, 0, 44)
+        words[i], first = word, first or button
     end
     local function resize()
         local size = root.AbsoluteSize
@@ -370,31 +368,32 @@ section("Upgrade Menu", function()
         panel.Size = UDim2.fromOffset(width, height)
         scroll.Size = UDim2.new(1, 0, 0, math.max(20, height - 24 - 44 - 12))
     end
-    local function updateUpgrades()
-        local salvage = pnum("Points", 0)
-        damageWord.Text = "Damage  Lv " .. math.floor(pnum("DamageLevel", 0)) .. "  |  " .. math.floor(pnum("DamageCost", 100)) .. " points"
-        fireWord.Text = "Fire rate  Lv " .. math.floor(pnum("FireRateLevel", 0)) .. "  |  " .. math.floor(pnum("FireRateCost", 100)) .. " points"
-        ammoWord.Text = "Max ammo  Lv " .. math.floor(pnum("AmmoLevel", 0)) .. "  |  " .. math.floor(pnum("AmmoCost", 80)) .. " points"
-        reloadWord.Text = "Reload speed  Lv " .. math.floor(pnum("ReloadLevel", 0)) .. "  |  " .. math.floor(pnum("ReloadCost", 80)) .. " points"
-        balance.Text = "POINTS  " .. math.floor(salvage)
+    local function update()
+        for i, row in rows do words[i].Text = row.text() end
+        balance.Text = balanceText()
         resize()
     end
     root:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
     list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resize)
-    for _, name in ipairs({"DamageLevel", "DamageCost", "FireRateLevel", "FireRateCost", "AmmoLevel", "AmmoCost", "ReloadLevel", "ReloadCost", "Points"}) do player:GetAttributeChangedSignal(name):Connect(updateUpgrades) end
-    dialog = H.dialog(panel, {scrim = scrim, first = damageButton, freeze = true, onOpen = function()
-        -- Free the mouse so the player can click upgrade buttons while seated at the turret (its first-person camera locks the cursor).
+    for _, attribute in watch do player:GetAttributeChangedSignal(attribute):Connect(update) end
+    noticeRemote.OnClientEvent:Connect(function(message) -- a refusal, said here: the radio line is behind the scrim
+        if not dialog.isOpen() then return end
+        balance.Text = tostring(message)
+        task.delay(2.5, update)
+    end)
+    dialog = H.dialog(panel, {scrim = scrim, first = first, freeze = true, onOpen = function()
+        -- Free the mouse so the player can click (the first-person camera locks the cursor).
         UserInputService.MouseBehavior = Enum.MouseBehavior.Default
         UserInputService.MouseIconEnabled = true
     end, onClose = function()
         -- GunClient decides whether the mouse is locked; forcing it here would fight that.
     end})
-    toggleUpgrades = function()
+    local function toggle()
         if not aboard() then return end
         if dialog.isOpen() then
             dialog.close()
         else
-            updateUpgrades()
+            update()
             dialog.open()
             local scale = Instance.new("UIScale")
             scale.Scale = 0.96
@@ -403,16 +402,49 @@ section("Upgrade Menu", function()
             task.delay(0.25, function() scale:Destroy() end)
         end
     end
-    for _, name in {"Aboard", "Dropping"} do
-        player:GetAttributeChangedSignal(name):Connect(function() if not aboard() and dialog.isOpen() then dialog.close() end end)
+    for _, attribute in {"Aboard", "Dropping"} do
+        player:GetAttributeChangedSignal(attribute):Connect(function() if not aboard() and dialog.isOpen() then dialog.close() end end)
     end
-    -- The Weaponsmith's bench on the ship opens the same menu.
     game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
-        local station = prompt.Parent
-        if not station or station.Name ~= "Gunsmith" or not station:HasTag("ShipStation") then return end
-        toggleUpgrades()
+        local at = prompt.Parent
+        if at and at.Name == station and at:HasTag("ShipStation") then toggle() end
     end)
-    updateUpgrades()
+    update()
+    return toggle
+end
+
+section("Upgrade Menu", function()
+    local function row(name, icon, word, level, cost, remote)
+        return {name = name, icon = icon, press = function() remote:FireServer() end, text = function()
+            return word .. "  Lv " .. math.floor(pnum(level, 0)) .. "  |  " .. math.floor(pnum(cost, 100)) .. " points"
+        end}
+    end
+    toggleUpgrades = stationMenu("Upgrade", 30, "WEAPON UPGRADES", "Gunsmith", {
+        row("Damage", "crosshairs", "Damage", "DamageLevel", "DamageCost", damageRemote),
+        row("FireRate", "lightning-bolt", "Fire rate", "FireRateLevel", "FireRateCost", fireRateRemote),
+        row("Ammo", "cube", "Max ammo", "AmmoLevel", "AmmoCost", ammoRemote),
+        row("ReloadSpeed", "arrow-rotate-right", "Reload speed", "ReloadLevel", "ReloadCost", reloadRemote),
+    }, function() return "POINTS  " .. math.floor(pnum("Points", 0)) end,
+    {"DamageLevel", "DamageCost", "FireRateLevel", "FireRateCost", "AmmoLevel", "AmmoCost", "ReloadLevel", "ReloadCost", "Points"})
+end)
+
+section("Turret Workshop", function()
+    local remote = remotes:WaitForChild("UpgradeTurret")
+    local function row(stat, icon, word, unit)
+        return {name = stat, icon = icon, press = function() remote:FireServer(stat) end, text = function()
+            local level = math.floor(pnum("Turret" .. stat, 0))
+            local now = word .. "  " .. TurretRules.stat(stat, level) .. unit
+            if level >= TurretRules.MAX_LEVEL then return now .. "  |  Max" end
+            local points, xenite = TurretRules.price(level)
+            return now .. " to " .. TurretRules.stat(stat, level + 1) .. unit .. "  |  " .. points .. " points" .. (if xenite > 0 then " + " .. xenite .. " Xenite" else "")
+        end}
+    end
+    stationMenu("Workshop", 32, "TURRET WORKSHOP", "TurretWorkshop", {
+        row("Damage", "crosshairs", "Damage", ""),
+        row("Health", "shield-check", "Armor", ""),
+        row("Recall", "arrow-rotate-right", "Replacement", " s"),
+    }, function() return "POINTS  " .. math.floor(pnum("Points", 0)) .. "   XENITE  " .. math.floor(pnum("Xenite", 0)) end,
+    {"TurretDamage", "TurretHealth", "TurretRecall", "Points", "Xenite"})
 end)
 
 section("Point Feedback", function()

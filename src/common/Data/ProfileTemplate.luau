@@ -18,6 +18,7 @@ export type Data = {
 	CareerPower: number,
 	LegacyImported: boolean,
 	Weapons: { PlasmaMG: { Damage: number, FireRate: number, Ammo: number, Reload: number } },
+	Turrets: { LaserGun: { [string]: number } }, -- workshop levels by name (TurretRules.UPGRADES)
 	Armor: { Durability: number, Current: number },
 	Purchases: { [string]: boolean },
 	Touch: { [string]: { number } }, -- phone buttons they moved (TouchRules)
@@ -39,6 +40,7 @@ ProfileTemplate.TEMPLATE = table.freeze({
 	CareerPower = 0,
 	LegacyImported = false,
 	Weapons = table.freeze({ PlasmaMG = table.freeze({ Damage = 0, FireRate = 0, Ammo = 0, Reload = 0 }) }),
+	Turrets = table.freeze({ LaserGun = table.freeze({ Damage = 0, Health = 0, Recall = 0 }) }),
 	Armor = table.freeze({ Durability = 0, Current = 0 }),
 	Purchases = table.freeze({}),
 	Touch = table.freeze({}),

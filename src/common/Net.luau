@@ -29,6 +29,7 @@ local REMOTES: { [string]: { unreliable: boolean? } } = {
 	UpgradeFireRate = {},
 	UpgradeAmmo = {},
 	UpgradeReloadSpeed = {},
+	UpgradeTurret = {}, -- client -> server: (a name from TurretRules.UPGRADES)
 	UINotice = {},
 	PointsGained = {},
 	HitConfirmed = {}, -- server -> shooter: (the enemy it hit)

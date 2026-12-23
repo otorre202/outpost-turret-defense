@@ -28,6 +28,11 @@ return function(Shared: any)
 			t.eq(w.Ammo, 0)
 			t.eq(w.Reload, 0)
 		end,
+		["TEMPLATE starts every turret upgrade at 0"] = function(t)
+			for name in require(Shared.Rules.TurretRules).UPGRADES :: any do
+				t.eq(T.TEMPLATE.Turrets.LaserGun[name], 0, name)
+			end
+		end,
 		["TEMPLATE starts a new player at level 1, tutorial not done, not imported"] = function(t)
 			t.eq(T.TEMPLATE.Level, 1)
 			t.eq(T.TEMPLATE.TutorialDone, false)

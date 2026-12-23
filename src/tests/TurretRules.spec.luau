@@ -36,5 +36,30 @@ return function(Shared: any)
 			t.eq(Rules.turn(50, 60, 0.1), 60)
 			t.eq(Rules.turn(0, -60, 0.1), -24)
 		end,
+		["without upgrades it is the turret it always was"] = function(t)
+			t.eq(Rules.stat("Damage", 0), Rules.DAMAGE)
+			t.eq(Rules.stat("Health", 0), Rules.HEALTH)
+			t.eq(Rules.stat("Recall", 0), Rules.COOLDOWN)
+		end,
+		["every level helps, up to twice the damage and health and half the wait"] = function(t)
+			for name, info in Rules.UPGRADES do
+				for level = 1, Rules.MAX_LEVEL do
+					t.ok((Rules.stat(name, level) - Rules.stat(name, level - 1)) * info.step > 0, `{name} {level}`)
+				end
+			end
+			t.ok(Rules.stat("Damage", Rules.MAX_LEVEL) <= 2 * Rules.DAMAGE)
+			t.ok(Rules.stat("Health", Rules.MAX_LEVEL) <= 2 * Rules.HEALTH)
+			t.ok(Rules.stat("Recall", Rules.MAX_LEVEL) >= Rules.COOLDOWN / 2)
+		end,
+		["prices climb, and Xenite is only asked for from the third level"] = function(t)
+			local last = 0
+			for level = 0, Rules.MAX_LEVEL - 1 do
+				local points, xenite = Rules.price(level)
+				t.ok(points > last, `level {level + 1}`)
+				t.eq(xenite > 0, level >= 2, `xenite for level {level + 1}`)
+				last = points
+			end
+			t.eq((Rules.price(0)), 150)
+		end,
 	}
 end

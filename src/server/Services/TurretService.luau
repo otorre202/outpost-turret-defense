@@ -1,7 +1,7 @@
 --!strict
 -- Turrets on the planet: the pod's fall, the watch, the bolts and the damage they take (spec v1 section 8, ship loop spec).
 -- PhaseService decides who may call one and when. A turret is a Model in Workspace.Turrets, tagged "Turret", with an unseen
--- body; clients draw the rest (Outpost/Turret.client) from its attributes: Born (server time), Health, Dead, and Target.
+-- body; clients draw the rest (Outpost/Turret.client) from its attributes: Born (server time), Health, MaxHealth, Dead, and Target.
 -- Player attribute TurretWait: 0 = you can call one, more = seconds until you can again, nil = not now (yours is standing).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +13,8 @@ local TurretRules = require(Shared:WaitForChild("Rules"):WaitForChild("TurretRul
 local Timing = require(Shared.Rules:WaitForChild("Timing"))
 local TurretLook = require(Shared:WaitForChild("TurretLook"))
 
+local DataService = require(script.Parent:WaitForChild("DataService"))
+
 local TurretService = {}
 
 local BOLT_SPEED = 550
@@ -22,7 +24,7 @@ local folder = Instance.new("Folder")
 folder.Name = "Turrets"
 folder.Parent = Workspace
 
-type Turret = { model: Model, body: BasePart, at: CFrame, owner: Player, warned: number, standing: boolean }
+type Turret = { model: Model, body: BasePart, at: CFrame, owner: Player, warned: number, standing: boolean, damage: number }
 local turrets: { [Model]: Turret } = {}
 
 local function wait(t: Turret, seconds: number): (boolean, number)
@@ -115,7 +117,7 @@ local function watch(t: Turret)
 			local to = chest(best)
 			local muzzle = (t.at * CFrame.Angles(0, math.rad(yaw), 0)):PointToWorldSpace(TurretLook.MUZZLE * Vector3.new(side, 1, 1))
 			Net.fireAll("TracerShot", t.model, muzzle, (to - muzzle).Unit * BOLT_SPEED, 0)
-			strike(t, best, TurretRules.DAMAGE)
+			strike(t, best, t.damage)
 		end
 	end
 end
@@ -144,6 +146,11 @@ function TurretService.tick(dt: number)
 	end
 end
 
+local function stat(player: Player, name: string): number
+	local d = DataService.get(player)
+	return TurretRules.stat(name, if d then d.Turrets.LaserGun[name] else 0)
+end
+
 -- Sends the pod. at: a spot TurretSpot has agreed to.
 function TurretService.call(player: Player, at: CFrame)
 	player:SetAttribute("TurretWait", nil)
@@ -153,9 +160,10 @@ function TurretService.call(player: Player, at: CFrame)
 	body.Parent = model
 	model.Name, model.PrimaryPart = "Turret", body
 	model:SetAttribute("Born", Workspace:GetServerTimeNow())
-	model:SetAttribute("Health", TurretRules.HEALTH)
+	model:SetAttribute("Health", stat(player, "Health"))
+	model:SetAttribute("MaxHealth", stat(player, "Health"))
 	model:AddTag("Turret")
-	local t: Turret = { model = model, body = body, at = at, owner = player, warned = -math.huge, standing = false }
+	local t: Turret = { model = model, body = body, at = at, owner = player, warned = -math.huge, standing = false, damage = stat(player, "Damage") }
 	turrets[model] = t
 	model.Parent = folder
 	task.spawn(watch, t)
@@ -193,8 +201,9 @@ function TurretService.hit(model: Model, damage: number)
 	t.body.CanCollide = false
 	task.delay(4, model.Destroy, model) -- the wreck burns and sinks (Turret.client)
 	if here and t.owner:GetAttribute("Haul") ~= nil then
-		t.owner:SetAttribute("TurretWait", TurretRules.COOLDOWN)
-		Net.fireClient(t.owner, "UINotice", `Turret lost. You can call another in {TurretRules.COOLDOWN} seconds.`)
+		local recall = stat(t.owner, "Recall")
+		t.owner:SetAttribute("TurretWait", recall)
+		Net.fireClient(t.owner, "UINotice", `Turret lost. You can call another in {recall} seconds.`)
 	end
 end
 

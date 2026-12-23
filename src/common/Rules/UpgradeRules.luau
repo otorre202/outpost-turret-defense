@@ -22,13 +22,16 @@ function UpgradeRules.costFor(stat: Stat, level: number): number
 	return cost
 end
 
-function UpgradeRules.check(aboard: boolean, level: number, points: number, cost: number): (boolean, string?)
+-- maxLevel: the gun's when not given.
+function UpgradeRules.check(aboard: boolean, level: number, points: number, cost: number, maxLevel: number?, xenite: number?, xeniteCost: number?): (boolean, string?)
 	if not aboard then
 		return false, "Upgrades are only available aboard the Long Watch."
-	elseif level >= GunneryConfig.MaxLevel then
+	elseif level >= (maxLevel or GunneryConfig.MaxLevel) then
 		return false, "That upgrade is already maxed out."
 	elseif points < cost then
 		return false, "Not enough points."
+	elseif (xenite or 0) < (xeniteCost or 0) then
+		return false, "Not enough Xenite. Elite enemies drop it."
 	end
 	return true, nil
 end

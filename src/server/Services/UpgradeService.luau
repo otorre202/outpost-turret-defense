@@ -1,6 +1,6 @@
 --!strict
 -- Per-player PlasmaMG upgrades bought with points aboard the ship, saved in the
--- profile. Also owns each player's magazine size (MaxAmmo/CurrentAmmo).
+-- profile, and the turret's from the Turret Workshop. Also owns each player's magazine size (MaxAmmo/CurrentAmmo).
 -- Mirrors <Stat>Level (DataService) and <Stat>Cost (here) as player attributes.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local UpgradeRules = require(Shared:WaitForChild("Rules"):WaitForChild("UpgradeRules"))
+local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
 local GunneryConfig = require(ReplicatedStorage:WaitForChild("GunneryConfig")) :: any
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local DropService = require(script.Parent:WaitForChild("DropService"))
@@ -67,6 +68,28 @@ function UpgradeService.purchase(player: Player, stat: UpgradeRules.Stat): (bool
 	return true, `{stat} upgraded to level {level + 1}.`
 end
 
+function UpgradeService.purchaseTurret(player: Player, stat: string): (boolean, string)
+	local d = DataService.get(player)
+	if not d then
+		return false, "Your save is still loading."
+	elseif not TurretRules.UPGRADES[stat] then
+		return false, "There is no such upgrade."
+	end
+	local level = d.Turrets.LaserGun[stat]
+	local points, xenite = TurretRules.price(level)
+	local ok, msg = UpgradeRules.check(DropService.aboard(player), level, d.Points, points, TurretRules.MAX_LEVEL, d.Xenite, xenite)
+	if not ok then
+		return false, msg :: string
+	end
+	DataService.update(player, function(data)
+		data.Points -= points
+		data.Xenite -= xenite
+		data.Turrets.LaserGun[stat] += 1
+		data.CareerPower += 1
+	end)
+	return true, `Turret {stat} upgraded to level {level + 1}.`
+end
+
 local function setupPlayer(player: Player)
 	player:SetAttribute("Reloading", false)
 	UpgradeService.applyMaxAmmo(player, true)
@@ -82,6 +105,12 @@ function UpgradeService:Start()
 			end
 		end, 4)
 	end
+	Net.on("UpgradeTurret", { "string" }, function(player, stat)
+		local ok, msg = UpgradeService.purchaseTurret(player, stat)
+		if not ok then
+			Net.fireClient(player, "UINotice", msg)
+		end
+	end, 4)
 	DataService.onLoaded:Connect(setupPlayer)
 	for _, player in Players:GetPlayers() do
 		if DataService.isLoaded(player) then

@@ -190,7 +190,7 @@ local function step(t: Turret, dt: number)
 		at -= Vector3.new(0, 7 * smooth((now - t.dead - 2.4) / 1.5), 0)
 	end
 	t.sight.Enabled = online
-	local hurt = if typeof(health) == "number" then health / TurretRules.HEALTH else 1
+	local hurt = if typeof(health) == "number" then health / (t.model:GetAttribute("MaxHealth") or TurretRules.HEALTH) else 1
 	local burning = t.dead ~= nil and now - t.dead < 2.6
 	t.smoke.Rate = if burning then 26 elseif not t.dead and hurt < 0.45 then 9 else 0
 	t.fire.Rate = if burning then 22 else 0

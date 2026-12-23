@@ -13,6 +13,7 @@ local Crew = require(Rules:WaitForChild("Crew"))
 local DropActor = require(Rules:WaitForChild("DropActor"))
 local PlanetLayers = require(script.Parent:WaitForChild("PlanetLayers"))
 local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
+local TurretLook = require(ReplicatedStorage.Shared:WaitForChild("TurretLook"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio")) :: any
 local player = Players.LocalPlayer
@@ -415,6 +416,24 @@ local function hologram()
 	end)
 end
 
+-- ===== the Turret Workshop's doorway: your turret, projected, keeping watch =====
+local function workshop()
+	local look = TurretLook.build()
+	for _, p in look.parts do
+		for _, c in p:GetChildren() do
+			c:Destroy()
+		end
+		p.Material, p.Color, p.Transparency, p.CastShadow = Enum.Material.ForceField, CYAN, 0, false
+	end
+	look.model.Parent = room
+	local at = O * CFrame.new(26.2, 0.3, 8) * CFrame.Angles(0, math.rad(90), 0) -- facing the room
+	local lamp = Instance.new("PointLight")
+	lamp.Color, lamp.Range, lamp.Brightness, lamp.Parent = CYAN, 12, 1.4, point(V(24.8, 3, 8))
+	table.insert(steps, function(t)
+		TurretLook.pose(look, at, 1, 38 * math.sin(t * 0.5), -4, { 0, 0 })
+	end)
+end
+
 -- ===== beacons, steam, dust, and the war outside =====
 local function machinery()
 	local beacons = {}
@@ -706,6 +725,7 @@ signs()
 drone()
 display()
 hologram()
+workshop()
 machinery()
 room.Parent = ship
 

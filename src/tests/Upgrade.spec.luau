@@ -30,6 +30,13 @@ return function(Shared: any)
 		["check allows a valid purchase"] = function(t)
 			t.eq((U.check(true, 0, 100, 100)), true)
 		end,
+		["check goes by the ceiling and the Xenite price it is given"] = function(t)
+			t.eq((U.check(true, 4, 500, 500, 5, 2, 2)), true)
+			t.eq((U.check(true, 5, 9999, 500, 5, 9, 0)), false)
+			local ok, msg = U.check(true, 4, 500, 500, 5, 1, 2)
+			t.eq(ok, false)
+			t.eq(msg, "Not enough Xenite. Elite enemies drop it.")
+		end,
 		["STATS lists the four upgrades with their remotes"] = function(t)
 			t.eq(U.STATS.Damage.remote, "UpgradeDamage")
 			t.eq(U.STATS.FireRate.remote, "UpgradeFireRate")

@@ -3,7 +3,7 @@
 -- player wears, from the import of Assets/Tideline Soldier v01/TidelineSoldier.fbx (asset 94212152531882) placed in
 -- ServerStorage as SoldierImport. The body is fifteen plain invisible R15 blocks; the armour meshes are welded to them,
 -- because the importer turns every mesh to face the other way and R15 code (GunRig, animations) needs true limb axes.
-local MAPS = { ColorMap = 127925029429076, NormalMap = 140541422043515, RoughnessMap = 115099595964391, MetalnessMap = 72053292887083 }
+local MAPS = { ColorMap = 111668843445842, NormalMap = 132768893541364, RoughnessMap = 125796405263030, MetalnessMap = 103136998574328 }
 -- studs from the ground between the feet: +X the soldier's right, front -Z
 local CENTRE = {
 	Backpack = Vector3.new(0, 3.3655, 0.8862),
@@ -76,7 +76,7 @@ for name, b in BODY do
 end
 -- one look, cloned: every separate one asks Roblox for its own texture pack, and those are rate limited
 local skin = Instance.new("SurfaceAppearance")
-skin.Color = Color3.fromRGB(140, 143, 150) -- the ship's lights blow out the plain maps
+skin.Color = Color3.fromRGB(118, 121, 128) -- the ship's lights blow out the plain maps
 for map, id in MAPS do
 	(skin :: any)[map] = "rbxassetid://" .. id
 end

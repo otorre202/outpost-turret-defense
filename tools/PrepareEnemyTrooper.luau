@@ -3,7 +3,8 @@
 -- Assets/Enemy Trooper v01/EnemyTrooper.fbx placed in ServerStorage as TrooperImport.
 -- Same body as tools/PrepareTidelineSoldier: fifteen unseen R15 blocks with the armour welded on, because the importer turns
 -- every mesh to face the other way. The rifle is laid out like PlasmaMG (MainReceiver, +Z = muzzle), so GunRig can pose the hands.
-local COLOR_MAP = 101608273969281 -- EnemyTrooper_Color.png; the model is asset 95353745943209 (both 2026-12-22)
+-- Assets/Materials v02 (2026-12-23); no bump map: his plates are flat at this size. The model is asset 95353745943209.
+local MAPS = { ColorMap = 73981015793737, RoughnessMap = 130632478093152, MetalnessMap = 107927708202947 }
 -- studs from the ground between the feet: +X its right, front -Z. The rifle's own: from its grip.
 local CENTRE = {
 	Glow_Head = Vector3.new(0, 4.281, -0.531),
@@ -95,7 +96,9 @@ grip.Name, grip.Part0, grip.Part1 = GunRig.GRIP, parts.UpperTorso, receiver
 grip.C0, grip.C1, grip.Parent = GunRig.restC0(parts.UpperTorso), CFrame.new(0, 0.171, -0.352) * BACK, receiver -- 0.47 ahead of the butt
 
 local skin = Instance.new("SurfaceAppearance") -- one look, cloned: every separate one asks Roblox for its own texture pack
-skin.ColorMap = "rbxassetid://" .. COLOR_MAP
+for map, id in MAPS do
+	(skin :: any)[map] = "rbxassetid://" .. id
+end
 for name, centre in CENTRE do
 	local glow = name:find("^Glow_") ~= nil
 	local limb = if glow then name:sub(6) else name
@@ -108,9 +111,7 @@ for name, centre in CENTRE do
 		p.Material, p.Color = Enum.Material.Neon, Color3.fromRGB(255, 34, 20)
 	else
 		p.Material, p.Color = Enum.Material.Metal, Color3.fromRGB(62, 63, 67)
-		if COLOR_MAP > 0 then
-			skin:Clone().Parent = p
-		end
+		skin:Clone().Parent = p
 	end
 	-- A Weld, not a WeldConstraint: that one takes its offset from where the parts happen to be, and the grip joint turns the
 	-- receiver 40 degrees when the trooper spawns, so the rifle you see pointed away from the one that fires.

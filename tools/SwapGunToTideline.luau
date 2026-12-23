@@ -10,8 +10,8 @@ local CENTRE = { -- in the gun's frame: on the bore above the grip, +X right, +Y
 	AmmoBox_TidelineDrum = Vector3.new(0, -0.3264, -0.5305),
 }
 local MAPS: { [string]: { [string]: number } } = {
-	MainReceiver_TidelineBody = { ColorMap = 101187373554337, NormalMap = 83323329288534, RoughnessMap = 110174432421045, MetalnessMap = 91393165029780 },
-	AmmoBox_TidelineDrum = { ColorMap = 73355776715842, NormalMap = 139525518714195, RoughnessMap = 91781285023148, MetalnessMap = 112718917168562 },
+	MainReceiver_TidelineBody = { ColorMap = 111669153008914, NormalMap = 70643983842659, RoughnessMap = 84586054142592, MetalnessMap = 122464678758389 },
+	AmmoBox_TidelineDrum = { ColorMap = 132476394468649, NormalMap = 121799248277382, RoughnessMap = 97800412421227, MetalnessMap = 98646337965185 },
 }
 if not SS:FindFirstChild("PlasmaMG_belt_backup") then
 	local backup = tool:Clone()

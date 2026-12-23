@@ -1,5 +1,5 @@
 --!strict
--- The Laser Gun Turret's numbers and aim (spec v1 section 8, ship loop spec "Turret placement"). Pure: angles in degrees,
+-- The MG-02's numbers and aim: the Laser Gun Turret in the specs, LaserGun in the saves (spec v1 section 8, ship loop spec "Turret placement"). Pure: angles in degrees,
 -- 0 is the way it was placed facing, positive to its left. Damage, health and times are first guesses.
 local TurretRules = {}
 
@@ -15,7 +15,7 @@ TurretRules.EVERY = 0.2 -- seconds between bolts
 TurretRules.HEALTH = 250
 
 TurretRules.FALL = 3 -- the pod is on its way
-TurretRules.RISE = 1.4 -- the guns come up out of it
+TurretRules.RISE = 2 -- the pod unfolds into the turret
 TurretRules.COOLDOWN = 90 -- before a destroyed one can be called again
 
 -- Turret Workshop upgrades: what a level adds. They cost points, and Xenite from the third level (ship loop spec, "Stakes").
@@ -29,7 +29,7 @@ TurretRules.UPGRADES = table.freeze({
 TurretRules.HOME = 45 -- studs from your landing zone
 TurretRules.SLOPE = 20
 TurretRules.REACH = 26 -- how far from yourself you can place it
-TurretRules.APART = 8 -- studs between two turrets
+TurretRules.APART = 9 -- studs between two turrets
 
 function TurretRules.stat(name: string, level: number): number
 	local info = TurretRules.UPGRADES[name]

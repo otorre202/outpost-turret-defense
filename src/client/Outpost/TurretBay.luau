@@ -129,12 +129,12 @@ function TurretBay.build(ship: Ship)
 		put(p, CFrame.lookAt(from, flat) * CFrame.new(0, 0.03 * math.abs(math.sin(t * 9)) * (1 - fall), 0) * CFrame.Angles(math.rad(80 * fall), math.pi, 0), show)
 	end
 
-	-- ===== 1: the Laser Gun Turret. Sweeps, stops on a trooper, shoots =====
+	-- ===== 1: the MG-02, twin plasma machine gun. Sweeps, stops on a trooper, shoots =====
 	do
 		local Z = 8
 		ship.collar(CFrame.new(45, 0, Z), 0.62)
-		label(Z, "LASER GUN TURRET", "Sweeps its side and shoots troopers", true)
-		local full = TurretLook.build()
+		label(Z, "TWIN PLASMA MG", "Sweeps its side and shoots troopers", true)
+		local full = TurretLook.build(0.85) -- its feet stay off the next stand
 		full.model.Parent = room
 		local stand = O * CFrame.new(45, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0)
 

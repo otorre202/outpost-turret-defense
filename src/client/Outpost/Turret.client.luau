@@ -1,5 +1,5 @@
 --!strict
--- Turrets as you see and hear them: the pod coming down, the guns rising out of it, the sweep, the bolts and the wreck.
+-- Turrets as you see and hear them: the pod coming down and unfolding, the sweep, the bolts and the wreck.
 -- The server owns every turret (TurretService); this follows its model's attributes and runs the same aim (TurretRules).
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -15,7 +15,7 @@ local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local player = Players.LocalPlayer
 local CYAN, HEAT = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60)
 local DROP, SEEN = 260, 1 -- studs up, and seconds before the hit, when the pod comes into view
-local BLOW = 0.3 -- seconds after the hit: the roof opens
+local BLOW = 0.3 -- seconds after the hit: the pod bursts and the turret unfolds
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 
 type Turret = {
@@ -50,7 +50,8 @@ local function add(model: Instance)
 		return
 	end
 	local at = body.CFrame * CFrame.new(0, -body.Size.Y / 2, 0)
-	local look = TurretLook.build()
+	local look = TurretLook.build(1, true)
+	TurretLook.settle(look, at)
 
 	local rig = Instance.new("Part") -- carries the effects that turn with the head
 	rig.Name, rig.Anchored, rig.CanCollide, rig.CanQuery, rig.CanTouch, rig.Transparency, rig.Size = "Rig", true, false, false, false, 1, Vector3.one * 0.2
@@ -66,7 +67,7 @@ local function add(model: Instance)
 		b.Color, b.Transparency, b.Enabled, b.Parent = ColorSequence.new(CYAN), clear, false, look.model
 		return b
 	end
-	local sight = line(point(Vector3.new(0, 1.6, -2), rig), point(Vector3.new(0, 0, -TurretRules.RANGE), rig), 0.14, NumberSequence.new(0.35, 1))
+	local sight = line(point(TurretLook.EYE, rig), point(Vector3.new(0, 0, -TurretRules.RANGE), rig), 0.14, NumberSequence.new(0.35, 1))
 
 	local base = Instance.new("Part") -- stays on the ground
 	base.Name, base.Anchored, base.CanCollide, base.CanQuery, base.CanTouch, base.Transparency = "Ground", true, false, false, false, 1
@@ -139,8 +140,7 @@ local function step(t: Turret, dt: number)
 		local left = math.clamp((hit - now) / SEEN, 0, 1)
 		at, up = at + Vector3.new(0, DROP * left, 0), 0
 	else
-		local u = math.clamp((now - open) / (TurretRules.RISE - BLOW - 0.1), 0, 1)
-		up = smooth(u) + 0.06 * math.sin(math.pi * u) * u -- a touch too far, then back
+		up = math.clamp((now - open) / (TurretRules.RISE - BLOW - 0.1), 0, 1)
 	end
 	if passed(hit - SEEN) then
 		SoundRecipes.play("TurretIncoming", t.at.Position)
@@ -152,6 +152,8 @@ local function step(t: Turret, dt: number)
 	end
 	if passed(open) then
 		t.sparks:Emit(26)
+		t.dust:Emit(22) -- hides the pod turning into the turret
+		t.flash.Color, t.flash.Brightness = HEAT, 9 -- explosive bolts
 		SoundRecipes.play("TurretRise", t.at.Position)
 	end
 	-- the place it will hit, until it does
@@ -166,6 +168,11 @@ local function step(t: Turret, dt: number)
 	local health = t.model:GetAttribute("Health")
 	if not t.dead and t.model:GetAttribute("Dead") then
 		t.dead = now
+		for _, p in t.look.parts do -- its power is gone
+			if p.Material == Enum.Material.Neon then
+				p.Material, p.Color = Enum.Material.Glass, Color3.fromRGB(14, 30, 34)
+			end
+		end
 		t.sparks:Emit(60)
 		t.dust:Emit(16)
 		t.flash.Color, t.flash.Range, t.flash.Brightness = HEAT, 40, 14
@@ -223,7 +230,7 @@ ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TracerShot").OnClientEve
 		return
 	end
 	local i = if (t.muzzles[1].WorldPosition - origin).Magnitude < (t.muzzles[2].WorldPosition - origin).Magnitude then 1 else 2
-	t.kicks[i], t.flash.Brightness = 0.6, 5
+	t.kicks[i], t.flash.Color, t.flash.Brightness = 0.6, CYAN, 5
 	for _, fx in t.muzzles[i]:GetChildren() do
 		if fx:IsA("ParticleEmitter") then
 			fx:Emit(5)

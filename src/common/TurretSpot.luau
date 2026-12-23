@@ -7,7 +7,7 @@ local TurretRules = require(script.Parent:WaitForChild("Rules"):WaitForChild("Tu
 
 local TurretSpot = {}
 
-local FOOT = 2.3 -- studs from its middle to the edge of the base
+local FOOT = 3.4 -- studs from its middle to where its legs stand
 local ground = RaycastParams.new()
 ground.FilterType = Enum.RaycastFilterType.Include
 ground.FilterDescendantsInstances = { Workspace.Terrain }

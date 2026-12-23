@@ -155,7 +155,7 @@ end
 function TurretService.call(player: Player, at: CFrame)
 	player:SetAttribute("TurretWait", nil)
 	local model, body = Instance.new("Model"), Instance.new("Part")
-	body.Name, body.Size, body.CFrame, body.Transparency = "Body", Vector3.new(4.2, 5.4, 4.2), at * CFrame.new(0, 2.7, 0), 1
+	body.Name, body.Size, body.CFrame, body.Transparency = "Body", Vector3.new(4.2, 6.2, 4.2), at * CFrame.new(0, 3.1, 0), 1
 	body.Anchored, body.CanCollide, body.CanQuery, body.CanTouch = true, false, false, false
 	body.Parent = model
 	model.Name, model.PrimaryPart = "Turret", body

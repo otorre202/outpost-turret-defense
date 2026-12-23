@@ -126,6 +126,7 @@ local function follow()
 		checked = os.clock()
 		local reason
 		allowed, at, reason = TurretSpot.check(aimed(camera, char:GetPivot().Position), yaw)
+		TurretLook.settle(ghost, at)
 		local color = if allowed then BLUE else AMBER
 		why.Text = if allowed then "The pod will land here" else reason
 		why.TextColor3 = color

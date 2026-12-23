@@ -589,6 +589,8 @@ section("Mission Result", function()
 
     local waiting -- a result that arrived before we were back aboard
     local function show()
+        task.wait(0.1)
+        while player.PlayerGui:FindFirstChild("ShipReturn") do task.wait(0.1) end -- the black screen on the way back (ShipLight)
         local r = waiting
         if not r or not aboard() or not player.Character then return end
         waiting = nil

@@ -72,5 +72,45 @@ return function(Shared: any)
 			t.eq(RunRules.settle(run(100, 0, 0), "extracted", 1, 9).streak, 1.5)
 			t.eq(RunRules.settle(run(100, 0, 0), "extracted", 1, 0).points, 105) -- streak clamped to 1.0
 		end,
+		["the portal countdown: from minute 3, then a minute after the last one closed"] = function(t)
+			t.eq(RunRules.portalWait(0, nil), 180)
+			t.eq(RunRules.portalWait(200, nil), 0)
+			t.eq(RunRules.portalWait(361, 341), 40)
+		end,
+		["the planet only gets harder, and stays inside the robot budget"] = function(t)
+			local last = RunRules.director(1, 1, false)
+			t.eq(last.eliteChance, 0)
+			for threat = 2, 10 do
+				local d = RunRules.director(threat, 1, false)
+				t.ok(d.every < last.every and d.cap >= last.cap and d.health > last.health and d.damage > last.damage and d.speed > last.speed, `threat {threat}`)
+				last = d
+			end
+			t.ok(RunRules.director(3, 1, false).eliteChance > 0, "elites from 3")
+			t.ok(RunRules.director(1, 2, false).every < RunRules.director(1, 1, false).every, "two players, more robots")
+			t.ok(RunRules.director(1, 1, true).every < RunRules.director(1, 1, false).every, "they surge at the portal")
+			t.eq(RunRules.director(10, 2, true).cap, RunRules.MAX_ALIVE)
+		end,
+		["kills fill the run: more at higher threat, elites triple and with Xenite"] = function(t)
+			local r = RunRules.newRun()
+			t.eq(RunRules.addKill(r, 10, 1, false), 10)
+			t.eq(RunRules.addKill(r, 10, 6, false), 15)
+			t.eq(RunRules.addKill(r, 10, 3, true), 36)
+			t.eq(r.haul, 61)
+			t.eq(r.xp, 61)
+			t.eq(r.xenite, 1)
+			RunRules.addKill(r, 10, 6, true)
+			t.eq(r.xenite, 3)
+		end,
+		["banking adds to the save, levels up and keeps the best time"] = function(t)
+			local d = { Points = 5, Score = 7, Xenite = 1, Level = 1, XP = 90, Streak = 1.2, BestTime = 400 }
+			RunRules.bank(d, { points = 110, xenite = 4, xp = 20, streak = 1.3 }, 250.9)
+			t.eq(d.Points, 115)
+			t.eq(d.Score, 117)
+			t.eq(d.Xenite, 5)
+			t.eq(d.Level, 2)
+			t.eq(d.XP, 10)
+			t.eq(d.Streak, 1.3)
+			t.eq(d.BestTime, 400)
+		end,
 	}
 end

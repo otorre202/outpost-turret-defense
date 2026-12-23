@@ -1,11 +1,9 @@
 --!strict
--- The current robot enemies, moved out of OutpostDefense (Phase 3 replaces them).
--- Spawns a robot on a route, walks it node to node, then attacks the Core.
--- Rewards and Core health are decided by the caller through hooks.
+-- The current robot enemies: stand-ins until the real troopers arrive.
+-- A robot spawns at the edge of the map and hunts the nearest player. Rewards and who can be hunted are the caller's (hooks).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
-local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
@@ -13,7 +11,11 @@ local Timing = require(Shared:WaitForChild("Rules"):WaitForChild("Timing"))
 
 local RobotSpawner = {}
 
-export type Hooks = { onDied: (Player?) -> (), onCoreHit: (number) -> () }
+export type Hooks = {
+	onDied: (killer: Player?, elite: boolean) -> (),
+	targets: () -> { Model }, -- the characters it may hunt
+}
+export type Stats = { health: number, damage: number, speed: number }
 
 local GameAudio: any
 local clips: Instance
@@ -26,10 +28,8 @@ local alive: { [Model]: boolean } = {}
 local paused = false
 local generation = 0 -- bumped by clear(); stale robot loops exit
 
-local BASE_HEALTH = 70
-local HEALTH_PER_WAVE = 12
-local WALK_SPEED = 10
-local CORE_DAMAGE = 5
+local REACH = 6 -- studs, root to root
+local ELITE = { size = 1.3, health = 3, damage = 1.5 }
 
 -- Waits `seconds` of unpaused time; false if clear() ran meanwhile.
 local function activeWait(seconds: number, run: number): boolean
@@ -115,7 +115,7 @@ function RobotSpawner.init()
 	end
 end
 
--- Route nodes for the i-th robot of a wave (round-robin over the entries).
+-- The i-th way in (its first node is where a robot spawns).
 function RobotSpawner.routeFor(i: number): { BasePart }?
 	if #routeIndexes == 0 then
 		return nil
@@ -140,16 +140,25 @@ function RobotSpawner.setPaused(value: boolean)
 	end
 end
 
-function RobotSpawner.spawn(nodes: { BasePart }, wave: number, healthMult: number, hooks: Hooks): Model?
+function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Hooks): Model?
 	local robot = template:Clone()
 	local humanoid = robot:FindFirstChildOfClass("Humanoid")
 	if not humanoid then
 		robot:Destroy()
 		return nil
 	end
-	humanoid.MaxHealth = (BASE_HEALTH + math.max(0, wave - 1) * HEALTH_PER_WAVE) * healthMult
+	local damage = stats.damage * (if elite then ELITE.damage else 1)
+	humanoid.MaxHealth = stats.health * (if elite then ELITE.health else 1)
 	humanoid.Health = humanoid.MaxHealth
-	humanoid.WalkSpeed = WALK_SPEED
+	humanoid.WalkSpeed = stats.speed
+	if elite then
+		robot:ScaleTo(ELITE.size)
+		for _, part in robot:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.Color = part.Color:Lerp(Color3.fromRGB(150, 20, 16), 0.65) -- red reads as "tougher" at a glance
+			end
+		end
+	end
 	for _, part in robot:GetDescendants() do
 		if part:IsA("BasePart") and part.CanCollide then
 			local modifier = Instance.new("PathfindingModifier")
@@ -160,7 +169,7 @@ function RobotSpawner.spawn(nodes: { BasePart }, wave: number, healthMult: numbe
 	local pivot = robot:GetPivot()
 	local box, size = robot:GetBoundingBox()
 	local bottomOffset = pivot.Position.Y - (box.Position.Y - size.Y / 2)
-	local pos = nodes[1].Position + Vector3.new(0, bottomOffset + 0.25, 0)
+	local pos = at + Vector3.new(0, bottomOffset + 0.25, 0)
 	robot:PivotTo(CFrame.new(pos) * (pivot - pivot.Position))
 	robot.Parent = activeFolder
 	local root = robot:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -178,7 +187,7 @@ function RobotSpawner.spawn(nodes: { BasePart }, wave: number, healthMult: numbe
 		if health < previousHealth and generation == run then
 			lastGunner = shooterOf(humanoid) or lastGunner
 			if lastGunner and lastGunner.Parent then
-				Net.fireClient(lastGunner, "HitConfirmed")
+				Net.fireClient(lastGunner, "HitConfirmed", robot)
 				Net.fireClient(lastGunner, "EnemyDamaged", robot.Name, math.max(0, health), humanoid.MaxHealth, previousHealth - health)
 			end
 			local hit = clips:FindFirstChild("EnemyHit")
@@ -194,7 +203,7 @@ function RobotSpawner.spawn(nodes: { BasePart }, wave: number, healthMult: numbe
 		end
 		alive[robot] = nil
 		if generation == run then
-			hooks.onDied(lastGunner or shooterOf(humanoid))
+			hooks.onDied(lastGunner or shooterOf(humanoid), elite)
 		end
 		local clip = clips:FindFirstChild("RobotBurst")
 		if clip then
@@ -218,47 +227,56 @@ function RobotSpawner.spawn(nodes: { BasePart }, wave: number, healthMult: numbe
 		local function gone(): boolean
 			return not robot.Parent or humanoid.Health <= 0 or not alive[robot]
 		end
-		for i = 2, #nodes do
-			local node = nodes[i]
-			while not gone() do
-				if not activeWait(0.1, run) then
-					return
-				end
-				local currentRoot = robot:FindFirstChild("HumanoidRootPart") :: BasePart?
-				if not currentRoot then
-					break
-				end
-				local delta = currentRoot.Position - node.Position
-				if Vector3.new(delta.X, 0, delta.Z).Magnitude < 4 then
-					break
-				end
-				humanoid:MoveTo(node.Position)
-				if not activeWait(0.3, run) then
-					return
-				end
-			end
-			if gone() then
-				return
-			end
-		end
+		-- shortcut: straight at the target with a hop when stuck, fine on open ground. Use pathfinding once the map has walls.
+		local lastPos, stuckFor = at, 0
 		while not gone() do
-			if not activeWait(0.1, run) then
+			local waitFor = 0.3
+			local body = robot:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if not body then
 				return
 			end
-			local animate = robot:FindFirstChild("Animate")
-			local play = animate and animate:FindFirstChild("Play")
-			if play and play:IsA("BindableFunction") then
-				task.spawn(function()
-					pcall(function()
-						play:Invoke("punch")
+			local prey: Model? = nil
+			local near = math.huge
+			for _, char in hooks.targets() do
+				local d = (char:GetPivot().Position - body.Position).Magnitude
+				if d < near then
+					prey, near = char, d
+				end
+			end
+			if not prey then
+				humanoid:MoveTo(body.Position)
+			elseif near <= REACH * (if elite then ELITE.size else 1) then
+				humanoid:MoveTo(body.Position)
+				local animate = robot:FindFirstChild("Animate")
+				local play = animate and animate:FindFirstChild("Play")
+				if play and play:IsA("BindableFunction") then
+					task.spawn(function()
+						pcall(function()
+							play:Invoke("punch")
+						end)
 					end)
-				end)
+				end
+				if not activeWait(0.35, run) or gone() then
+					return
+				end
+				-- stepping back from the punch dodges it
+				if (prey:GetPivot().Position - body.Position).Magnitude <= REACH * 1.3 then
+					local victim = prey:FindFirstChildOfClass("Humanoid")
+					if victim then
+						victim:TakeDamage(damage)
+					end
+				end
+				waitFor = 1.1
+			else
+				humanoid:MoveTo(prey:GetPivot().Position)
+				stuckFor = if (body.Position - lastPos).Magnitude < 0.6 then stuckFor + 1 else 0
+				if stuckFor >= 3 then
+					humanoid.Jump = true
+					stuckFor = 0
+				end
+				lastPos = body.Position
 			end
-			if not activeWait(0.2, run) or gone() then
-				return
-			end
-			hooks.onCoreHit(CORE_DAMAGE)
-			if not activeWait(1.3, run) then
+			if not activeWait(waitFor, run) then
 				return
 			end
 		end
@@ -266,34 +284,7 @@ function RobotSpawner.spawn(nodes: { BasePart }, wave: number, healthMult: numbe
 	return robot
 end
 
--- Wave timer ran out: every live robot fades and sinks over 1 s, then is removed.
--- They stop counting as alive at once, so they give no rewards and deal no damage.
-function RobotSpawner.retreatAll()
-	for robot in alive do
-		alive[robot] = nil
-		setRobotFrozen(robot, false)
-		local humanoid = robot:FindFirstChildOfClass("Humanoid")
-		if humanoid then
-			humanoid.WalkSpeed = 0
-		end
-		for _, d in robot:GetDescendants() do
-			if d:IsA("BasePart") then
-				d.Anchored = true
-				d.CanCollide = false
-				TweenService:Create(d, TweenInfo.new(1), { Transparency = 1, CFrame = d.CFrame - Vector3.new(0, 3, 0) }):Play()
-			elseif d:IsA("Decal") then
-				TweenService:Create(d, TweenInfo.new(1), { Transparency = 1 }):Play()
-			end
-		end
-		task.delay(1.05, function()
-			if robot.Parent then
-				robot:Destroy()
-			end
-		end)
-	end
-end
-
--- Defeat or restart: remove everything at once and stop every robot loop.
+-- The mission is over: remove everything at once and stop every robot loop.
 function RobotSpawner.clear()
 	generation += 1
 	paused = false

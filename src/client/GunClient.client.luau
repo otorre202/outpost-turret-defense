@@ -15,12 +15,15 @@ local Workspace = game:GetService("Workspace")
 local RS = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local GuiService = game:GetService("GuiService")
+local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 local GunneryConfig = require(RS:WaitForChild("GunneryConfig"))
 local GunRig = require(RS:WaitForChild("GunRig"))
 local GunReload = require(RS:WaitForChild("GunReload"))
 local GunView = require(RS:WaitForChild("Shared"):WaitForChild("GunView"))
+local Marker = require(RS.Shared:WaitForChild("Rules"):WaitForChild("Marker"))
+local UIHelpers = require(RS:WaitForChild("UIHelpers"))
 local state = RS:WaitForChild("GameState")
 local Remotes = RS:WaitForChild("Remotes")
 local FireGun = Remotes:WaitForChild("FireGun") :: RemoteEvent
@@ -91,29 +94,60 @@ crosshair.AnchorPoint = Vector2.new(0.5, 0.5)
 crosshair.Position = UDim2.new(0.5, 0, 0.5, 0)
 crosshair.BackgroundTransparency = 1
 crosshair.Parent = gunGui
-for _, rot in { 0, 90 } do
+-- a dot and four ticks around it
+for i, tick in { Vector2.zero, Vector2.new(0, -9), Vector2.new(0, 9), Vector2.new(-9, 0), Vector2.new(9, 0) } do
 	local l = Instance.new("Frame")
 	l.BackgroundColor3 = Color3.new(1, 1, 1)
 	l.BorderSizePixel = 0
 	l.AnchorPoint = Vector2.new(0.5, 0.5)
-	l.Size = UDim2.new(0, 2, 0, 16)
-	l.Position = UDim2.new(0.5, 0, 0.5, 0)
-	l.Rotation = rot
+	l.Size = if i == 1 then UDim2.fromOffset(2, 2) elseif tick.X == 0 then UDim2.fromOffset(2, 7) else UDim2.fromOffset(7, 2)
+	l.Position = UDim2.new(0.5, tick.X, 0.5, tick.Y)
 	l.Parent = crosshair
 end
 
-local ammoLabel = Instance.new("TextLabel")
-ammoLabel.Name = "AmmoLabel"
-ammoLabel.Size = UDim2.new(0, 170, 0, 36)
-ammoLabel.AnchorPoint = Vector2.new(1, 1)
-ammoLabel.Position = UDim2.new(1, -24, 1, -90)
-ammoLabel.BackgroundTransparency = 0.5
-ammoLabel.BackgroundColor3 = Color3.new(0, 0, 0)
-ammoLabel.Font = Enum.Font.GothamBold
-ammoLabel.TextSize = 22
-ammoLabel.TextColor3 = Color3.new(1, 1, 1)
-ammoLabel.Parent = gunGui
-local ammoCorner = Instance.new("UICorner"); ammoCorner.CornerRadius = UDim.new(0, 8); ammoCorner.Parent = ammoLabel
+-- The weapon plate (the HUD's look: OutpostUI). The bar empties with the drum and refills while it reloads.
+local DISPLAY = Font.new("rbxasset://fonts/families/Sarpanch.json", Enum.FontWeight.Bold)
+local BODY = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold)
+local FRIENDLY, HEAT = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60)
+local DARK, PALE, MUTED = Color3.fromRGB(8, 17, 29), Color3.fromRGB(239, 245, 249), Color3.fromRGB(172, 195, 210)
+
+local ammoPlate = Instance.new("Frame")
+ammoPlate.Name, ammoPlate.Size, ammoPlate.BorderSizePixel = "Weapon", UDim2.fromOffset(196, 84), 0
+ammoPlate.AnchorPoint, ammoPlate.Position = Vector2.new(1, 1), UDim2.new(1, -16, 1, -24)
+ammoPlate.BackgroundColor3, ammoPlate.BackgroundTransparency = DARK, 0.12
+ammoPlate.Parent = gunGui
+local plateCorner = Instance.new("UICorner")
+plateCorner.CornerRadius, plateCorner.Parent = UDim.new(0, 3), ammoPlate
+local plateFade = Instance.new("UIGradient")
+plateFade.Rotation, plateFade.Transparency, plateFade.Parent = 180, NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.55, 0.1), NumberSequenceKeypoint.new(1, 0.6),
+}), ammoPlate
+local function bar(name: string, size: UDim2, at: UDim2, anchor: Vector2, color: Color3, parent: Instance): Frame
+	local f = Instance.new("Frame")
+	f.Name, f.Size, f.Position, f.AnchorPoint, f.BackgroundColor3, f.BorderSizePixel = name, size, at, anchor, color, 0
+	f.Parent = parent
+	return f
+end
+local function plateText(name: string, text: string, font: Font, size: number, color: Color3, at: UDim2, anchor: Vector2): TextLabel
+	local t = Instance.new("TextLabel")
+	t.Name, t.Text, t.FontFace, t.TextSize, t.TextColor3, t.BackgroundTransparency = name, text, font, size, color, 1
+	t.AutomaticSize, t.Position, t.AnchorPoint, t.Parent = Enum.AutomaticSize.XY, at, anchor, ammoPlate
+	return t
+end
+local plateScale = Instance.new("UIScale")
+plateScale.Parent = ammoPlate
+local function fitPlate()
+	plateScale.Scale = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize)
+end
+(Workspace.CurrentCamera :: Camera):GetPropertyChangedSignal("ViewportSize"):Connect(fitPlate)
+fitPlate()
+bar("Spine", UDim2.new(0, 3, 1, 0), UDim2.fromScale(1, 0), Vector2.new(1, 0), FRIENDLY, ammoPlate)
+plateText("Gun", "TC-16 PLASMA MG", BODY, 14, MUTED, UDim2.fromOffset(12, 7), Vector2.zero)
+local ammoLabel = plateText("Ammo", "50", DISPLAY, 38, PALE, UDim2.fromOffset(12, 23), Vector2.zero)
+local maxLabel = plateText("Max", "/ 50", DISPLAY, 18, MUTED, UDim2.new(1, -14, 0, 41), Vector2.new(1, 0))
+local ammoTrack = bar("Drum", UDim2.new(1, -26, 0, 5), UDim2.new(0, 12, 1, -10), Vector2.new(0, 1), Color3.fromRGB(60, 78, 94), ammoPlate)
+ammoTrack.BackgroundTransparency = 0.5
+local ammoFill = bar("Fill", UDim2.fromScale(1, 1), UDim2.new(), Vector2.zero, FRIENDLY, ammoTrack)
 
 -- A visible Modal button is Roblox's supported way to free the mouse in
 -- LockFirstPerson: shown between waves / while paused so the Outpost HUD's
@@ -136,7 +170,7 @@ local reloadButton: TextButton? = nil
 local firing = false
 
 local function isAiming(): boolean
-	return state:GetAttribute("Phase") == "Wave" and not state:GetAttribute("Paused")
+	return player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not state:GetAttribute("Paused")
 end
 
 local function ammo(): number return (player:GetAttribute("CurrentAmmo") :: number?) or 0 end
@@ -144,7 +178,18 @@ local function maxAmmo(): number return (player:GetAttribute("MaxAmmo") :: numbe
 local function reloading(): boolean return player:GetAttribute("Reloading") == true end
 
 local function updateAmmoLabel()
-	ammoLabel.Text = string.format("%d / %d%s", ammo(), maxAmmo(), if reloading() then "  (reloading)" else "")
+	local low = ammo() <= maxAmmo() * 0.2
+	ammoLabel.Text = tostring(ammo())
+	ammoLabel.TextColor3 = if low then HEAT else PALE
+	maxLabel.Text = if reloading() then "RELOADING" elseif low then (if UserInputService.TouchEnabled then "RELOAD" else "RELOAD  R") else "/ " .. maxAmmo()
+	maxLabel.TextColor3 = if reloading() or low then HEAT else MUTED
+	ammoFill.BackgroundColor3 = if reloading() or low then HEAT else FRIENDLY
+	if reloading() then
+		ammoFill.Size = UDim2.fromScale(0, 1)
+		TweenService:Create(ammoFill, TweenInfo.new(GunneryConfig.GetReloadTime((player:GetAttribute("ReloadLevel") :: number?) or 0), Enum.EasingStyle.Linear), { Size = UDim2.fromScale(1, 1) }):Play()
+	else
+		TweenService:Create(ammoFill, TweenInfo.new(0.08), { Size = UDim2.fromScale(math.clamp(ammo() / math.max(1, maxAmmo()), 0, 1), 1) }):Play()
+	end
 end
 for _, a in { "CurrentAmmo", "MaxAmmo", "Reloading" } do
 	player:GetAttributeChangedSignal(a):Connect(updateAmmoLabel)
@@ -157,19 +202,19 @@ local function doReload()
 end
 
 if UserInputService.TouchEnabled then
-	local fb = Instance.new("TextButton")
-	fb.Name = "FireButton"
-	fb.Size = UDim2.new(0, 96, 0, 96)
-	fb.AnchorPoint = Vector2.new(1, 1)
-	fb.Position = UDim2.new(1, -30, 1, -220)
-	fb.BackgroundColor3 = Color3.fromRGB(255, 90, 70)
-	fb.BackgroundTransparency = 0.25
-	fb.Text = "FIRE"
-	fb.Font = Enum.Font.GothamBold
-	fb.TextSize = 20
-	fb.TextColor3 = Color3.new(1, 1, 1)
-	fb.Parent = gunGui
-	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = fb
+	local function thumbButton(name: string, icon: string, color: Color3): TextButton
+		local b = Instance.new("TextButton")
+		b.Name, b.Text, b.AutoButtonColor, b.BackgroundColor3, b.BackgroundTransparency = name, "", true, DARK, 0.35
+		local round = Instance.new("UICorner")
+		round.CornerRadius, round.Parent = UDim.new(1, 0), b
+		local rim = Instance.new("UIStroke")
+		rim.Color, rim.Thickness, rim.Transparency, rim.Parent = color, 2, 0.15, b
+		local glyph = UIHelpers.icon(icon, 30, b, true)
+		glyph.TextColor3, glyph.AnchorPoint, glyph.Position = color, Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+		b.Parent = gunGui
+		return b
+	end
+	local fb = thumbButton("FireButton", "crosshairs", HEAT)
 	fb.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch and isAiming() then firing = true end
 	end)
@@ -177,23 +222,10 @@ if UserInputService.TouchEnabled then
 		if input.UserInputType == Enum.UserInputType.Touch then firing = false end
 	end)
 	fireButton = fb
-
-	local rb = Instance.new("TextButton")
-	rb.Name = "ReloadButton"
-	rb.Size = UDim2.new(0, 72, 0, 48)
-	rb.AnchorPoint = Vector2.new(1, 1)
-	rb.Position = UDim2.new(1, -40, 1, -330)
-	rb.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
-	rb.BackgroundTransparency = 0.25
-	rb.Text = "RELOAD"
-	rb.Font = Enum.Font.GothamBold
-	rb.TextSize = 14
-	rb.TextColor3 = Color3.new(1, 1, 1)
-	rb.Parent = gunGui
-	local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 10); rc.Parent = rb
+	local rb = thumbButton("ReloadButton", "arrow-rotate-right", FRIENDLY)
+	rb.Size = UDim2.fromOffset(56, 56)
 	rb.Activated:Connect(doReload)
 	reloadButton = rb
-
 	-- Fixed offsets from the bottom pushed Reload off the top of short phones (375 px tall),
 	-- so place Fire beside Roblox's jump button, Reload above it and the ammo count to its left.
 	-- AbsolutePosition is one shared space for every ScreenGui; subtracting our gui's origin
@@ -214,8 +246,8 @@ if UserInputService.TouchEnabled then
 			fb.Size = UDim2.fromOffset(size, size)
 			local fireRight, bottom = jp.X - 12, jp.Y + js.Y
 			place(fb, fireRight, bottom)
-			place(rb, fireRight, bottom - size - 10)
-			place(ammoLabel, fireRight - size - 12, bottom)
+			place(rb, fireRight - (size - 56) / 2, bottom - size - 10)
+			place(ammoPlate, fireRight - size - 12, bottom)
 		end
 		jump:GetPropertyChangedSignal("AbsolutePosition"):Connect(layout)
 		jump:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
@@ -227,11 +259,14 @@ local function applyInputMode()
 	local aiming = isAiming()
 	unlockButton.Visible = not aiming
 	crosshair.Visible = aiming
+	ammoPlate.Visible = player:GetAttribute("Aboard") == false
 	if fireButton then fireButton.Visible = aiming end
 	if reloadButton then reloadButton.Visible = aiming end
 	if not aiming then firing = false end
 end
-state:GetAttributeChangedSignal("Phase"):Connect(applyInputMode)
+for _, name in { "Aboard", "Dropping" } do
+	player:GetAttributeChangedSignal(name):Connect(applyInputMode)
+end
 state:GetAttributeChangedSignal("Paused"):Connect(applyInputMode)
 applyInputMode()
 

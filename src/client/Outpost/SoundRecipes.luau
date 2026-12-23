@@ -49,6 +49,11 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9117889191, volume = 1.3, pitch = 1.35 }, -- the same mechanism, higher: the harness ratchets shut
 		{ id = 9114776906, volume = 0.35, pitch = 1.5, delay = 0.08 },
 	},
+	PortalOpen = {
+		{ id = 9114344096, volume = 1.8, pitch = 1.25 }, -- Energy Presence 6, faster: the portal tears open
+		{ id = 9120730275, volume = 1.2, pitch = 0.7, delay = 0.15 },
+	},
+	PortalHum = { { id = 9112879951, volume = 1.6, pitch = 1.5 } }, -- the space bed, higher: its field (18 s)
 	GunReady = { { id = 9117889191, volume = 2.5, pitch = 0.9 } }, -- PPSH cocking and loading
 }
 

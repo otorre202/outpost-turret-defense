@@ -10,9 +10,13 @@ local damageRemote = remotes:WaitForChild("UpgradeDamage")
 local fireRateRemote = remotes:WaitForChild("UpgradeFireRate")
 local noticeRemote = remotes:WaitForChild("UINotice")
 local pointsRemote = remotes:WaitForChild("PointsGained")
-local startRemote = remotes:WaitForChild("StartWave")
+local deployRemote = remotes:WaitForChild("Deploy")
+local portalRemote = remotes:WaitForChild("CallPortal")
 local pauseRemote = remotes:WaitForChild("SetPaused")
-local restartRemote = remotes:WaitForChild("RestartRun")
+local resultRemote = remotes:WaitForChild("RunResult")
+local Progression = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Progression"))
+local Marker = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("Marker"))
+local PORTAL_HOLD = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("RunRules")).PORTAL_HOLD
 local hitRemote = remotes:WaitForChild("HitConfirmed")
 local enemyRemote = remotes:WaitForChild("EnemyDamaged")
 local ammoRemote = remotes:WaitForChild("UpgradeAmmo")
@@ -25,8 +29,8 @@ local function section(name, fn)
     if not ok then warn("UI section " .. name .. ": " .. err) end
 end
 
--- Tense outpost instrumentation: loud glass, cool steel and luminous amber; glowing edges and shaded buttons.
--- Palette: midnight blue steel surfaces and ice-white type, amber warning/action light, brass salvage and red breach alerts.
+-- The Tideline look: plates of dark glass that fade away from the edge of the screen, one lit spine, bars cut in segments.
+-- Cyan is ours, amber is something to press or watch out for, red is only damage and the enemy.
 local C = {
     Surface = Color3.fromRGB(15, 27, 43), SurfaceRaised = Color3.fromRGB(27, 43, 61),
     SurfaceSunken = Color3.fromRGB(8, 17, 29), Text = Color3.fromRGB(239, 245, 249),
@@ -34,11 +38,12 @@ local C = {
     AccentStrong = Color3.fromRGB(224, 144, 45), OnAccent = Color3.fromRGB(30, 21, 12),
     Secondary = Color3.fromRGB(43, 61, 80), Positive = Color3.fromRGB(154, 222, 191),
     Danger = Color3.fromRGB(255, 103, 91), Highlight = Color3.fromRGB(255, 211, 105),
+    Friendly = Color3.fromRGB(70, 225, 255), Heat = Color3.fromRGB(255, 160, 60), Off = Color3.fromRGB(60, 78, 94),
     Edge = Color3.fromRGB(102, 146, 174), Shadow = Color3.fromRGB(4, 10, 18),
 }
 C.FontDisplay = Font.new("rbxasset://fonts/families/Sarpanch.json", Enum.FontWeight.Bold)
 C.FontBody = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Regular)
-C.Radius = UDim.new(0, 8)
+C.Radius = UDim.new(0, 3)
 C.Pad = UDim.new(0, 12)
 C.PadSm = UDim.new(0, 8)
 local sheet = H.sheet("OutpostStyle", C)
@@ -55,21 +60,33 @@ local function surface(selector)
     local r = H.rule(sheet, selector, {BackgroundColor3 = "$Surface", BackgroundTransparency = 0.08, BorderSizePixel = 0})
     round(r)
     edge(r, "$Edge", 1)
-    glow(r, "$Edge")
     H.pad(r, "$PadSm")
     return r
 end
+-- the HUD's own pieces
+local plate = H.rule(sheet, ".Plate", {BackgroundColor3 = "$SurfaceSunken", BackgroundTransparency = 0.12, BorderSizePixel = 0})
+round(plate)
+H.rule(plate, "::UIStroke", {Color = "$Edge", Thickness = 1, Transparency = 0.7, BorderStrokePosition = Enum.BorderStrokePosition.Inner})
+local function fade(selector, rotation) -- solid at the spine, glass at the far side
+    H.rule(sheet, selector .. "::UIGradient", {Rotation = rotation, Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.55, 0.1), NumberSequenceKeypoint.new(1, 0.6)})})
+end
+fade(".SpineLeft", 0)
+fade(".SpineRight", 180)
+H.rule(sheet, ".Lit", {BackgroundColor3 = "$Friendly", BackgroundTransparency = 0, BorderSizePixel = 0})
+H.rule(sheet, ".Crystal", {BackgroundColor3 = "$Friendly", BackgroundTransparency = 0, BorderSizePixel = 0})
+H.rule(sheet, ".Groove", {BackgroundColor3 = "$Off", BackgroundTransparency = 0.5, BorderSizePixel = 0})
+local portrait = H.rule(sheet, ".Portrait", {BackgroundColor3 = "$SurfaceRaised", BackgroundTransparency = 0.2, BorderSizePixel = 0})
+round(portrait)
+H.rule(sheet, ".Strong", {BackgroundTransparency = 1, TextColor3 = "$Text", FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold), TextSize = 17})
+H.rule(sheet, ".Caption", {BackgroundTransparency = 1, TextColor3 = "$TextMuted", FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold), TextSize = 14})
+H.rule(sheet, ".Number", {BackgroundTransparency = 1, TextColor3 = "$Text", FontFace = "$FontDisplay", TextSize = 18})
+H.rule(sheet, ".Big", {BackgroundTransparency = 1, TextColor3 = "$Highlight", FontFace = "$FontDisplay", TextSize = 30})
 H.rule(sheet, ".Layout", {BackgroundTransparency = 1, BorderSizePixel = 0})
 local rootRule = H.rule(sheet, ".HudRoot", {BackgroundTransparency = 1, BorderSizePixel = 0})
 H.pad(rootRule, "$Pad")
 surface(".Panel")
-surface(".Chip")
 surface(".Card")
-local sunken = H.rule(sheet, ".Track", {BackgroundColor3 = "$SurfaceSunken", BackgroundTransparency = 0, BorderSizePixel = 0})
-round(sunken)
-edge(sunken, "$Edge", 1)
-local fill = H.rule(sheet, ".HealthFill", {BackgroundColor3 = "$Positive", BackgroundTransparency = 0, BorderSizePixel = 0})
-round(fill)
+H.rule(sheet, ".HealthFill", {BackgroundColor3 = "$Danger", BackgroundTransparency = 0, BorderSizePixel = 0})
 local rword = H.rule(sheet, ".Word", {BackgroundTransparency = 1, TextColor3 = "$Text", FontFace = "$FontBody", TextSize = 16})
 local rmuted = H.rule(sheet, ".Muted", {BackgroundTransparency = 1, TextColor3 = "$TextMuted", FontFace = "$FontBody", TextSize = 16})
 local rtitle = H.rule(sheet, ".Title", {BackgroundTransparency = 1, TextColor3 = "$Text", FontFace = "$FontDisplay", TextSize = 22})
@@ -102,9 +119,9 @@ H.rule(sheet, ".Scrim", {BackgroundColor3 = "$Shadow", BackgroundTransparency = 
 local scrollRule = H.rule(sheet, ".Scroll", {BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarImageColor3 = "$Edge", ScrollBarThickness = 4})
 H.pad(scrollRule, "$PadSm")
 
-local updateHud, showNotice, updateResult, toggleUpgrades, startButton
-local hudRoot, salvageValue, waveValue, pointsValue, healthValue, healthFill, phaseLabel
-local resultDialog, resultWave
+local updateHud, showNotice, toggleUpgrades, actionButton
+local hudRoot, salvageValue, threatValue, healthValue, phaseLabel
+local resultDialog
 local function num(attribute, fallback)
     local value = state:GetAttribute(attribute)
     if type(value) ~= "number" then return fallback end
@@ -118,98 +135,161 @@ local function pnum(attribute, fallback)
 end
 local function phase()
     local value = state:GetAttribute("Phase")
-    return type(value) == "string" and value or "Intermission"
+    return type(value) == "string" and value or "Ship"
 end
+-- Drawn to suit the size of the screen (Marker.scale).
+local function compact(plate)
+    local scale = H.new("UIScale", "Compact", plate)
+    local camera = workspace.CurrentCamera
+    local function fit() scale.Scale = Marker.scale(camera.ViewportSize) end
+    camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+    fit()
+end
+-- The lit edge of a plate, on the side nearest the edge of the screen.
+local function spine(plate, right)
+    plate:AddTag(if right then "SpineRight" else "SpineLeft")
+    H.new("Frame", "Spine", plate, "Lit", {AnchorPoint = Vector2.new(if right then 1 else 0, 0), Position = UDim2.fromScale(if right then 1 else 0, 0), Size = UDim2.new(0, 3, 1, 0)})
+end
+-- A bar cut into n pieces. Returns set(0 to 1, color).
+local function segments(parent, name, n, props)
+    local bar = H.new("Frame", name, parent, "Layout", props)
+    local pieces = {}
+    for i = 1, n do
+        pieces[i] = H.new("Frame", "Piece" .. i, bar, "Groove", {Position = UDim2.new((i - 1) / n, 0, 0, 0), Size = UDim2.new(1 / n, -2, 1, 0)})
+    end
+    return function(value, color)
+        for i, piece in pieces do
+            local lit = math.clamp(value * n - i + 1, 0, 1) -- the last lit piece is as bright as it is full
+            piece.BackgroundColor3 = C.Off:Lerp(color, if lit > 0 then 0.35 + 0.65 * lit else 0)
+            piece.BackgroundTransparency = if lit > 0 then 0.01 else 0.5 -- 0 is the default, which the style sheet would win over
+        end
+    end
+end
+local function aboard() return player:GetAttribute("Aboard") ~= false end
+local function clock(seconds) return string.format("%d:%02d", seconds // 60, seconds % 60) end
 
 section("Battle HUD", function()
-    local gui = H.screen("OutpostHUD", 5, Enum.ScreenInsets.CoreUISafeInsets, sheet)
-    hudRoot = H.new("Frame", "Root", gui, "HudRoot", {Size = UDim2.fromScale(1, 1)})
+    local gui = H.screen("OutpostHUD", 5, Enum.ScreenInsets.DeviceSafeInsets, sheet)
+    hudRoot = H.new("Frame", "Root", gui, "Layout", {Size = UDim2.fromScale(1, 1)})
     H.consoleScale(hudRoot)
-    local left = H.new("Frame", "LeftStack", hudRoot, "Layout", {Size = UDim2.new(0.48, 0, 1, 0)})
-    local leftLayout = H.list(left, false, 12)
-    leftLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
-    local underBar = H.new("Frame", "UnderBar", left, "Layout", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 1})
-    H.list(underBar, false, 12)
-    local right = H.new("Frame", "RightStack", hudRoot, "Layout", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.48, 0, 1, 0)})
-    local rightLayout = H.list(right, false, 12)
-    rightLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
-    local underRight = H.new("Frame", "UnderBarRight", right, "Layout", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 1})
-    local underRightList = H.list(underRight, false, 12)
-    underRightList.HorizontalAlignment = Enum.HorizontalAlignment.Right
-    local strip = H.topBar(sheet, underBar, {displayOrder = 6, underBarRight = underRight})
-    local salvageChip
-    salvageChip, salvageValue = H.chip(strip.row, "Salvage", {icon = "circle-dollar-sign", text = "0", order = 1})
-    salvageValue:AddTag("Gold")
-    local pointsChip
-    pointsChip, pointsValue = H.chip(strip.row, "Points", {icon = "star", text = "0 PTS", order = 2})
-    local waveChip
-    waveChip, waveValue = H.chip(strip.row, "Wave", {icon = "flag", text = "WAVE 0", order = 3})
-    local health = H.new("Frame", "Outpost", left, "Card", {Size = UDim2.fromOffset(190, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2})
-    local healthLimit = Instance.new("UISizeConstraint")
-    healthLimit.MaxSize = Vector2.new(220, math.huge)
-    healthLimit.Parent = health
-    H.list(health, false, 6)
-    local top = H.new("Frame", "HealthHeader", health, "Layout", {Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 1})
-    local title = H.label(top, "Label", "OUTPOST", {tag = "Muted"})
-    title.Position = UDim2.fromOffset(0, 0)
-    healthValue = H.label(top, "Health", "100 / 100", {tag = "Word"})
-    healthValue.AnchorPoint = Vector2.new(1, 0)
-    healthValue.Position = UDim2.fromScale(1, 0)
-    local track = H.new("Frame", "HealthTrack", health, "Track", {Size = UDim2.new(1, 0, 0, 9), LayoutOrder = 2})
-    healthFill = H.new("Frame", "Fill", track, "HealthFill", {Size = UDim2.fromScale(1, 1)})
-    phaseLabel = H.label(left, "Phase", "NEXT WAVE IN 0s", {tag = "Word", order = 3, wrap = 190})
-    phaseLabel:AddTag("Card")
-    local upgradeButton, _, upgradeWord = H.button(right, "OpenUpgrades", {text = "Upgrades", icon = "gear", tag = "PrimaryButton", height = 44, key = Enum.KeyCode.M, gamepad = Enum.KeyCode.DPadUp, onPress = function() if toggleUpgrades then toggleUpgrades() end end})
-    upgradeButton.LayoutOrder = 2
-    -- Doubles as "Play again" after a defeat, so closing the defeat panel never strands the player.
-    local button, _, startWord = H.button(right, "StartWave", {text = "Start Wave", icon = "play-large", tag = "PrimaryButton", height = 44, key = Enum.KeyCode.N, onPress = function() (if phase() == "Defeat" then restartRemote else startRemote):FireServer() end})
-    startButton = button
-    startButton.LayoutOrder = 3
+
+    -- ===== the soldier: who you are, health, and the way to the next level =====
+    local me = H.new("Frame", "Soldier", hudRoot, "Plate", {Position = UDim2.fromOffset(16, 62), Size = UDim2.fromOffset(262, 70)})
+    compact(me)
+    spine(me)
+    local face = H.new("ImageLabel", "Face", me, "Portrait", {Size = UDim2.fromOffset(54, 54), Position = UDim2.fromOffset(10, 8), Image = "rbxthumb://type=AvatarHeadShot&id=" .. math.max(1, player.UserId) .. "&w=150&h=150"})
+    face.ScaleType = Enum.ScaleType.Crop
+    local name = H.label(me, "Name", player.DisplayName, {tag = "Strong"})
+    name.AutomaticSize, name.Size, name.Position, name.TextTruncate = Enum.AutomaticSize.None, UDim2.fromOffset(126, 20), UDim2.fromOffset(74, 7), Enum.TextTruncate.AtEnd
+    local level = H.label(me, "Level", "LV 1", {tag = "Caption"})
+    level.AnchorPoint, level.Position = Vector2.new(1, 0), UDim2.new(1, -10, 0, 9)
+    local health = segments(me, "Health", 10, {Position = UDim2.fromOffset(74, 33), Size = UDim2.fromOffset(142, 12)})
+    healthValue = H.label(me, "HealthValue", "100", {tag = "Number"})
+    healthValue.AnchorPoint, healthValue.Position = Vector2.new(1, 0.5), UDim2.new(1, -10, 0, 39)
+    local xpTrack = H.new("Frame", "XP", me, "Groove", {Position = UDim2.fromOffset(74, 54), Size = UDim2.fromOffset(178, 3)})
+    local xpFill = H.new("Frame", "Fill", xpTrack, "Lit", {Size = UDim2.fromScale(0, 1)})
+
+    -- ===== the mission: threat, clock and portal, top centre =====
+    local mission = H.new("Frame", "Mission", hudRoot, "Plate", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(250, 66)})
+    compact(mission)
+    threatValue = H.label(mission, "Threat", "THREAT 1", {tag = "Number"})
+    threatValue.Position = UDim2.fromOffset(12, 6)
+    local time = H.label(mission, "Clock", "0:00", {tag = "Number"})
+    time.AnchorPoint, time.Position = Vector2.new(1, 0), UDim2.new(1, -12, 0, 6)
+    local threat = segments(mission, "ThreatBar", 10, {Position = UDim2.fromOffset(12, 31), Size = UDim2.new(1, -24, 0, 5)})
+    phaseLabel = H.label(mission, "Portal", "", {tag = "Caption"})
+    phaseLabel.AnchorPoint, phaseLabel.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 42)
+
+    -- ===== what you stand to lose (down there) or own (aboard), top right =====
+    local loot = H.new("Frame", "Haul", hudRoot, "Plate", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 62), Size = UDim2.fromOffset(206, 70)})
+    compact(loot)
+    spine(loot, true)
+    local lootTitle = H.label(loot, "Title", "HAUL AT RISK", {tag = "Caption"})
+    lootTitle.Position = UDim2.fromOffset(12, 8)
+    local streak = H.label(loot, "Streak", "x1.0", {tag = "Caption"})
+    streak.AnchorPoint, streak.Position = Vector2.new(1, 0), UDim2.new(1, -14, 0, 8)
+    salvageValue = H.label(loot, "Points", "0", {tag = "Big"})
+    salvageValue.Position = UDim2.fromOffset(12, 27)
+    local xenite = H.new("Frame", "Xenite", loot, "Layout", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 33), Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X})
+    H.list(xenite, true, 6)
+    local holder = H.new("Frame", "Holder", xenite, "Layout", {Size = UDim2.fromOffset(14, 14), LayoutOrder = 1})
+    H.new("Frame", "Crystal", holder, "Crystal", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(10, 10), Rotation = 45})
+    local xeniteValue = H.label(xenite, "Value", "0", {tag = "Number", order = 2})
+
+    -- ===== buttons =====
+    local strip = H.topBar(sheet, nil, {displayOrder = 6})
     local pauseButton = H.button(strip.row, "Pause", {text = "Pause", icon = "pause-large", tag = "QuietButton", height = 44, key = Enum.KeyCode.P, gamepad = Enum.KeyCode.DPadDown, onPress = togglePause})
     pauseButton.LayoutOrder = 51
-    H.keepClearOfTouch(health, function(over) top.Visible = not over end)
-    H.keepClearOfTouch(phaseLabel, function(over) phaseLabel.Visible = not over end)
-    H.keepClearOfTouch(upgradeButton, function(over) if upgradeWord then upgradeWord.Visible = not over end end)
+    local upgradeButton = H.button(hudRoot, "OpenUpgrades", {text = "Upgrades", icon = "gear", tag = "QuietButton", height = 44, key = Enum.KeyCode.M, gamepad = Enum.KeyCode.DPadUp, onPress = function() if toggleUpgrades then toggleUpgrades() end end})
+    upgradeButton.AnchorPoint, upgradeButton.Position = Vector2.new(1, 0), UDim2.new(1, -16, 0, 142)
+    compact(upgradeButton)
+    -- One big button: Deploy aboard the ship, Call portal on the planet.
+    local button, _, actionWord = H.button(hudRoot, "Action", {text = "DEPLOY", icon = "play-large", tag = "PrimaryButton", height = 52, key = Enum.KeyCode.N, onPress = function() (if aboard() then deployRemote else portalRemote):FireServer() end})
+    actionButton = button
+    compact(button)
+
+    -- Your own health, from the character you are in right now.
+    local humanoid
+    local function updateHealth()
+        local current = if humanoid then math.max(0, humanoid.Health) else 0
+        local maximum = if humanoid then math.max(1, humanoid.MaxHealth) else 100
+        local left = current / maximum
+        healthValue.Text = tostring(math.ceil(current))
+        health(left, if left <= 0.35 then C.Danger else C.Friendly)
+    end
+    local function character(char)
+        humanoid = char:WaitForChild("Humanoid", 10)
+        if humanoid then humanoid.HealthChanged:Connect(updateHealth) end
+        updateHealth()
+    end
+    player.CharacterAdded:Connect(character)
+    if player.Character then task.spawn(character, player.Character) end
+
     updateHud = function()
-        local wave = math.max(0, math.floor(num("Wave", 0)))
-        local current = math.max(0, num("OutpostHealth", 100))
-        local maximum = math.max(1, num("OutpostMaxHealth", 100))
-        local salvage = pnum("Points", 0)
-        waveValue.Text = "WAVE " .. wave
-        salvageValue.Text = tostring(math.floor(salvage))
-        if startButton then
-            local aboard = player:GetAttribute("Aboard") == true
-            startButton.Visible = (phase() ~= "Wave" or aboard) and state:GetAttribute("Paused") ~= true
-            upgradeButton.Visible = phase() == "Intermission" or phase() == "Tutorial" -- nothing can be bought in a wave or after a defeat
-            if startWord then startWord.Text = if phase() == "Defeat" then "Play again" elseif aboard then "Deploy" else "Start Wave" end
+        local up, now = aboard(), phase()
+        local dropping = player:GetAttribute("Dropping") == true
+        local paused = state:GetAttribute("Paused") == true
+        local wait = math.max(0, num("PortalWait", 0))
+        local rank = pnum("Level", 1)
+        level.Text = "LV " .. rank
+        xpFill.Size = UDim2.fromScale(math.clamp(pnum("XP", 0) / Progression.xpToNext(rank), 0, 1), 1)
+
+        lootTitle.Text = if up then "BANKED" else "HAUL AT RISK"
+        salvageValue.Text = tostring(math.floor(if up then pnum("Points", 0) else pnum("Haul", 0)))
+        xeniteValue.Text = tostring(if up then pnum("Xenite", 0) else pnum("RunXenite", 0))
+        streak.Text = string.format("STREAK x%.1f", pnum("Streak", 1))
+
+        mission.Visible = not up or now ~= "Ship"
+        local danger = num("Threat", 1)
+        threatValue.Text = "THREAT " .. danger
+        time.Text = clock(num("RunTime", 0))
+        threat(danger / 10, C.Heat:Lerp(C.Danger, danger / 10))
+        phaseLabel.Text = if up then "YOUR PARTNER IS STILL DOWN THERE"
+            elseif now == "Extracting" then string.format("HOLD THE PORTAL  %d / %d", num("PortalCharge", 0), PORTAL_HOLD)
+            elseif wait > 0 then "PORTAL IN " .. clock(wait)
+            else "PORTAL READY"
+
+        actionButton.Visible = not paused and not dropping and (up or (now == "OnPlanet" and wait == 0 and player:GetAttribute("Haul") ~= nil))
+        if actionWord then actionWord.Text = if up then "DEPLOY" else "CALL PORTAL" end
+        if up then
+            actionButton.AnchorPoint, actionButton.Position = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -20)
+        else -- under the mission plate, out of the gun's way
+            actionButton.AnchorPoint, actionButton.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 10 + mission.AbsoluteSize.Y + 8)
         end
-        pointsValue.Text = tostring(math.floor(pnum("Score", 0))) .. " SCORE"
-        healthValue.Text = string.format("%d / %d", math.ceil(current), math.ceil(maximum))
-        TweenService:Create(healthFill, TweenInfo.new(0.2), {Size = UDim2.fromScale(math.clamp(current / maximum, 0, 1), 1)}):Play()
-        local currentPhase = phase()
-        if player:GetAttribute("Aboard") == true and currentPhase ~= "Defeat" then
-            phaseLabel.Text = "ABOARD THE LONG WATCH - PRESS DEPLOY"
-        elseif currentPhase == "Intermission" then
-            phaseLabel.Text = "WAVE " .. (wave + 1) .. " READY - PRESS START"
-        elseif currentPhase == "Tutorial" then
-            phaseLabel.Text = "TUTORIAL WAVE READY - PRESS START"
-        elseif currentPhase == "Defeat" then
-            phaseLabel.Text = "OUTPOST LOST"
-        elseif state:GetAttribute("TutorialActive") == true then
-            phaseLabel.Text = "TUTORIAL WAVE"
-        else
-            local left = math.max(0, math.floor(num("WaveTimeLeft", 0)))
-            phaseLabel.Text = string.format("WAVE %d  |  %d:%02d", wave, left // 60, left % 60)
-        end
+        upgradeButton.Visible = up and not dropping -- bought aboard the ship
+        pauseButton.Visible = not up and not dropping
     end
     updateHud()
-    for _, name in ipairs({"Wave", "OutpostHealth", "OutpostMaxHealth", "Phase", "WaveTimeLeft", "TutorialActive"}) do
-        state:GetAttributeChangedSignal(name):Connect(updateHud)
+    for _, key in ipairs({"Phase", "Threat", "RunTime", "PortalWait", "PortalCharge", "Paused"}) do
+        state:GetAttributeChangedSignal(key):Connect(updateHud)
     end
-    player:GetAttributeChangedSignal("Points"):Connect(updateHud)
-    player:GetAttributeChangedSignal("Score"):Connect(updateHud)
-    player:GetAttributeChangedSignal("Aboard"):Connect(updateHud)
-    state:GetAttributeChangedSignal("Paused"):Connect(updateHud)
+    for _, key in ipairs({"Points", "Xenite", "Streak", "Level", "XP", "Aboard", "Dropping", "Haul", "RunXenite"}) do
+        player:GetAttributeChangedSignal(key):Connect(updateHud)
+    end
+    mission:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateHud)
+    loot:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+        upgradeButton.Position = UDim2.new(1, -16, 0, 62 + loot.AbsoluteSize.Y + 10)
+    end)
 end)
 
 section("Upgrade Menu", function()
@@ -269,16 +349,10 @@ section("Upgrade Menu", function()
         UserInputService.MouseBehavior = Enum.MouseBehavior.Default
         UserInputService.MouseIconEnabled = true
     end, onClose = function()
-        -- GunClient's Phase/Paused-driven applyInputMode() is the sole authority
-        -- on mouse lock now -- it already holds the correct state (free during
-        -- Intermission/Defeat, locked during an active Wave) independent of
-        -- whether this dialog happens to be open. Forcing a relock here on every
-        -- close used to fight that: closing the shop mid-Intermission would
-        -- immediately re-lock and hide the mouse even though Start Wave should
-        -- still be clickable.
+        -- GunClient decides whether the mouse is locked; forcing it here would fight that.
     end})
     toggleUpgrades = function()
-        if phase() == "Defeat" then return end
+        if not aboard() then return end
         if dialog.isOpen() then
             dialog.close()
         else
@@ -291,16 +365,14 @@ section("Upgrade Menu", function()
             task.delay(0.25, function() scale:Destroy() end)
         end
     end
-    state:GetAttributeChangedSignal("Phase"):Connect(function() if phase() == "Defeat" and dialog.isOpen() then dialog.close() end end)
+    for _, name in {"Aboard", "Dropping"} do
+        player:GetAttributeChangedSignal(name):Connect(function() if not aboard() and dialog.isOpen() then dialog.close() end end)
+    end
     -- The Weaponsmith's bench on the ship opens the same menu.
     game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
         local station = prompt.Parent
         if not station or station.Name ~= "Gunsmith" or not station:HasTag("ShipStation") then return end
-        if phase() == "Intermission" or phase() == "Tutorial" then
-            toggleUpgrades()
-        elseif showNotice then
-            showNotice("Upgrades open between waves")
-        end
+        toggleUpgrades()
     end)
     updateUpgrades()
 end)
@@ -309,7 +381,7 @@ section("Point Feedback", function()
     local gui = H.screen("PointFeedback", 14, Enum.ScreenInsets.CoreUISafeInsets, sheet)
     local root = H.new("Frame", "Root", gui, "HudRoot", {Size = UDim2.fromScale(1, 1)})
     H.consoleScale(root)
-    local feed = H.new("Frame", "Feed", root, "Layout", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 70), Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY})
+    local feed = H.new("Frame", "Feed", root, "Layout", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 62 + 70 * Marker.scale(workspace.CurrentCamera.ViewportSize)), Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY})
     local layout = H.list(feed, false, 8)
     layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
     local serial = 0
@@ -319,7 +391,7 @@ section("Point Feedback", function()
         if type(amount) ~= "number" or amount <= 0 then return end
         serial += 1
         local caption = kind == "Kill" and "KILL BONUS" or "HIT"
-        local card = H.new("Frame", "Point", feed, "Card", {Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY, LayoutOrder = -serial})
+        local card = H.new("Frame", "Point", feed, "Layout", {Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY, LayoutOrder = -serial})
         H.label(card, "Value", "+" .. tostring(math.floor(amount)) .. "  " .. caption, {tag = "Gold"})
         table.insert(active, card)
         if #active > 4 then local oldest = table.remove(active, 1) oldest:Destroy() end
@@ -359,29 +431,20 @@ section("Hit Marker", function()
     end)
 end)
 
+-- What is left of the enemy you are hitting: a slim bar under the crosshair.
 section("Enemy Health", function()
-    local gui = H.screen("EnemyHealth", 12, Enum.ScreenInsets.CoreUISafeInsets, sheet)
-    local root = H.new("Frame", "Root", gui, "HudRoot", {Size = UDim2.fromScale(1, 1)})
-    local card = H.new("Frame", "Target", root, "Card", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 64), Size = UDim2.fromOffset(200, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false})
-    H.list(card, false, 6)
-    local top = H.new("Frame", "Top", card, "Layout", {Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 1})
-    H.label(top, "Name", "ROBOT", {tag = "Muted"})
-    local amountLabel = H.label(top, "Amount", "0 / 0", {tag = "Word"})
-    amountLabel.AnchorPoint = Vector2.new(1, 0)
-    amountLabel.Position = UDim2.fromScale(1, 0)
-    local track = H.new("Frame", "Track", card, "Track", {Size = UDim2.new(1, 0, 0, 9), LayoutOrder = 2})
+    local gui = H.screen("EnemyHealth", 12, Enum.ScreenInsets.None, sheet)
+    local track = H.new("Frame", "Target", gui, "Groove", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 26), Size = UDim2.fromOffset(110, 5), Visible = false})
     local fill = H.new("Frame", "Fill", track, "HealthFill", {Size = UDim2.fromScale(1, 1)})
     local serial = 0
-    enemyRemote.OnClientEvent:Connect(function(enemyName, health, maxHealth, damage)
+    enemyRemote.OnClientEvent:Connect(function(_, health, maxHealth)
         if type(health) ~= "number" or type(maxHealth) ~= "number" or maxHealth <= 0 then return end
         serial += 1
         local token = serial
-        health = math.max(0, health)
-        amountLabel.Text = math.ceil(health) .. " / " .. math.ceil(maxHealth)
-        card.Visible = true
-        TweenService:Create(fill, TweenInfo.new(0.18), {Size = UDim2.fromScale(math.clamp(health / maxHealth, 0, 1), 1)}):Play()
-        task.delay(2.5, function()
-            if serial == token then card.Visible = false end
+        track.Visible = true
+        TweenService:Create(fill, TweenInfo.new(0.12), {Size = UDim2.fromScale(math.clamp(health / maxHealth, 0, 1), 1)}):Play()
+        task.delay(1.5, function()
+            if serial == token then track.Visible = false end
         end)
     end)
 end)
@@ -405,7 +468,7 @@ section("Pause", function()
     local close = H.button(header, "Close", {icon = "x", tag = "QuietButton", height = 44, gamepad = Enum.KeyCode.ButtonB, onPress = function() if dialog then dialog.close() end end})
     close.AnchorPoint = Vector2.new(1, 0.5)
     close.Position = UDim2.fromScale(1, 0.5)
-    local body = H.label(panel, "Body", "The match is frozen for everyone.", {tag = "Word", order = 2, wrap = 270})
+    local body = H.label(panel, "Body", "The mission is frozen for everyone.", {tag = "Word", order = 2, wrap = 270})
     local resume = H.button(panel, "Resume", {text = "Resume", icon = "play-large", tag = "PrimaryButton", height = 44, key = Enum.KeyCode.P, onPress = function() pauseRemote:FireServer(false) end})
     resume.LayoutOrder = 3
     dialog = H.dialog(panel, {scrim = scrim, first = resume, freeze = true, onOpen = function()
@@ -419,7 +482,7 @@ section("Pause", function()
         -- matching note on the Upgrade Menu's onClose, above).
     end})
     local function sync()
-        local paused = state:GetAttribute("Paused") == true and phase() ~= "Defeat"
+        local paused = state:GetAttribute("Paused") == true
         if paused and not dialog.isOpen() then
             dialog.open()
         elseif not paused and dialog.isOpen() then
@@ -431,48 +494,85 @@ section("Pause", function()
     sync()
 end)
 
-section("Notices", function()
-    local gui = H.screen("OutpostNotices", 15, Enum.ScreenInsets.CoreUISafeInsets, sheet)
-    local root = H.new("Frame", "Root", gui, "HudRoot", {Size = UDim2.fromScale(1, 1)})
+-- Everything the game has to say comes over the radio from the ship.
+section("Comms", function()
+    local gui = H.screen("OutpostNotices", 15, Enum.ScreenInsets.DeviceSafeInsets, sheet)
+    local root = H.new("Frame", "Root", gui, "Layout", {Size = UDim2.fromScale(1, 1)})
     H.consoleScale(root)
-    local toast = H.new("Frame", "Notice", root, "Card", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY, Visible = false})
-    local label = H.label(toast, "Message", "", {tag = "Word", wrap = 260})
+    local plate = H.new("Frame", "Comms", root, "Plate", {Size = UDim2.fromOffset(330, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false})
+    compact(plate)
+    spine(plate)
+    local body = H.new("Frame", "Body", plate, "Layout", {Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y})
+    H.list(body, false, 4)
+    local pad = Instance.new("UIPadding")
+    pad.PaddingTop, pad.PaddingBottom, pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 8), UDim.new(0, 10), UDim.new(0, 14), UDim.new(0, 12)
+    pad.Parent = body
+    local header = H.new("Frame", "Header", body, "Layout", {Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 1})
+    H.list(header, true, 8)
+    H.label(header, "From", "LONG WATCH", {tag = "Caption", order = 1})
+    local bars = {}
+    for i = 1, 7 do
+        bars[i] = H.new("Frame", "Bar" .. i, header, "Lit", {Size = UDim2.fromOffset(2, 4), LayoutOrder = i + 1})
+    end
+    local label = H.label(body, "Message", "", {tag = "Word", order = 2, wrap = 300})
+    local function place()
+        -- bottom left with a mouse or gamepad; on touch the thumbstick is there, so top centre, below the other plates
+        if H.inputMode() == "Touch" then
+            plate.AnchorPoint, plate.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 68 + 70 * Marker.scale(workspace.CurrentCamera.ViewportSize))
+        else
+            plate.AnchorPoint, plate.Position = Vector2.new(0, 1), UDim2.new(0, 16, 1, -24)
+        end
+    end
+    H.onInputChanged(place)
     local generation = 0
     showNotice = function(message)
         if type(message) ~= "string" or message == "" then return end
         generation += 1
         local token = generation
         label.Text = string.sub(message, 1, 180)
-        toast.Visible = true
-        task.delay(3, function()
-            if generation == token then toast.Visible = false end
-        end)
+        label.MaxVisibleGraphemes = 0
+        place()
+        plate.Visible = true
+        local began, length = os.clock(), utf8.len(label.Text) or #label.Text
+        while generation == token do
+            local t = os.clock() - began
+            local talking = t * 60 < length
+            label.MaxVisibleGraphemes = if talking then math.floor(t * 60) else -1
+            for i, bar in bars do
+                bar.Size = UDim2.fromOffset(2, if talking then 4 + 9 * math.abs(math.sin(t * 17 + i * 1.9)) else 3)
+            end
+            if t > 3.5 + length / 60 then
+                plate.Visible = false
+                return
+            end
+            task.wait()
+        end
     end
     noticeRemote.OnClientEvent:Connect(showNotice)
 end)
 
-section("Defeat", function()
-    local scrimGui = H.screen("DefeatScrim", 19, Enum.ScreenInsets.None, sheet)
+section("Mission Result", function()
+    local scrimGui = H.screen("ResultScrim", 19, Enum.ScreenInsets.None, sheet)
     local scrim = H.new("TextButton", "Scrim", scrimGui, "Scrim", {Size = UDim2.fromScale(1, 1), Text = "", AutoButtonColor = false})
-    local gui = H.screen("Defeat", 20, Enum.ScreenInsets.CoreUISafeInsets, sheet)
+    local gui = H.screen("MissionResult", 20, Enum.ScreenInsets.CoreUISafeInsets, sheet)
     local root = H.new("Frame", "Root", gui, "Layout", {Size = UDim2.fromScale(1, 1)})
     H.consoleScale(root)
     local panel = H.new("Frame", "Panel", root, "Panel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(340, 160), Visible = false})
-    local list = H.list(panel, false, 12)
+    H.list(panel, false, 12)
     local header = H.new("Frame", "Header", panel, "Layout", {Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 1})
-    local title = H.label(header, "Title", "OUTPOST LOST", {tag = "Title"})
+    local title = H.label(header, "Title", "EXTRACTED", {tag = "Title"})
     title.Position = UDim2.new(0, 0, 0.5, 0)
     title.AnchorPoint = Vector2.new(0, 0.5)
-    local close
-    close = H.button(header, "Close", {icon = "x", tag = "QuietButton", height = 44, key = Enum.KeyCode.K, gamepad = Enum.KeyCode.ButtonB, onPress = function() if resultDialog then resultDialog.close() end end})
+    local close = H.button(header, "Close", {icon = "x", tag = "QuietButton", height = 44, key = Enum.KeyCode.K, gamepad = Enum.KeyCode.ButtonB, onPress = function() if resultDialog then resultDialog.close() end end})
     close.AnchorPoint = Vector2.new(1, 0.5)
     close.Position = UDim2.new(1, 0, 0.5, 0)
     local scroll = H.new("ScrollingFrame", "Content", panel, "Scroll", {Size = UDim2.new(1, 0, 0, 70), LayoutOrder = 2, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar})
     local contentList = H.list(scroll, false, 8)
-    local subtitle = H.label(scroll, "Subtitle", "The outpost has fallen.", {tag = "Word", order = 1, wrap = 280})
-    resultWave = H.label(scroll, "FinalWave", "FINAL WAVE  0", {tag = "Gold", order = 2})
-    local again = H.button(scroll, "PlayAgain", {text = "Play again", icon = "play-large", tag = "PrimaryButton", height = 44, key = Enum.KeyCode.U, onPress = function() restartRemote:FireServer() end})
-    again.LayoutOrder = 3
+    H.label(scroll, "Summary", "", {tag = "Muted", order = 1, wrap = 280})
+    local lines = {}
+    for i, name in ipairs({"Points", "Xenite", "XP", "Streak"}) do
+        lines[name] = H.label(scroll, name, "", {tag = if name == "Points" then "Gold" else "Word", order = i + 1, wrap = 280})
+    end
     local function resize()
         local available = root.AbsoluteSize
         if available.X <= 0 or available.Y <= 0 then return end
@@ -485,29 +585,28 @@ section("Defeat", function()
     root:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
     contentList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resize)
     resultDialog = H.dialog(panel, {scrim = scrim, first = close, freeze = true})
-    updateResult = function()
-        resultWave.Text = "FINAL WAVE  " .. tostring(math.max(0, math.floor(num("Wave", 0))))
-        if phase() == "Defeat" then
-            if not resultDialog.isOpen() then
-                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-                UserInputService.MouseIconEnabled = true
-                resize()
-                resultDialog.open()
-                local scale = Instance.new("UIScale")
-                scale.Scale = 0.96
-                scale.Parent = panel
-                TweenService:Create(scale, TweenInfo.new(0.18), {Scale = 1}):Play()
-                task.delay(0.25, function() scale:Destroy() end)
-            end
-        elseif resultDialog.isOpen() then
-            resultDialog.close()
-            panel.Visible = false
-        end
+
+    local waiting -- a result that arrived before we were back aboard
+    local function show()
+        local r = waiting
+        if not r or not aboard() or not player.Character then return end
+        waiting = nil
+        local home = r.outcome == "extracted"
+        title.Text = if home then "EXTRACTED" else "MISSION FAILED"
+        scroll.Summary.Text = string.format("Survived %s  |  Threat %d", clock(r.seconds), r.threat)
+        lines.Points.Text = if home then string.format("+%d POINTS  (haul %d + bonus)", r.points, r.haul) else string.format("+%d POINTS  (kept from a haul of %d)", r.points, r.haul)
+        lines.Xenite.Text = if home then "+" .. r.xenite .. " Xenite" else (if r.foundXenite > 0 then r.foundXenite .. " Xenite lost" else "No Xenite lost")
+        lines.XP.Text = if home then "+" .. r.xp .. " XP" else string.format("+%d XP  (of %d)", r.xp, r.foundXP)
+        lines.Streak.Text = if home then string.format("Streak is now x%.1f", r.streak) else "Streak is back to x1.0"
+        resize()
+        resultDialog.open()
     end
-    state:GetAttributeChangedSignal("Phase"):Connect(updateResult)
-    state:GetAttributeChangedSignal("Wave"):Connect(function()
-        resultWave.Text = "FINAL WAVE  " .. tostring(math.max(0, math.floor(num("Wave", 0))))
+    resultRemote.OnClientEvent:Connect(function(result)
+        if type(result) ~= "table" then return end
+        waiting = result
+        task.defer(show)
     end)
+    player:GetAttributeChangedSignal("Aboard"):Connect(function() task.defer(show) end)
+    player:GetAttributeChangedSignal("Dropping"):Connect(function() if player:GetAttribute("Dropping") and resultDialog.isOpen() then resultDialog.close() end end)
     resize()
-    updateResult()
 end)

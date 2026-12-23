@@ -1,6 +1,9 @@
 --!strict
 -- Mission run rules (spec: docs/superpowers/specs/2026-12-19-ship-extraction-loop-design.md).
--- Pure: no services. The server owns each run table and settles it once into DataService.
+-- Pure: no services. The server owns each run table and settles it once into the save.
+local GameConfig = require(script.Parent.Parent:WaitForChild("Config"):WaitForChild("GameConfig"))
+local Progression = require(script.Parent.Parent.Config:WaitForChild("Progression"))
+
 local RunRules = {}
 
 RunRules.THREAT_STEP = 120 -- seconds per threat level
@@ -9,9 +12,13 @@ RunRules.PORTAL_UNLOCK = 180 -- either player may call the portal from minute 3
 RunRules.PORTAL_HOLD = 20 -- seconds to hold the portal area while it charges
 RunRules.PORTAL_MIN_DIST = 60 -- studs from the beachhead
 RunRules.PORTAL_MAX_DIST = 100
+RunRules.PORTAL_RADIUS = 12 -- studs: everyone this close when it finishes goes home
 RunRules.PORTAL_RECALL = 60 -- a player left outside can call again this long after the last portal closed (owner, 2026-12-21)
 RunRules.REVIVE_HOLD = 3
 RunRules.REVIVE_WINDOW = 20
+RunRules.FIRST_PUSH = 6 -- seconds of quiet after the first landing
+RunRules.MAX_ALIVE = 28 -- the robots' frame budget
+RunRules.ELITE_FROM = 3 -- elites carry the Xenite
 
 -- Whole percent and tenths, so payouts are exact integers.
 local BONUS_PER_THREAT = 5 -- +5% of the haul per threat level reached
@@ -31,12 +38,42 @@ function RunRules.threatAt(elapsed: number): number
 	return math.clamp(1 + math.floor(elapsed / RunRules.THREAT_STEP), 1, RunRules.THREAT_MAX)
 end
 
--- lastPortalClosed: run time the previous portal closed, or nil if none was called yet.
+-- Seconds until the portal can be called. lastPortalClosed: run time the previous one closed, or nil.
+function RunRules.portalWait(elapsed: number, lastPortalClosed: number?): number
+	local opens = if lastPortalClosed then lastPortalClosed + RunRules.PORTAL_RECALL else 0
+	return math.max(0, math.max(opens, RunRules.PORTAL_UNLOCK) - elapsed)
+end
+
 function RunRules.canCallPortal(elapsed: number, lastPortalClosed: number?): boolean
-	if elapsed < RunRules.PORTAL_UNLOCK then
-		return false
+	return RunRules.portalWait(elapsed, lastPortalClosed) <= 0
+end
+
+export type Director = { every: number, cap: number, health: number, damage: number, speed: number, eliteChance: number }
+
+-- What the planet throws at you: seconds between robots, how many at once, how tough each one is. All first guesses.
+-- surge: the portal is charging.
+function RunRules.director(threat: number, players: number, surge: boolean): Director
+	local coop = GameConfig.coopScale(players)
+	local n = math.clamp(threat, 1, RunRules.THREAT_MAX)
+	return {
+		every = math.max(1.2, 5 - 0.38 * n) / coop.budget / (if surge then 2 else 1),
+		cap = math.min(RunRules.MAX_ALIVE, math.floor((5 + 2 * n) * coop.budget) + (if surge then 6 else 0)),
+		health = (70 + 14 * (n - 1)) * coop.health,
+		damage = 6 + 2 * n,
+		speed = 10 + 0.7 * n,
+		eliteChance = if n >= RunRules.ELITE_FROM then 0.08 + 0.02 * (n - RunRules.ELITE_FROM) else 0,
+	}
+end
+
+-- One kill, into the run: 10% more per threat level, elites count triple and drop Xenite. Returns the points it added.
+function RunRules.addKill(run: Run, base: number, threat: number, elite: boolean): number
+	local worth = (if elite then 3 else 1) * base * (9 + threat) // 10
+	run.haul += worth
+	run.xp += worth
+	if elite then
+		run.xenite += if threat >= 6 then 2 else 1
 	end
-	return lastPortalClosed == nil or elapsed - lastPortalClosed >= RunRules.PORTAL_RECALL
+	return worth
 end
 
 function RunRules.canRevive(downedAt: number, now: number): boolean
@@ -71,6 +108,16 @@ function RunRules.settle(run: Run, outcome: string, threat: number, streak: numb
 		xp = xp,
 		streak = math.min(tenths + 1, STREAK_MAX) / 10,
 	}
+end
+
+-- Adds a payout to a save.
+function RunRules.bank(data: any, payout: Payout, seconds: number)
+	data.Points += payout.points
+	data.Score += payout.points
+	data.Xenite += payout.xenite
+	data.Level, data.XP = Progression.addXP(data.Level, data.XP, payout.xp)
+	data.Streak = payout.streak
+	data.BestTime = math.max(data.BestTime, math.floor(seconds))
 end
 
 return RunRules

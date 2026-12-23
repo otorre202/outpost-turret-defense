@@ -33,7 +33,8 @@ return function(Shared: any)
 			t.eq(T.TEMPLATE.TutorialDone, false)
 			t.eq(T.TEMPLATE.LegacyImported, false)
 			t.eq(T.TEMPLATE.Points, 0)
-			t.eq(T.TEMPLATE.RunWave, 0)
+			t.eq(T.TEMPLATE.Xenite, 0)
+			t.eq(T.TEMPLATE.Streak, 1)
 		end,
 		["importLegacy adds the old values once and marks the profile"] = function(t)
 			local data = { Points = 10, Score = 5, LegacyImported = false }

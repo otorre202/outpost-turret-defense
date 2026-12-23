@@ -10,7 +10,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ProfileStore = require(script.Parent.Parent:WaitForChild("Packages"):WaitForChild("ProfileStore")) :: any
 local ProfileTemplate = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Data"):WaitForChild("ProfileTemplate"))
-local Progression = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Progression"))
 
 local STORE_NAME = "OutpostProfile_v1"
 local LEGACY_STORE = "OutpostPlayerState_v1"
@@ -22,6 +21,9 @@ local store: any
 local profiles: { [Player]: any } = {}
 local loadedEvent = Instance.new("BindableEvent")
 DataService.onLoaded = loadedEvent.Event -- fires (player) once the profile is ready
+-- Set by PhaseService: the last chance to change a save, just before it is written for good. The player may already be gone.
+-- reason: "Manual" (left), "External" (another server took the save) or "Shutdown".
+DataService.onClosing = nil :: ((player: Player, data: ProfileTemplate.Data, reason: string) -> ())?
 
 local UPGRADE_ATTRS = { Damage = "DamageLevel", FireRate = "FireRateLevel", Ammo = "AmmoLevel", Reload = "ReloadLevel" }
 
@@ -31,7 +33,7 @@ local function mirror(player: Player)
 		return
 	end
 	local d = profile.Data
-	for _, key in { "Points", "Score", "Level", "XP", "RunWave", "BestWave", "TutorialDone", "CareerPower" } do
+	for _, key in { "Points", "Score", "Level", "XP", "Xenite", "Streak", "BestTime", "TutorialDone", "CareerPower" } do
 		player:SetAttribute(key, d[key])
 	end
 	for stat, attr in UPGRADE_ATTRS do
@@ -66,6 +68,14 @@ local function onPlayerAdded(player: Player)
 	end
 	profile:AddUserId(player.UserId)
 	profile:Reconcile()
+	profile.OnLastSave:Connect(function(reason: string)
+		if DataService.onClosing then
+			local ok, err = pcall(DataService.onClosing, player, profile.Data, reason)
+			if not ok then
+				warn("[DataService] closing: " .. tostring(err)) -- never lose the save over it
+			end
+		end
+	end)
 	profile.OnSessionEnd:Connect(function()
 		-- Ended from outside (another server stole the lock): stop this session.
 		-- Our own EndSession on leave clears profiles[player] first, so no kick then.
@@ -109,16 +119,6 @@ function DataService.update(player: Player, fn: (ProfileTemplate.Data) -> ()): b
 	return true
 end
 
-function DataService.addPoints(player: Player, n: number)
-	if n <= 0 then
-		return
-	end
-	DataService.update(player, function(d)
-		d.Points += n
-		d.Score += n
-	end)
-end
-
 function DataService.spend(player: Player, n: number): boolean
 	local d = DataService.get(player)
 	if not d or n < 0 or d.Points < n then
@@ -126,19 +126,6 @@ function DataService.spend(player: Player, n: number): boolean
 	end
 	return DataService.update(player, function(data)
 		data.Points -= n
-	end)
-end
-
-function DataService.addXP(player: Player, n: number)
-	DataService.update(player, function(d)
-		d.Level, d.XP = Progression.addXP(d.Level, d.XP, n)
-	end)
-end
-
-function DataService.setRunWave(player: Player, wave: number)
-	DataService.update(player, function(d)
-		d.RunWave = math.max(0, wave)
-		d.BestWave = math.max(d.BestWave, d.RunWave)
 	end)
 end
 

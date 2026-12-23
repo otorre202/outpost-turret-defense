@@ -22,9 +22,9 @@ function UpgradeRules.costFor(stat: Stat, level: number): number
 	return cost
 end
 
-function UpgradeRules.check(phase: string, level: number, points: number, cost: number): (boolean, string?)
-	if phase ~= "Intermission" and phase ~= "Tutorial" then
-		return false, "Upgrades are only available between waves."
+function UpgradeRules.check(aboard: boolean, level: number, points: number, cost: number): (boolean, string?)
+	if not aboard then
+		return false, "Upgrades are only available aboard the Long Watch."
 	elseif level >= GunneryConfig.MaxLevel then
 		return false, "That upgrade is already maxed out."
 	elseif points < cost then

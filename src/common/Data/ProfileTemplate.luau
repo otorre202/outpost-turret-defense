@@ -10,8 +10,11 @@ export type Data = {
 	Level: number,
 	TutorialDone: boolean,
 	SeenIntro: boolean, -- set once the first capsule drop has landed (never on leaving mid-drop)
-	RunWave: number, -- last wave survived in the current run (resets on defeat)
+	RunWave: number, -- from the wave game: kept in old saves, no longer used
 	BestWave: number,
+	Xenite: number, -- planet-only material, banked by extracting
+	Streak: number, -- extraction multiplier, 1.0 to 1.5
+	BestTime: number, -- longest run in seconds
 	CareerPower: number,
 	LegacyImported: boolean,
 	Weapons: { PlasmaMG: { Damage: number, FireRate: number, Ammo: number, Reload: number } },
@@ -28,6 +31,9 @@ ProfileTemplate.TEMPLATE = table.freeze({
 	SeenIntro = false,
 	RunWave = 0,
 	BestWave = 0,
+	Xenite = 0,
+	Streak = 1,
+	BestTime = 0,
 	CareerPower = 0,
 	LegacyImported = false,
 	Weapons = table.freeze({ PlasmaMG = table.freeze({ Damage = 0, FireRate = 0, Ammo = 0, Reload = 0 }) }),

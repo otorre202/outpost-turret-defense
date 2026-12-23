@@ -5,8 +5,9 @@ local Players = game:GetService("Players")
 local GunneryConfig = require(ReplicatedStorage:WaitForChild("GunneryConfig"))
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio"))
 local clips = ReplicatedStorage:WaitForChild("AgentAudio")
-local state = ReplicatedStorage:WaitForChild("GameState")
-local tracer = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TracerShot")
+local player = Players.LocalPlayer
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local tracer = remotes:WaitForChild("TracerShot")
 local ambience = clips:FindFirstChild("OutpostAmbience")
 local music = clips:FindFirstChild("OutpostBattleMusic")
 if ambience then
@@ -114,13 +115,10 @@ tracer.OnClientEvent:Connect(function(shooter, origin, velocity, gravity)
     fireBolt(origin, velocity, typeof(gravity) == "number" and gravity or 36, shooter and shooter.Character or nil)
 end)
 
-local wasDefeated = state:GetAttribute("Phase") == "Defeat"
-state:GetAttributeChangedSignal("Phase"):Connect(function()
-    local defeated = state:GetAttribute("Phase") == "Defeat"
-    if defeated then
-        GameAudio.music(nil)
-    elseif wasDefeated and music then
-        GameAudio.music(music)
-    end
-    wasDefeated = defeated
+-- The music stops when a run is lost and starts again with the next drop.
+remotes:WaitForChild("RunResult").OnClientEvent:Connect(function(result)
+    if type(result) == "table" and result.outcome == "lost" then GameAudio.music(nil) end
+end)
+player:GetAttributeChangedSignal("Dropping"):Connect(function()
+    if music and player:GetAttribute("Dropping") then GameAudio.music(music) end
 end)

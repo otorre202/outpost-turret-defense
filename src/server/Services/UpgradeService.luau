@@ -1,5 +1,5 @@
 --!strict
--- Per-player PlasmaMG upgrades bought with points between waves, saved in the
+-- Per-player PlasmaMG upgrades bought with points aboard the ship, saved in the
 -- profile. Also owns each player's magazine size (MaxAmmo/CurrentAmmo).
 -- Mirrors <Stat>Level (DataService) and <Stat>Cost (here) as player attributes.
 local Players = game:GetService("Players")
@@ -10,7 +10,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local UpgradeRules = require(Shared:WaitForChild("Rules"):WaitForChild("UpgradeRules"))
 local GunneryConfig = require(ReplicatedStorage:WaitForChild("GunneryConfig")) :: any
 local DataService = require(script.Parent:WaitForChild("DataService"))
-local PhaseService = require(script.Parent:WaitForChild("PhaseService"))
+local DropService = require(script.Parent:WaitForChild("DropService"))
 
 local UpgradeService = { Priority = 40 }
 
@@ -49,7 +49,7 @@ function UpgradeService.purchase(player: Player, stat: UpgradeRules.Stat): (bool
 	end
 	local level = d.Weapons.PlasmaMG[stat]
 	local cost = UpgradeRules.costFor(stat, level)
-	local ok, msg = UpgradeRules.check(PhaseService.phase(), level, d.Points, cost)
+	local ok, msg = UpgradeRules.check(DropService.aboard(player), level, d.Points, cost)
 	if not ok then
 		return false, msg :: string
 	end

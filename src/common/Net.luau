@@ -4,9 +4,9 @@
 	The place already has hand-made remotes there, so the server only creates the
 	ones that are missing, and existing WaitForChild("Remotes") callers keep working.
 
-	Server: Net.on("StartWave", {}, function(player) ... end, 2)
+	Server: Net.on("Deploy", {}, function(player) ... end, 2)
 	        Net.fireClient(player, "UINotice", "text") / Net.fireAll("UINotice", "text")
-	Client: Net.fire("StartWave") / Net.listen("UINotice", fn)
+	Client: Net.fire("Deploy") / Net.listen("UINotice", fn)
 
 	`types` lists typeof() per argument ("any" skips one). NaN and infinite numbers
 	are rejected; extra arguments are rejected. Range/ownership checks stay in handlers. ]]
@@ -18,16 +18,17 @@ local Players = game:GetService("Players")
 local FOLDER_NAME = "Remotes"
 
 local REMOTES: { [string]: { unreliable: boolean? } } = {
-	StartWave = {},
+	Deploy = {},
+	CallPortal = {},
 	SetPaused = {},
-	RestartRun = {},
+	RunResult = {}, -- server -> client: one settled run, for the result screen
 	UpgradeDamage = {},
 	UpgradeFireRate = {},
 	UpgradeAmmo = {},
 	UpgradeReloadSpeed = {},
 	UINotice = {},
 	PointsGained = {},
-	HitConfirmed = {},
+	HitConfirmed = {}, -- server -> shooter: (the enemy it hit)
 	EnemyDamaged = {},
 	FireGun = {},
 	ReloadGun = {},

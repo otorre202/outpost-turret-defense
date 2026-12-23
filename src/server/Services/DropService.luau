@@ -145,7 +145,7 @@ local function drop(player: Player, reason: "join" | "restart")
 	if not data or player.Parent ~= Players then
 		return
 	end
-	local kind = DropRules.kind(data.SeenIntro, reason, (state:GetAttribute("Phase") :: string?) or "Intermission")
+	local kind = DropRules.kind(data.SeenIntro, reason, (state:GetAttribute("Phase") :: string?) or "Ship")
 	local now = Workspace:GetServerTimeNow()
 	local d: Drop = { kind = kind, start = now, land = now + DropRules.DURATION[kind], index = indexOf(player), seen = data.SeenIntro }
 	drops[player] = d
@@ -180,6 +180,10 @@ end
 
 function DropService.returnToShip(player: Player)
 	drops[player] = nil
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.Health = humanoid.MaxHealth -- the medics have you
+	end
 	toShip(player)
 end
 
@@ -187,19 +191,9 @@ function DropService.aboard(player: Player): boolean
 	return aboard[player] == true
 end
 
--- Not on the ground yet: aboard the ship or inside a falling capsule.
+-- Not on the ground: aboard the ship or inside a falling capsule.
 function DropService.dropping(player: Player): boolean
 	return drops[player] ~= nil or aboard[player] == true
-end
-
--- True when every present player has had their join drop and is on the ground.
-function DropService.allLanded(): boolean
-	for _, p in Players:GetPlayers() do
-		if DropService.dropping(p) then
-			return false
-		end
-	end
-	return true
 end
 
 -- Death: the soldier comes apart at the limbs. The engine's own version also breaks the armour's welds, and it falls through

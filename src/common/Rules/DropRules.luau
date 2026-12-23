@@ -83,12 +83,12 @@ function DropRules.crater(center: Vector3, front: Vector3): { TerrainEdit }
 	return edits
 end
 
--- First drop ever is always full. After that, joining mid-wave or "Play again" is short.
+-- First drop ever is always full. After that, joining a mission under way, or deploying again, is short.
 function DropRules.kind(seenIntro: boolean, reason: Reason, phase: string): Kind
 	if not seenIntro then
 		return "full"
 	end
-	if reason == "restart" or phase == "Wave" then
+	if reason == "restart" or phase == "OnPlanet" or phase == "Extracting" then
 		return "short"
 	end
 	return "full"

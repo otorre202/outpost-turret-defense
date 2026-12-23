@@ -40,6 +40,8 @@ local function mirror(player: Player)
 	for stat, attr in UPGRADE_ATTRS do
 		player:SetAttribute(attr, d.Weapons.PlasmaMG[stat])
 	end
+	player:SetAttribute("LookBlur", d.Look.Blur)
+	player:SetAttribute("LookMarks", d.Look.Marks)
 	for _, name in TouchRules.NAMES do
 		local at = d.Touch[name]
 		player:SetAttribute("Touch" .. name, if at then Vector2.new(at[1], at[2]) else nil)

@@ -26,7 +26,7 @@ local gui = H.screen("TurretHUD", 5, Enum.ScreenInsets.DeviceSafeInsets)
 local open, place, cancel
 local turned = 0
 
-local call, _, callWord = H.button(gui, "Turret", { text = "Turret", icon = "crosshairs", tag = "QuietButton", height = 44, key = Enum.KeyCode.T, gamepad = Enum.KeyCode.DPadLeft, onPress = function()
+local call, _, callWord = H.button(gui, "Turret", { text = "Turret", icon = "crosshairs", tag = "GlassButton", height = 44, key = Enum.KeyCode.T, gamepad = Enum.KeyCode.DPadLeft, onPress = function()
 	open()
 end })
 call.Visible = false
@@ -51,7 +51,7 @@ callScale.Parent, rowScale.Parent = call, row
 local function fit()
 	local scale = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize)
 	callScale.Scale, rowScale.Scale = scale, scale
-	call.Position = UDim2.fromOffset(16, 62 + 70 * scale + 10) -- under the soldier plate, as Upgrades is under the haul
+	call.Position = UDim2.fromOffset(16, 62)
 end
 (Workspace.CurrentCamera :: Camera):GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 fit()

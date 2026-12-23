@@ -64,23 +64,23 @@ local function surface(selector)
     return r
 end
 -- the HUD's own pieces
-local plate = H.rule(sheet, ".Plate", {BackgroundColor3 = "$SurfaceSunken", BackgroundTransparency = 0.12, BorderSizePixel = 0})
+local plate = H.rule(sheet, ".Plate", {BackgroundColor3 = "$SurfaceSunken", BackgroundTransparency = 0.66, BorderSizePixel = 0}) -- light on the visor, not a panel
 round(plate)
-H.rule(plate, "::UIStroke", {Color = "$Edge", Thickness = 1, Transparency = 0.7, BorderStrokePosition = Enum.BorderStrokePosition.Inner})
+H.rule(plate, "::UIStroke", {Color = "$Edge", Thickness = 1, Transparency = 0.86, BorderStrokePosition = Enum.BorderStrokePosition.Inner})
 local function fade(selector, rotation) -- solid at the spine, glass at the far side
     H.rule(sheet, selector .. "::UIGradient", {Rotation = rotation, Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.55, 0.1), NumberSequenceKeypoint.new(1, 0.6)})})
 end
 fade(".SpineLeft", 0)
 fade(".SpineRight", 180)
-H.rule(sheet, ".Lit", {BackgroundColor3 = "$Friendly", BackgroundTransparency = 0, BorderSizePixel = 0})
+H.rule(sheet, ".Lit", {BackgroundColor3 = "$Friendly", BackgroundTransparency = 0.2, BorderSizePixel = 0})
 H.rule(sheet, ".Crystal", {BackgroundColor3 = "$Friendly", BackgroundTransparency = 0, BorderSizePixel = 0})
 H.rule(sheet, ".Groove", {BackgroundColor3 = "$Off", BackgroundTransparency = 0.5, BorderSizePixel = 0})
 local portrait = H.rule(sheet, ".Portrait", {BackgroundColor3 = "$SurfaceRaised", BackgroundTransparency = 0.2, BorderSizePixel = 0})
 round(portrait)
 H.rule(sheet, ".Strong", {BackgroundTransparency = 1, TextColor3 = "$Text", FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold), TextSize = 17})
-H.rule(sheet, ".Caption", {BackgroundTransparency = 1, TextColor3 = "$TextMuted", FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold), TextSize = 14})
-H.rule(sheet, ".Number", {BackgroundTransparency = 1, TextColor3 = "$Text", FontFace = "$FontDisplay", TextSize = 18})
-H.rule(sheet, ".Big", {BackgroundTransparency = 1, TextColor3 = "$Highlight", FontFace = "$FontDisplay", TextSize = 30})
+H.rule(sheet, ".Caption", {BackgroundTransparency = 1, TextStrokeTransparency = 0.75, TextColor3 = "$TextMuted", FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold), TextSize = 14})
+H.rule(sheet, ".Number", {BackgroundTransparency = 1, TextStrokeTransparency = 0.7, TextColor3 = "$Text", FontFace = "$FontDisplay", TextSize = 18})
+H.rule(sheet, ".Big", {BackgroundTransparency = 1, TextStrokeTransparency = 0.7, TextColor3 = "$Highlight", FontFace = "$FontDisplay", TextSize = 30})
 H.rule(sheet, ".Layout", {BackgroundTransparency = 1, BorderSizePixel = 0})
 local rootRule = H.rule(sheet, ".HudRoot", {BackgroundTransparency = 1, BorderSizePixel = 0})
 H.pad(rootRule, "$Pad")
@@ -113,6 +113,12 @@ local function buttonStyle(tag, background, text)
 end
 buttonStyle(".Button", "$Secondary", "$Text")
 buttonStyle(".QuietButton", "$Secondary", "$Text")
+-- buttons that share the view with the fight
+local glass = buttonStyle(".GlassButton", "$SurfaceSunken", "$Text")
+H.rule(glass, "::UIStroke", {Transparency = 0.6}, 3)
+H.rule(glass, "::UIShadow", {Transparency = 1}, 3)
+H.rule(sheet, ".GlassButton", {BackgroundTransparency = 0.62}, 3)
+H.rule(sheet, ".GlassButton:Hover", {BackgroundColor3 = "$Secondary", BackgroundTransparency = 0.3}, 4)
 local primary = buttonStyle(".PrimaryButton", "$Accent", "$OnAccent")
 H.rule(primary, "> .Hint", {TextColor3 = "$OnAccent", BackgroundColor3 = "$AccentStrong", BackgroundTransparency = 0}, 3)
 H.rule(sheet, ".Scrim", {BackgroundColor3 = "$Shadow", BackgroundTransparency = 0.25, BorderSizePixel = 0, TextTransparency = 1})
@@ -174,37 +180,52 @@ section("Battle HUD", function()
     hudRoot = H.new("Frame", "Root", gui, "Layout", {Size = UDim2.fromScale(1, 1)})
     H.consoleScale(hudRoot)
 
-    -- ===== the soldier: who you are, health, and the way to the next level =====
-    local me = H.new("Frame", "Soldier", hudRoot, "Plate", {Position = UDim2.fromOffset(16, 62), Size = UDim2.fromOffset(262, 70)})
+    -- What is drawn on the visor floats a little behind your head (Outpost/Visor moves it); the buttons don't.
+    local float = H.new("Frame", "Float", hudRoot, "Layout", {Size = UDim2.fromScale(1, 1)})
+
+    -- ===== the soldier, aboard only: who you are, health, and the way to the next level =====
+    local me = H.new("Frame", "Soldier", float, "Plate", {Position = UDim2.fromOffset(16, 62), Size = UDim2.fromOffset(262, 70)})
     compact(me)
     spine(me)
+    me.Rotation = -2.5
     local face = H.new("ImageLabel", "Face", me, "Portrait", {Size = UDim2.fromOffset(54, 54), Position = UDim2.fromOffset(10, 8), Image = "rbxthumb://type=AvatarHeadShot&id=" .. math.max(1, player.UserId) .. "&w=150&h=150"})
     face.ScaleType = Enum.ScaleType.Crop
     local name = H.label(me, "Name", player.DisplayName, {tag = "Strong"})
     name.AutomaticSize, name.Size, name.Position, name.TextTruncate = Enum.AutomaticSize.None, UDim2.fromOffset(126, 20), UDim2.fromOffset(74, 7), Enum.TextTruncate.AtEnd
     local level = H.label(me, "Level", "LV 1", {tag = "Caption"})
     level.AnchorPoint, level.Position = Vector2.new(1, 0), UDim2.new(1, -10, 0, 9)
-    local health = segments(me, "Health", 10, {Position = UDim2.fromOffset(74, 33), Size = UDim2.fromOffset(142, 12)})
-    healthValue = H.label(me, "HealthValue", "100", {tag = "Number"})
-    healthValue.AnchorPoint, healthValue.Position = Vector2.new(1, 0.5), UDim2.new(1, -10, 0, 39)
-    local xpTrack = H.new("Frame", "XP", me, "Groove", {Position = UDim2.fromOffset(74, 54), Size = UDim2.fromOffset(178, 3)})
+    local xpTrack = H.new("Frame", "XP", me, "Groove", {Position = UDim2.fromOffset(74, 40), Size = UDim2.fromOffset(178, 4)})
     local xpFill = H.new("Frame", "Fill", xpTrack, "Lit", {Size = UDim2.fromScale(0, 1)})
 
-    -- ===== the mission: threat, clock and portal, top centre =====
-    local mission = H.new("Frame", "Mission", hudRoot, "Plate", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(250, 66)})
+    -- ===== top centre: your health along the curve of the visor, and under it the threat, the clock and the portal =====
+    local mission = H.new("Frame", "Mission", float, "Layout", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 16), Size = UDim2.fromOffset(440, 74)})
     compact(mission)
-    threatValue = H.label(mission, "Threat", "THREAT 1", {tag = "Number"})
-    threatValue.Position = UDim2.fromOffset(12, 6)
-    local time = H.label(mission, "Clock", "0:00", {tag = "Number"})
-    time.AnchorPoint, time.Position = Vector2.new(1, 0), UDim2.new(1, -12, 0, 6)
-    local threat = segments(mission, "ThreatBar", 10, {Position = UDim2.fromOffset(12, 31), Size = UDim2.new(1, -24, 0, 5)})
-    phaseLabel = H.label(mission, "Portal", "", {tag = "Caption"})
-    phaseLabel.AnchorPoint, phaseLabel.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 42)
+    local vitals = H.new("Frame", "Vitals", mission, "Layout", {Size = UDim2.fromScale(1, 1)})
+    local pieces = {}
+    for i = 1, 24 do
+        local at, tilt = Marker.arc(i, 24, 400, 13)
+        pieces[i] = H.new("Frame", "Piece" .. i, vitals, "Groove", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, at.X, 0, 6 + at.Y), Size = UDim2.fromOffset(14, 9), Rotation = tilt})
+    end
+    healthValue = H.label(vitals, "HealthValue", "100", {tag = "Number"})
+    healthValue.AnchorPoint, healthValue.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 13)
+    local function health(left, color, faint)
+        for i, piece in pieces do
+            local lit = math.clamp(left * #pieces - i + 1, 0, 1)
+            piece.BackgroundColor3 = C.Off:Lerp(color, if lit > 0 then 0.35 + 0.65 * lit else 0)
+            piece.BackgroundTransparency = if lit > 0 then faint else 0.6
+        end
+    end
+    local line = H.new("Frame", "Line", mission, "Layout", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 38), AutomaticSize = Enum.AutomaticSize.XY})
+    H.list(line, true, 14)
+    threatValue = H.label(line, "Threat", "THREAT 1", {tag = "Caption", order = 1})
+    local time = H.label(line, "Clock", "0:00", {tag = "Strong", order = 2})
+    phaseLabel = H.label(line, "Portal", "", {tag = "Caption", order = 3})
+    local threat = segments(mission, "ThreatBar", 10, {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 62), Size = UDim2.fromOffset(150, 3)})
 
     -- ===== what you stand to lose (down there) or own (aboard), top right =====
-    local loot = H.new("Frame", "Haul", hudRoot, "Plate", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 62), Size = UDim2.fromOffset(206, 70)})
+    local loot = H.new("Frame", "Haul", float, "Layout", {Rotation = 2.5, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 62), Size = UDim2.fromOffset(206, 70)})
     compact(loot)
-    spine(loot, true)
+    H.new("Frame", "Spine", loot, "Lit", {AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.new(0, 2, 0.8, 0)})
     local lootTitle = H.label(loot, "Title", "HAUL AT RISK", {tag = "Caption"})
     lootTitle.Position = UDim2.fromOffset(12, 8)
     local streak = H.label(loot, "Streak", "x1.0", {tag = "Caption"})
@@ -219,13 +240,13 @@ section("Battle HUD", function()
 
     -- ===== buttons =====
     local strip = H.topBar(sheet, nil, {displayOrder = 6})
-    local pauseButton = H.button(strip.row, "Pause", {text = "Pause", icon = "pause-large", tag = "QuietButton", height = 44, key = Enum.KeyCode.P, gamepad = Enum.KeyCode.DPadDown, onPress = togglePause})
+    local pauseButton = H.button(strip.row, "Pause", {text = "Pause", icon = "pause-large", tag = "GlassButton", height = 44, key = Enum.KeyCode.P, gamepad = Enum.KeyCode.DPadDown, onPress = togglePause})
     pauseButton.LayoutOrder = 51
-    local upgradeButton = H.button(hudRoot, "OpenUpgrades", {text = "Upgrades", icon = "gear", tag = "QuietButton", height = 44, key = Enum.KeyCode.M, gamepad = Enum.KeyCode.DPadUp, onPress = function() if toggleUpgrades then toggleUpgrades() end end})
+    local upgradeButton = H.button(hudRoot, "OpenUpgrades", {text = "Upgrades", icon = "gear", tag = "GlassButton", height = 44, key = Enum.KeyCode.M, gamepad = Enum.KeyCode.DPadUp, onPress = function() if toggleUpgrades then toggleUpgrades() end end})
     upgradeButton.AnchorPoint, upgradeButton.Position = Vector2.new(1, 0), UDim2.new(1, -16, 0, 142)
     compact(upgradeButton)
     -- Phones only: aboard, under Upgrades. In a mission it is in the pause menu.
-    local moveButton = H.button(hudRoot, "MoveButtons", {text = "Move buttons", tag = "QuietButton", height = 44, onPress = function() player:SetAttribute("EditingTouch", true) end})
+    local moveButton = H.button(hudRoot, "MoveButtons", {text = "Move buttons", tag = "GlassButton", height = 44, onPress = function() player:SetAttribute("EditingTouch", true) end})
     moveButton.AnchorPoint, moveButton.Position = Vector2.new(1, 0), UDim2.new(1, -16, 0, 194)
     compact(moveButton)
     -- One big button: Deploy aboard the ship, Call portal on the planet.
@@ -235,12 +256,21 @@ section("Battle HUD", function()
 
     -- Your own health, from the character you are in right now.
     local humanoid
+    local low = false
+    -- the gauge itself warns you: nothing jumps into the middle of the view
+    game:GetService("RunService").Heartbeat:Connect(function()
+        if low and humanoid then
+            local beat = 0.5 + 0.5 * math.sin(os.clock() * 9)
+            health(humanoid.Health / math.max(1, humanoid.MaxHealth), C.Danger:Lerp(C.Text, 0.6 * beat), 0.12)
+        end
+    end)
     local function updateHealth()
         local current = if humanoid then math.max(0, humanoid.Health) else 0
         local maximum = if humanoid then math.max(1, humanoid.MaxHealth) else 100
         local left = current / maximum
         healthValue.Text = tostring(math.ceil(current))
-        health(left, if left <= 0.35 then C.Danger else C.Friendly)
+        low = left <= 0.35 and current > 0
+        health(left, if low then C.Danger else C.Friendly, 0.12)
     end
     local function character(char)
         humanoid = char:WaitForChild("Humanoid", 10)
@@ -264,7 +294,8 @@ section("Battle HUD", function()
         xeniteValue.Text = tostring(if up then pnum("Xenite", 0) else pnum("RunXenite", 0))
         streak.Text = string.format("STREAK x%.1f", pnum("Streak", 1))
 
-        mission.Visible = not up or now ~= "Ship"
+        mission.Visible = not dropping and (not up or now ~= "Ship")
+        vitals.Visible, me.Visible = not up, up
         local danger = num("Threat", 1)
         threatValue.Text = "THREAT " .. danger
         time.Text = clock(num("RunTime", 0))
@@ -462,9 +493,9 @@ section("Pause", function()
     local gui = H.screen("PauseMenu", 40, Enum.ScreenInsets.CoreUISafeInsets, sheet)
     local root = H.new("Frame", "Root", gui, "Layout", {Size = UDim2.fromScale(1, 1)})
     H.consoleScale(root)
-    local panel = H.new("Frame", "Panel", root, "Panel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(300, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false})
+    local panel = H.new("Frame", "Panel", root, "Panel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(340, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false})
     local limit = Instance.new("UISizeConstraint")
-    limit.MaxSize = Vector2.new(300, math.huge)
+    limit.MaxSize = Vector2.new(340, math.huge)
     limit.Parent = panel
     H.list(panel, false, 12)
     local header = H.new("Frame", "Header", panel, "Layout", {Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 1})
@@ -478,6 +509,20 @@ section("Pause", function()
     local body = H.label(panel, "Body", "The mission is frozen for everyone.", {tag = "Word", order = 2, wrap = 270})
     local resume = H.button(panel, "Resume", {text = "Resume", icon = "play-large", tag = "PrimaryButton", height = 44, key = Enum.KeyCode.P, onPress = function() pauseRemote:FireServer(false) end})
     resume.LayoutOrder = 3
+    -- what you see through, saved for next time (SettingsService)
+    local looks = H.new("Frame", "Looks", panel, "Layout", {AutomaticSize = Enum.AutomaticSize.XY, LayoutOrder = 5})
+    H.list(looks, true, 10)
+    for i, look in {{"Blur", "Depth of field"}, {"Marks", "Visor marks"}} do
+        local key, word = look[1], look[2]
+        local _, _, text = H.button(looks, key, {text = word, tag = "QuietButton", height = 44, order = i, onPress = function()
+            local on = player:GetAttribute("Look" .. key) == false
+            player:SetAttribute("Look" .. key, on)
+            remotes:WaitForChild("SaveLook"):FireServer(key, on)
+        end})
+        local function show() text.Text = word .. (if player:GetAttribute("Look" .. key) == false then ": Off" else ": On") end
+        player:GetAttributeChangedSignal("Look" .. key):Connect(show)
+        show()
+    end
     if UserInputService.TouchEnabled then
         H.button(panel, "MoveButtons", {text = "Move buttons", tag = "QuietButton", height = 44, order = 4, onPress = function() player:SetAttribute("EditingTouch", true) end})
     end
@@ -509,7 +554,7 @@ section("Comms", function()
     local gui = H.screen("OutpostNotices", 15, Enum.ScreenInsets.DeviceSafeInsets, sheet)
     local root = H.new("Frame", "Root", gui, "Layout", {Size = UDim2.fromScale(1, 1)})
     H.consoleScale(root)
-    local plate = H.new("Frame", "Comms", root, "Plate", {Size = UDim2.fromOffset(330, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false})
+    local plate = H.new("Frame", "Comms", root, "Plate", {BackgroundTransparency = 0.4, Size = UDim2.fromOffset(330, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false})
     compact(plate)
     spine(plate)
     local body = H.new("Frame", "Body", plate, "Layout", {Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y})
@@ -530,7 +575,8 @@ section("Comms", function()
         if H.inputMode() == "Touch" then
             plate.AnchorPoint, plate.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 68 + 70 * Marker.scale(workspace.CurrentCamera.ViewportSize))
         else
-            plate.AnchorPoint, plate.Position = Vector2.new(0, 1), UDim2.new(0, 16, 1, -24)
+            local tracker = if aboard() then 0 else 34 + 116 * Marker.scale(workspace.CurrentCamera.ViewportSize) -- above it (Outpost/Tracker)
+            plate.AnchorPoint, plate.Position = Vector2.new(0, 1), UDim2.new(0, 28, 1, -24 - tracker)
         end
     end
     H.onInputChanged(place)

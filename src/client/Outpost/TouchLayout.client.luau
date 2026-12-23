@@ -19,7 +19,7 @@ local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local hud = playerGui:WaitForChild("GunnerHUD") :: ScreenGui
-local plate = hud:WaitForChild("Weapon") :: GuiObject
+local plate = hud:WaitForChild("Float"):WaitForChild("Weapon") :: GuiObject
 local real = { Fire = hud:WaitForChild("FireButton"), Reload = hud:WaitForChild("ReloadButton"), Low = hud:WaitForChild("LowButton") } :: { [string]: GuiObject }
 local jump = playerGui:WaitForChild("TouchGui"):WaitForChild("TouchControlFrame"):WaitForChild("JumpButton") :: GuiObject
 

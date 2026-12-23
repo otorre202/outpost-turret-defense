@@ -23,6 +23,7 @@ local REMOTES: { [string]: { unreliable: boolean? } } = {
 	PlaceTurret = {}, -- client -> server: (where: Vector3, facing: radians)
 	SetPaused = {},
 	SaveTouch = {}, -- client -> server: ({ button = { x, y } }), where the phone buttons are
+	SaveLook = {}, -- client -> server: ("Blur" or "Marks", on: boolean)
 	RunResult = {}, -- server -> client: one settled run, for the result screen
 	UpgradeDamage = {},
 	UpgradeFireRate = {},

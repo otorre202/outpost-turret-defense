@@ -15,7 +15,6 @@ local Workspace = game:GetService("Workspace")
 local RS = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local GuiService = game:GetService("GuiService")
-local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 local GunneryConfig = require(RS:WaitForChild("GunneryConfig"))
@@ -36,7 +35,7 @@ player.CameraMode = Enum.CameraMode.LockFirstPerson
 
 -- ===== tuning =====
 -- the whole view, gun and arms, in front of the camera
-local VIEW_OFFSET = CFrame.new(0.075, -0.075, 0.2175)
+local VIEW_OFFSET = CFrame.new(0.26, -0.325, -0.23) -- low and to the side: enemies on the right stay in view
 local FPS_CAMERA_OFFSET = Vector3.new(0, 0, -0.8) -- eye forward of the shoulders (HRP space)
 local RECOIL_CAMERA_PITCH = math.rad(1.6)
 local RECOIL_CAMERA_RECOVER = math.rad(12) -- rad/sec
@@ -109,33 +108,23 @@ for i, tick in { Vector2.zero, Vector2.new(0, -9), Vector2.new(0, 9), Vector2.ne
 	l.Parent = crosshair
 end
 
--- The weapon plate (the HUD's look: OutpostUI). The bar empties with the drum and refills while it reloads.
+-- The drum as a ring of light on the visor: it empties with the shots and fills again while it reloads.
 local DISPLAY = Font.new("rbxasset://fonts/families/Sarpanch.json", Enum.FontWeight.Bold)
 local BODY = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold)
 local FRIENDLY, HEAT = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60)
 local DARK, PALE, MUTED = Color3.fromRGB(8, 17, 29), Color3.fromRGB(239, 245, 249), Color3.fromRGB(172, 195, 210)
 
+local float = Instance.new("Frame") -- drifts behind your head like the rest of the HUD (Outpost/Visor)
+float.Name, float.Size, float.BackgroundTransparency, float.Parent = "Float", UDim2.fromScale(1, 1), 1, gunGui
 local ammoPlate = Instance.new("Frame")
-ammoPlate.Name, ammoPlate.Size, ammoPlate.BorderSizePixel = "Weapon", UDim2.fromOffset(196, 84), 0
-ammoPlate.AnchorPoint, ammoPlate.Position = Vector2.new(1, 1), UDim2.new(1, -16, 1, -24)
-ammoPlate.BackgroundColor3, ammoPlate.BackgroundTransparency = DARK, 0.12
-ammoPlate.Parent = gunGui
-local plateCorner = Instance.new("UICorner")
-plateCorner.CornerRadius, plateCorner.Parent = UDim.new(0, 3), ammoPlate
-local plateFade = Instance.new("UIGradient")
-plateFade.Rotation, plateFade.Transparency, plateFade.Parent = 180, NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.55, 0.1), NumberSequenceKeypoint.new(1, 0.6),
-}), ammoPlate
-local function bar(name: string, size: UDim2, at: UDim2, anchor: Vector2, color: Color3, parent: Instance): Frame
-	local f = Instance.new("Frame")
-	f.Name, f.Size, f.Position, f.AnchorPoint, f.BackgroundColor3, f.BorderSizePixel = name, size, at, anchor, color, 0
-	f.Parent = parent
-	return f
-end
-local function plateText(name: string, text: string, font: Font, size: number, color: Color3, at: UDim2, anchor: Vector2): TextLabel
+ammoPlate.Name, ammoPlate.Size, ammoPlate.BackgroundTransparency, ammoPlate.Rotation = "Weapon", UDim2.fromOffset(112, 128), 1, -2.5
+ammoPlate.AnchorPoint, ammoPlate.Position = Vector2.new(1, 1), UDim2.new(1, -34, 1, -30)
+ammoPlate.Parent = float
+local function plateText(name: string, text: string, font: Font, size: number, color: Color3, y: number): TextLabel
 	local t = Instance.new("TextLabel")
 	t.Name, t.Text, t.FontFace, t.TextSize, t.TextColor3, t.BackgroundTransparency = name, text, font, size, color, 1
-	t.AutomaticSize, t.Position, t.AnchorPoint, t.Parent = Enum.AutomaticSize.XY, at, anchor, ammoPlate
+	t.TextStrokeColor3, t.TextStrokeTransparency = DARK, 0.65 -- readable against snow and sun
+	t.AutomaticSize, t.AnchorPoint, t.Position, t.Parent = Enum.AutomaticSize.XY, Vector2.one / 2, UDim2.new(0.5, 0, 0, y), ammoPlate
 	return t
 end
 local plateScale = Instance.new("UIScale")
@@ -145,13 +134,28 @@ local function fitPlate()
 end
 (Workspace.CurrentCamera :: Camera):GetPropertyChangedSignal("ViewportSize"):Connect(fitPlate)
 fitPlate()
-bar("Spine", UDim2.new(0, 3, 1, 0), UDim2.fromScale(1, 0), Vector2.new(1, 0), FRIENDLY, ammoPlate)
-plateText("Gun", "TC-16 PLASMA MG", BODY, 14, MUTED, UDim2.fromOffset(12, 7), Vector2.zero)
-local ammoLabel = plateText("Ammo", "50", DISPLAY, 38, PALE, UDim2.fromOffset(12, 23), Vector2.zero)
-local maxLabel = plateText("Max", "/ 50", DISPLAY, 18, MUTED, UDim2.new(1, -14, 0, 41), Vector2.new(1, 0))
-local ammoTrack = bar("Drum", UDim2.new(1, -26, 0, 5), UDim2.new(0, 12, 1, -10), Vector2.new(0, 1), Color3.fromRGB(60, 78, 94), ammoPlate)
-ammoTrack.BackgroundTransparency = 0.5
-local ammoFill = bar("Fill", UDim2.fromScale(1, 1), UDim2.new(), Vector2.zero, FRIENDLY, ammoTrack)
+local disc = Instance.new("Frame") -- a shade behind the numbers: the gun's stock passes under them
+disc.Size, disc.Position, disc.AnchorPoint, disc.BackgroundColor3, disc.BackgroundTransparency, disc.ZIndex = UDim2.fromOffset(106, 106), UDim2.fromOffset(56, 54), Vector2.one / 2, DARK, 0.62, 0
+local discCorner = Instance.new("UICorner")
+discCorner.CornerRadius, discCorner.Parent, disc.Parent = UDim.new(1, 0), disc, ammoPlate
+local TICKS = 30
+local ring: { Frame } = {}
+for i = 1, TICKS do -- from the bottom left round to the bottom right, open underneath
+	local a = math.rad(-140 + 280 * (i - 0.5) / TICKS)
+	local tick = Instance.new("Frame")
+	tick.Size, tick.AnchorPoint, tick.BorderSizePixel, tick.Rotation = UDim2.fromOffset(3, 10), Vector2.one / 2, 0, math.deg(a)
+	tick.Position, tick.Parent = UDim2.fromOffset(56 + 48 * math.sin(a), 54 - 48 * math.cos(a)), ammoPlate
+	ring[i] = tick
+end
+local function fillRing(share: number, color: Color3)
+	for i, tick in ring do
+		local lit = i <= math.ceil(share * TICKS - 1e-3)
+		tick.BackgroundColor3, tick.BackgroundTransparency = if lit then color else MUTED, if lit then 0.12 else 0.78
+	end
+end
+local ammoLabel = plateText("Ammo", "50", DISPLAY, 36, PALE, 50)
+local maxLabel = plateText("Max", "/ 50", BODY, 14, MUTED, 76)
+plateText("Gun", "TC-16", BODY, 13, MUTED, 116)
 
 -- A visible Modal button is Roblox's supported way to free the mouse in
 -- LockFirstPerson: shown between waves / while paused so the Outpost HUD's
@@ -182,18 +186,27 @@ local function ammo(): number return (player:GetAttribute("CurrentAmmo") :: numb
 local function maxAmmo(): number return (player:GetAttribute("MaxAmmo") :: number?) or 0 end
 local function reloading(): boolean return player:GetAttribute("Reloading") == true end
 
-local function updateAmmoLabel()
+local filling = false
+local updateAmmoLabel: () -> ()
+function updateAmmoLabel()
 	local low = ammo() <= maxAmmo() * 0.2
 	ammoLabel.Text = tostring(ammo())
 	ammoLabel.TextColor3 = if low then HEAT else PALE
 	maxLabel.Text = if reloading() then "RELOADING" elseif low then (if UserInputService.TouchEnabled then "RELOAD" else "RELOAD  R") else "/ " .. maxAmmo()
 	maxLabel.TextColor3 = if reloading() or low then HEAT else MUTED
-	ammoFill.BackgroundColor3 = if reloading() or low then HEAT else FRIENDLY
-	if reloading() then
-		ammoFill.Size = UDim2.fromScale(0, 1)
-		TweenService:Create(ammoFill, TweenInfo.new(GunneryConfig.GetReloadTime((player:GetAttribute("ReloadLevel") :: number?) or 0), Enum.EasingStyle.Linear), { Size = UDim2.fromScale(1, 1) }):Play()
-	else
-		TweenService:Create(ammoFill, TweenInfo.new(0.08), { Size = UDim2.fromScale(math.clamp(ammo() / math.max(1, maxAmmo()), 0, 1), 1) }):Play()
+	if not reloading() then
+		fillRing(math.clamp(ammo() / math.max(1, maxAmmo()), 0, 1), if low then HEAT else FRIENDLY)
+	elseif not filling then
+		filling = true
+		task.spawn(function()
+			local from, long = os.clock(), GunneryConfig.GetReloadTime((player:GetAttribute("ReloadLevel") :: number?) or 0)
+			while reloading() do
+				fillRing(math.min(1, (os.clock() - from) / long), HEAT)
+				task.wait()
+			end
+			filling = false
+			updateAmmoLabel()
+		end)
 	end
 end
 for _, a in { "CurrentAmmo", "MaxAmmo", "Reloading" } do

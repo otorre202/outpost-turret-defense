@@ -31,6 +31,7 @@ local REMOTES: { [string]: { unreliable: boolean? } } = {
 	PointsGained = {},
 	HitConfirmed = {}, -- server -> shooter: (the enemy it hit)
 	EnemyDamaged = {},
+	Hurt = {}, -- server -> the player hit: (where the shot came from)
 	FireGun = {},
 	ReloadGun = {},
 	TracerShot = {},

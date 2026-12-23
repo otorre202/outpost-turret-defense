@@ -157,7 +157,7 @@ local function canHelp(player: Player): boolean
 end
 
 -- With a partner around, the hit that would have killed you puts you down instead.
-local function onPunched(prey: Model, damage: number)
+local function onHit(prey: Model, damage: number, from: Vector3)
 	if prey:HasTag("Turret") then
 		TurretService.hit(prey, damage)
 		return
@@ -166,6 +166,7 @@ local function onPunched(prey: Model, damage: number)
 	if not player or not humanoid or not fighting(player) then
 		return
 	end
+	Net.fireClient(player, "Hurt", from)
 	if damage < humanoid.Health or not canHelp(player) then
 		humanoid:TakeDamage(damage)
 		return
@@ -179,7 +180,7 @@ local function onPunched(prey: Model, damage: number)
 end
 
 local hooks: RobotSpawner.Hooks = {
-	hit = onPunched,
+	hit = onHit,
 	onDied = onKilled,
 	targets = function()
 		local list = TurretService.standing()

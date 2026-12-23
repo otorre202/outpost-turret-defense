@@ -57,6 +57,7 @@ local RECIPES: { [string]: { Layer } } = {
 	Weld = { { id = 9119992534, volume = 0.35, pitch = 1.05 } }, -- Tesla Coil 2: the weaponsmith's arc
 	ShipSteam = { { id = 9118883081, volume = 0.3, pitch = 0.8 } }, -- a pipe letting go
 	ShipClank = { { id = 9114776906, volume = 0.22, pitch = 0.55 } }, -- work somewhere down the hull
+	TrooperAim = { { id = 9117889191, volume = 0.7, pitch = 1.9 } }, -- the gun mechanism, high and quick: a trooper takes aim
 	TurretIncoming = { { id = 9114428742, volume = 1.3, pitch = 1.1 } }, -- Fireball Burning Whoosh By 1: a small pod on its way
 	TurretLand = {
 		{ id = 9126233944, volume = 1.7, pitch = 0.95 }, -- the capsule's slam, lighter

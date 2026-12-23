@@ -1,0 +1,171 @@
+--!strict
+-- Enemy troopers as you see them: rifle at the shoulder and tilted at their target, the red line before a burst, the flash,
+-- and the sparks when one comes apart. The server owns them (RobotSpawner); joint Transforms don't replicate, so each client poses them.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
+local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
+
+local RED, HEAT = Color3.fromRGB(255, 40, 24), Color3.fromRGB(255, 160, 60)
+local NEAR = 220 -- studs from the camera: further out nobody can see how the rifle is held
+local LIES, FADE = 4, 0.7 -- seconds: RobotSpawner removes it after LIES
+
+type Trooper = {
+	robot: Model, humanoid: Humanoid, root: BasePart, rifle: Instance, hold: GunRig.Hold?, muzzle: Attachment, tip: Attachment, line: Beam, flash: PointLight, fx: { ParticleEmitter },
+	pitch: number, aiming: number, died: number?, meshes: { BasePart },
+}
+local troopers: { [Instance]: Trooper } = {}
+
+local function burst(parent: Instance, texture: string, props: { [string]: any }): ParticleEmitter
+	local e = Instance.new("ParticleEmitter")
+	e.Texture, e.Rate = texture, 0
+	for k, v in props do
+		(e :: any)[k] = v
+	end
+	e.Parent = parent
+	return e
+end
+
+local function add(robot: Instance)
+	local humanoid, root, rifle = robot:WaitForChild("Humanoid", 10), robot:WaitForChild("HumanoidRootPart", 10), robot:WaitForChild("Rifle", 10)
+	local muzzle = rifle and (rifle:WaitForChild("MainReceiver", 10) :: any):WaitForChild("Muzzle", 10)
+	if not (humanoid and root and rifle and muzzle and robot.Parent) then
+		return
+	end
+	local tip = Instance.new("Attachment") -- the far end of the red line
+	tip.Parent = Workspace.Terrain
+	local line = Instance.new("Beam")
+	line.Attachment0, line.Attachment1, line.Width0, line.Width1, line.FaceCamera = muzzle, tip, 0.07, 0.07, true
+	line.Color, line.LightEmission, line.LightInfluence, line.Enabled, line.Parent = ColorSequence.new(RED), 1, 0, false, muzzle
+	local flash = Instance.new("PointLight")
+	flash.Color, flash.Range, flash.Brightness, flash.Parent = RED, 14, 0, muzzle
+	local fx, gun = {}, (ReplicatedStorage :: any).GunneryAssets.PlasmaMG:FindFirstChild("Muzzle", true)
+	for _, name in { "Flash", "PlasmaSparks" } do
+		local from = gun and gun:FindFirstChild(name)
+		if from and from:IsA("ParticleEmitter") then
+			local copy = from:Clone()
+			copy.Enabled, copy.Color, copy.Parent = false, ColorSequence.new(Color3.fromRGB(255, 170, 140), RED), muzzle
+			table.insert(fx, copy)
+		end
+	end
+	local meshes = {}
+	for _, part in robot:GetDescendants() do
+		if part:IsA("BasePart") and part.Transparency < 1 then
+			table.insert(meshes, part)
+		end
+	end
+	local t: Trooper = {
+		robot = robot :: Model, humanoid = humanoid :: Humanoid, root = root :: BasePart, rifle = rifle, hold = nil, muzzle = muzzle :: Attachment, tip = tip, line = line, flash = flash, fx = fx,
+		pitch = 0, aiming = 0, died = nil, meshes = meshes,
+	}
+	troopers[robot] = t
+	robot:GetAttributeChangedSignal("Aiming"):Connect(function()
+		if robot:GetAttribute("Aiming") then
+			SoundRecipes.play("TrooperAim", t.root)
+		end
+	end)
+end
+
+local function comeApart(t: Trooper)
+	t.line.Enabled = false
+	for _, name in { "UpperTorso", "Head", "RightUpperArm", "LeftUpperArm", "RightUpperLeg", "LeftUpperLeg" } do -- the torn ends
+		local part = t.robot:FindFirstChild(name)
+		if part then
+			burst(part, "rbxasset://textures/particles/sparkles_main.dds", {
+				Size = NumberSequence.new(0.4, 0), Lifetime = NumberRange.new(0.25, 0.8), Speed = NumberRange.new(10, 30), SpreadAngle = Vector2.new(180, 180), Acceleration = Vector3.new(0, -50, 0),
+				Color = ColorSequence.new(HEAT), LightEmission = 1, LightInfluence = 0,
+			}):Emit(if name == "UpperTorso" then 26 else 9)
+		end
+	end
+	local torso = t.robot:FindFirstChild("UpperTorso")
+	if torso then
+		burst(torso, "rbxasset://textures/particles/smoke_main.dds", {
+			Size = NumberSequence.new(1.2, 4.5), Lifetime = NumberRange.new(0.9, 1.8), Speed = NumberRange.new(3, 9), SpreadAngle = Vector2.new(180, 180), Drag = 3, Rotation = NumberRange.new(0, 360),
+			Color = ColorSequence.new(Color3.fromRGB(44, 41, 43)), LightInfluence = 0.8, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }),
+		}):Emit(9)
+		local pop = Instance.new("PointLight")
+		pop.Color, pop.Range, pop.Brightness, pop.Parent = HEAT, 18, 8, torso
+		task.delay(0.12, pop.Destroy, pop)
+	end
+	for _, part in t.meshes do
+		if part.Material == Enum.Material.Neon then
+			part.Material, part.Color = Enum.Material.SmoothPlastic, Color3.fromRGB(40, 12, 10) -- its lights go out
+		end
+	end
+end
+
+local function pose(t: Trooper, dt: number, eye: Vector3)
+	local aim = t.robot:FindFirstChild("Target")
+	local prey = if aim and aim:IsA("ObjectValue") then aim.Value else nil
+	local at = if prey and prey:IsA("Model") then (if prey.PrimaryPart then prey.PrimaryPart.Position else prey:GetPivot().Position) else nil
+	local want = 0
+	if at then
+		local to = at - t.muzzle.WorldPosition
+		want = math.clamp(math.atan2(to.Y, math.max(Vector2.new(to.X, to.Z).Magnitude, 1)), -0.6, 0.6)
+	end
+	t.pitch += (want - t.pitch) * math.min(1, dt * 10)
+	local on = at ~= nil and t.robot:GetAttribute("Aiming") == true
+	t.aiming = if on then math.min(1, t.aiming + dt * 2) else 0
+	t.line.Enabled = on
+	if on and at then
+		t.tip.WorldPosition = at
+		t.line.Transparency = NumberSequence.new(0.75 - 0.6 * t.aiming, 0.9 - 0.5 * t.aiming) -- brighter just before it fires
+	end
+	if (t.root.Position - eye).Magnitude > NEAR then
+		return
+	end
+	local hold = t.hold
+	if not hold then
+		hold = GunRig.getHold(t.robot, t.rifle) -- nil until every joint has streamed in
+		t.hold = hold
+	end
+	if hold then
+		GunRig.poseHold(hold, 1, CFrame.Angles(t.pitch, 0, 0))
+	end
+end
+
+RunService.PreSimulation:Connect(function(dt)
+	local camera = Workspace.CurrentCamera
+	local eye = if camera then camera.CFrame.Position else Vector3.zero
+	for robot, t in troopers do
+		t.flash.Brightness *= math.exp(-dt * 30)
+		if t.died then
+			local left = (LIES - (os.clock() - t.died)) / FADE
+			if left < 1 then
+				for _, part in t.meshes do
+					part.LocalTransparencyModifier = 1 - math.max(0, left)
+				end
+			end
+		elseif t.humanoid.Health <= 0 then
+			t.died = os.clock()
+			comeApart(t)
+		elseif t.root.Parent then
+			pose(t, dt, eye)
+		end
+	end
+end)
+
+ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TracerShot").OnClientEvent:Connect(function(shooter: any)
+	local t = if typeof(shooter) == "Instance" then troopers[shooter] else nil
+	if t then
+		t.flash.Brightness = 6
+		for _, fx in t.fx do
+			fx:Emit(5)
+		end
+	end
+end)
+
+local folder = Workspace:WaitForChild("ActiveRobots")
+folder.ChildAdded:Connect(add)
+for _, robot in folder:GetChildren() do
+	task.spawn(add, robot)
+end
+folder.ChildRemoved:Connect(function(robot)
+	local t = troopers[robot]
+	if t then
+		troopers[robot] = nil
+		t.tip:Destroy()
+	end
+end)

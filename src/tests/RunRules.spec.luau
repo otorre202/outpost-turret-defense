@@ -101,7 +101,7 @@ return function(Shared: any)
 			t.eq(last.eliteChance, 0)
 			for threat = 2, 10 do
 				local d = RunRules.director(threat, 1, false)
-				t.ok(d.every < last.every and d.cap >= last.cap and d.health > last.health and d.damage > last.damage and d.speed > last.speed, `threat {threat}`)
+				t.ok(d.every < last.every and d.cap >= last.cap and d.health > last.health and d.damage > last.damage and d.speed > last.speed and d.shooters >= last.shooters, `threat {threat}`)
 				last = d
 			end
 			t.ok(RunRules.director(3, 1, false).eliteChance > 0, "elites from 3")

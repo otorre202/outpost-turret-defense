@@ -25,6 +25,7 @@ if music then GameAudio.music(music) end
 -- parallel to it.
 local LASER_COLOR = GunneryConfig.PlasmaColor
 local LASER_CORE_COLOR = GunneryConfig.PlasmaCoreColor
+local ENEMY_COLOR, ENEMY_CORE_COLOR = Color3.fromRGB(255, 40, 24), Color3.fromRGB(255, 150, 120)
 local BOLT_CONVERGE_DISTANCE = 220
 local TOOL_NAME = "PlasmaMG"
 
@@ -39,7 +40,8 @@ end
 local boltRayParams = RaycastParams.new()
 boltRayParams.FilterType = Enum.RaycastFilterType.Exclude
 
-local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ignore: Instance?)
+local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ignore: Instance?, enemy: boolean)
+    local color, core = if enemy then ENEMY_COLOR else LASER_COLOR, if enemy then ENEMY_CORE_COLOR else LASER_CORE_COLOR
     local bolt = Instance.new("Part")
     bolt.Name = "LaserBolt"
     bolt.Anchored = true
@@ -47,15 +49,15 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
     bolt.CanQuery = false
     bolt.CastShadow = false
     bolt.Material = Enum.Material.Neon
-    bolt.Color = LASER_CORE_COLOR
+    bolt.Color = core
     bolt.Size = Vector3.new(0.26, 0.26, 1.6)
     bolt.CFrame = CFrame.new(origin, origin + velocity)
     bolt.Parent = workspace
 
     local light = Instance.new("PointLight")
-    light.Color = LASER_COLOR
+    light.Color = color
     light.Range = 10
-    light.Brightness = 3
+    light.Brightness = if enemy then 1.2 else 3 -- theirs end in your face
     light.Parent = bolt
 
     local a0 = Instance.new("Attachment"); a0.Position = Vector3.new(0, 0, 0.7); a0.Parent = bolt
@@ -63,7 +65,7 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
     local trail = Instance.new("Trail")
     trail.Attachment0 = a0
     trail.Attachment1 = a1
-    trail.Color = ColorSequence.new(LASER_CORE_COLOR, LASER_COLOR)
+    trail.Color = ColorSequence.new(core, color)
     trail.LightEmission = 1
     trail.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1)})
     trail.Lifetime = 0.18
@@ -91,7 +93,7 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
             conn:Disconnect()
             if result then
                 local impact = Instance.new("PointLight")
-                impact.Color = LASER_COLOR; impact.Range = 14; impact.Brightness = 5; impact.Parent = bolt
+                impact.Color = color; impact.Range = 14; impact.Brightness = if enemy then 1.5 else 5; impact.Parent = bolt
             end
             task.delay(0.1, function()
                 if bolt.Parent then bolt:Destroy() end
@@ -104,7 +106,8 @@ tracer.OnClientEvent:Connect(function(shooter, origin, velocity, gravity)
     if typeof(origin) ~= "Vector3" or typeof(velocity) ~= "Vector3" then return end
     local isPlayer = typeof(shooter) == "Instance" and shooter:IsA("Player")
     local body = if isPlayer then shooter.Character else shooter -- a turret's shot comes from the turret's Model, and starts at its muzzle already
-    local muzzle = if isPlayer then gunMuzzle(shooter, body) else nil
+    local enemy = not isPlayer and body ~= nil and body.Parent ~= nil and body.Parent.Name == "ActiveRobots"
+    local muzzle = if isPlayer then gunMuzzle(shooter, body) elseif enemy then body:FindFirstChild("Muzzle", true) else nil
     local shot = clips:FindFirstChild("TurretShot")
     if shot then GameAudio.play(shot, {at = (muzzle and muzzle.Parent) or (not isPlayer and body and body.PrimaryPart) or nil, cooldown = 0.05}) end
     if muzzle and velocity.Magnitude > 0 then
@@ -113,7 +116,7 @@ tracer.OnClientEvent:Connect(function(shooter, origin, velocity, gravity)
         velocity = (target - from).Unit * velocity.Magnitude
         origin = from
     end
-    fireBolt(origin, velocity, typeof(gravity) == "number" and gravity or 36, body)
+    fireBolt(origin, velocity, typeof(gravity) == "number" and gravity or 36, if enemy then body.Parent else body, enemy)
 end)
 
 -- The music stops when a run is lost and starts again with the next drop.

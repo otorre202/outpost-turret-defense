@@ -1,0 +1,98 @@
+--!strict
+-- The troopers' bolts: real ones with a flight time, so you can sidestep them or put something in between.
+-- They hit players by what they touch; a turret has no solid body for rays, so for those it is how near they pass.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Net"))
+local TrooperRules = require(Shared:WaitForChild("Rules"):WaitForChild("TrooperRules"))
+
+local EnemyFire = {}
+
+export type Hit = (prey: Model, damage: number, from: Vector3) -> ()
+type Bolt = { from: Vector3, at: Vector3, velocity: Vector3, left: number, prey: Model, damage: number, hit: Hit }
+
+local TURRET_SIZE = 2.4 -- studs
+local bolts: { [Bolt]: true } = {}
+local paused = false
+
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+params.IgnoreWater = true
+
+-- Where to aim at something they hunt.
+function EnemyFire.middle(prey: Model): Vector3
+	local part = prey.PrimaryPart
+	return if part then part.Position else prey:GetPivot().Position
+end
+
+-- Nothing solid between here and there. Players and other troopers don't count.
+function EnemyFire.clear(from: Vector3, to: Vector3): boolean
+	local see = RaycastParams.new()
+	see.FilterType, see.IgnoreWater = Enum.RaycastFilterType.Exclude, true
+	local ignore: { Instance } = params.FilterDescendantsInstances
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			ignore = table.clone(ignore)
+			table.insert(ignore, p.Character)
+		end
+	end
+	see.FilterDescendantsInstances = ignore
+	return Workspace:Raycast(from, (to - from) * 0.95, see) == nil
+end
+
+function EnemyFire.shoot(shooter: Model, from: Vector3, dir: Vector3, prey: Model, damage: number, hit: Hit)
+	local velocity = dir.Unit * TrooperRules.BOLT
+	Net.fireAll("TracerShot", shooter, from, velocity, 0)
+	bolts[{ from = from, at = from, velocity = velocity, left = TrooperRules.RANGE * 1.6 / TrooperRules.BOLT, prey = prey, damage = damage, hit = hit }] = true
+end
+
+local function step(b: Bolt, dt: number): boolean -- true: it is over
+	local to = b.at + b.velocity * dt
+	local touched = Workspace:Raycast(b.at, to - b.at, params)
+	local stop = if touched then touched.Position else to
+	if b.prey:HasTag("Turret") and TrooperRules.passes(b.at, stop, EnemyFire.middle(b.prey), TURRET_SIZE) then
+		b.hit(b.prey, b.damage, b.from)
+		return true
+	end
+	if touched then
+		for _, p in Players:GetPlayers() do
+			if p.Character and touched.Instance:IsDescendantOf(p.Character) then
+				b.hit(p.Character, b.damage, b.from)
+				break
+			end
+		end
+		return true
+	end
+	b.at = to
+	b.left -= dt
+	return b.left <= 0
+end
+
+function EnemyFire.setPaused(value: boolean)
+	paused = value
+end
+
+function EnemyFire.reset()
+	table.clear(bolts)
+	paused = false
+end
+
+function EnemyFire.init(robots: Instance)
+	params.FilterDescendantsInstances = { robots }
+	RunService.Heartbeat:Connect(function(dt)
+		if paused then
+			return
+		end
+		for b in table.clone(bolts) do
+			if bolts[b] and step(b, dt) then
+				bolts[b] = nil
+			end
+		end
+	end)
+end
+
+return EnemyFire

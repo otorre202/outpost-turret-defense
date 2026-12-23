@@ -50,7 +50,7 @@ function RunRules.canCallPortal(elapsed: number, lastPortalClosed: number?): boo
 	return RunRules.portalWait(elapsed, lastPortalClosed) <= 0
 end
 
-export type Director = { every: number, cap: number, health: number, damage: number, speed: number, eliteChance: number }
+export type Director = { every: number, cap: number, health: number, damage: number, speed: number, shooters: number, eliteChance: number }
 
 -- What the planet throws at you: seconds between robots, how many at once, how tough each one is. All first guesses.
 -- surge: the portal is charging.
@@ -61,8 +61,9 @@ function RunRules.director(threat: number, players: number, surge: boolean): Dir
 		every = math.max(1.2, 5 - 0.38 * n) / coop.budget / (if surge then 2 else 1),
 		cap = math.min(RunRules.MAX_ALIVE, math.floor((5 + 2 * n) * coop.budget) + (if surge then 6 else 0)),
 		health = (70 + 14 * (n - 1)) * coop.health,
-		damage = 6 + 2 * n,
+		damage = 3 + n, -- one bolt
 		speed = 10 + 0.7 * n,
+		shooters = 2 + n // 4, -- aiming at the same player or turret at once
 		eliteChance = if n >= RunRules.ELITE_FROM then 0.08 + 0.02 * (n - RunRules.ELITE_FROM) else 0,
 	}
 end

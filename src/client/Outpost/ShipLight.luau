@@ -17,6 +17,8 @@ local ROOM = table.clone(CinematicGrade.INDOORS)
 ROOM.ExposureCompensation = Lighting.ExposureCompensation + CinematicGrade.INDOOR_EXPOSURE
 
 local kept: { [string]: any }? = nil
+local bloom: BloomEffect? = nil
+local savedIntensity = 0
 local keptHaze: { number }? = nil
 
 function ShipLight.on()
@@ -29,6 +31,12 @@ function ShipLight.on()
 		(Lighting :: any)[k] = v
 	end
 	kept = was
+	local effect = Lighting:FindFirstChildOfClass("BloomEffect")
+	if effect then
+		savedIntensity = effect.Intensity
+		bloom = effect
+		effect.Intensity *= 0.48
+	end
 	local air = Lighting:FindFirstChildOfClass("Atmosphere")
 	if air then
 		keptHaze = { air.Density, air.Haze }
@@ -46,6 +54,10 @@ function ShipLight.off()
 	local air = Lighting:FindFirstChildOfClass("Atmosphere")
 	if air and keptHaze then
 		air.Density, air.Haze = keptHaze[1], keptHaze[2]
+	end
+	if bloom then
+		bloom.Intensity = savedIntensity
+		bloom = nil
 	end
 	kept, keptHaze = nil, nil
 end

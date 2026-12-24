@@ -1,7 +1,7 @@
 --!strict
 -- Your own soldier's movement (MoveRules): Shift runs, C or Ctrl crouches, or slides out of a run. On a phone, pushing the
 -- stick all the way forward runs. (Roblox's own Shift Lock is off in StarterPlayer.) The Humanoid does the walking; this sets its speed, height and, in a slide, its direction.
--- Local player attributes: Pace (the stance now, for GunClient), LowAsked (set by the phone's button), Trigger (GunClient: firing).
+-- Local player attributes: Pace (the stance now, for GunClient), LowAsked (set by the phone's button), Trigger, Aiming, Zoom (GunClient: firing, on the sights, and how far in).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -116,7 +116,7 @@ RunService:BindToRenderStep("OutpostMovement", Enum.RenderPriority.Input.Value +
 		MoveRules.step(move, {
 			move = push, look = if look.Magnitude > 0.01 then look.Unit else root.CFrame.LookVector,
 			run = (held or latched or pushed > PUSHED) and not player:GetAttribute("Reviving"),
-			low = low, jump = jumped, trigger = player:GetAttribute("Trigger") == true, grounded = grounded,
+			aim = player:GetAttribute("Aiming") == true, low = low, jump = jumped, trigger = player:GetAttribute("Trigger") == true, grounded = grounded,
 		}, dt)
 		if move.stance == "stand" then
 			latched = false
@@ -145,7 +145,7 @@ RunService:BindToRenderStep("OutpostMoveView", Enum.RenderPriority.Camera.Value 
 	dt = math.min(dt, 1 / 30)
 	local want = if calm then FOV.stand else FOV[move.stance]
 	fov += (want - fov) * (1 - math.exp(-9 * dt))
-	camera.FieldOfView = fov
+	camera.FieldOfView = fov * ((player:GetAttribute("Zoom") :: number?) or 1) -- GunClient's, on the sights
 	dipping += (-190 * dip - 20 * dipping) * dt
 	dip += dipping * dt
 	if calm then

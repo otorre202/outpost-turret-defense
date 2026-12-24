@@ -9,6 +9,8 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local Rules = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules")
+local Plan = require(Rules:WaitForChild("BayPlan"))
+local Dressing = require(script.Parent:WaitForChild("BayDressing"))
 local Crew = require(Rules:WaitForChild("Crew"))
 local DropActor = require(Rules:WaitForChild("DropActor"))
 local Loader = require(Rules:WaitForChild("Loader"))
@@ -65,12 +67,7 @@ local function rack()
 			end
 		end
 	end
-	for _, y in { 7.75, 6.15, 4.55 } do
-		gun(CFrame.new(-29.15, y, -3.4))
-	end
-	for _, z in { -7.1, -8, -8.9 } do
-		gun(CFrame.new(-29.1, 5.6, z) * CFrame.Angles(-math.pi / 2, 0, 0))
-	end
+	gun(CFrame.new(-29.15, 6.15, -3.4))
 	gun(CFrame.new(27.6, 4.32, -9.7) * CFrame.Angles(0, math.rad(8), math.rad(88))) -- on its side, being worked on
 end
 
@@ -160,7 +157,7 @@ local function crew()
 
 	-- a technician on the left console
 	local tech = hand(Color3.fromRGB(120, 180, 205), false)
-	-- the deck chief at the foot of the stairs, waving you over
+	-- the deck chief stands just outside the port pod approach
 	local chief = hand(Color3.fromRGB(255, 196, 70), false)
 	local calling = 0
 	table.insert(steps, function(t, dt)
@@ -171,7 +168,7 @@ local function crew()
 			local char = player.Character
 			local near = char and (char:GetPivot().Position - O.Position).Magnitude < 40
 			calling += ((if near and t % 11 < 3.4 then 1 else 0) - calling) * math.min(1, dt * 5)
-			pose(chief, CFrame.new(-6.6, 0, -1.2) * CFrame.Angles(0, math.rad(186), 0), Crew.beckon(t, calling), 1, dt)
+			pose(chief, CFrame.new(-19.3, 0, -0.9) * CFrame.Angles(0, math.rad(207), 0), Crew.beckon(t, calling), 1, dt)
 		end
 	end)
 end
@@ -444,16 +441,16 @@ local function hologram()
 	if not (ring and planet and planet:IsA("MeshPart")) then
 		return
 	end
-	local at = CFrame.new(-13.5, 0, 8)
-	collar(at, 0.5)
+	local at = CFrame.new(Plan.map)
+	collar(at, 0.39)
 	local halo = find("Emissive_Trim", "Emissive_Collar_Cyan")
 	local rings: { BasePart } = {}
 	if halo then
-		for i, size in { 0.42, 0.62 } do
+		for i, size in { 0.34, 0.43 } do
 			local p = halo:Clone()
 			prop(p)
 			p.Size = V(halo.Size.X * size, halo.Size.Y * 0.35, halo.Size.Z * size)
-			p.CFrame, p.Parent = O * at * CFrame.new(0, if i == 1 then 0.62 else 5, 0), room
+			p.CFrame, p.Parent = O * at * CFrame.new(0, if i == 1 then 2.56 else 5, 0), room
 			rings[i] = p
 		end
 	end
@@ -462,14 +459,14 @@ local function hologram()
 		c:Destroy()
 	end
 	prop(globe)
-	globe.Material, globe.Color, globe.Transparency, globe.Size = Enum.Material.ForceField, CYAN, 0, V(1, 1, 1) * 4.8
+	globe.Material, globe.Color, globe.Transparency, globe.Size = Enum.Material.ForceField, CYAN, 0, V(1, 1, 1) * 3.7
 	globe.Parent = room
 	local core = globe:Clone() -- ForceField pulses its picture away: a steady planet inside keeps it from looking empty
 	core.Material, core.Transparency, core.Size, core.Parent = Enum.Material.SmoothPlastic, 0.45, globe.Size * 0.97, room
 	local foot, top = Instance.new("Attachment"), Instance.new("Attachment")
-	local stand = point((at * CFrame.new(0, 0.5, 0)).Position)
-	foot.Parent, top.Position, top.Parent = stand, V(0, 4.4, 0), stand
-	for i = 1, 6 do -- nested, each faint, so it has no edge
+	local stand = point((at * CFrame.new(0, 2.5, 0)).Position)
+	foot.Parent, top.Position, top.Parent = stand, V(0, 2.5, 0), stand
+	for i = 1, 4 do -- nested, each faint, so it has no edge
 		local shaft = Instance.new("Beam")
 		shaft.Attachment0, shaft.Attachment1, shaft.FaceCamera, shaft.LightEmission, shaft.LightInfluence = foot, top, true, 1, 0
 		shaft.Width0, shaft.Width1, shaft.Color = 0.55 * i, 0.8 * i, ColorSequence.new(CYAN)
@@ -494,7 +491,7 @@ local function hologram()
 			rings[2].CFrame = O * at * CFrame.new(0, 5, 0) * CFrame.Angles(math.rad(20 + 8 * math.sin(t * 0.3)), 0, math.rad(12 * math.cos(t * 0.23)))
 		end
 		line.TextTransparency = if t % 1.6 < 1.2 then 0 else 0.6
-		lamp.Brightness = 1.5 + 0.25 * math.sin(t * 3)
+		lamp.Brightness = 0.75 + 0.1 * math.sin(t * 3)
 	end)
 end
 
@@ -504,7 +501,7 @@ local function machinery()
 	for _, s in { -1, 1 } do
 		local p = point(V(s * 9.4, 15.6, -13))
 		local l = Instance.new("SpotLight")
-		l.Color, l.Range, l.Angle, l.Brightness, l.Parent = AMBER, 30, 50, 5, p
+		l.Color, l.Range, l.Angle, l.Brightness, l.Parent = AMBER, 24, 44, 1.3, p
 		table.insert(beacons, { p, s } :: { any })
 	end
 	local vents = {}
@@ -521,7 +518,7 @@ local function machinery()
 	local air = point(V(0, 8, 4))
 	air.Size = V(44, 14, 44)
 	local dust = Instance.new("ParticleEmitter")
-	dust.Texture, dust.Rate, dust.Lifetime, dust.Speed, dust.SpreadAngle = "rbxasset://textures/particles/sparkles_main.dds", 14, NumberRange.new(7, 11), NumberRange.new(0.1, 0.5), Vector2.new(180, 180)
+	dust.Texture, dust.Rate, dust.Lifetime, dust.Speed, dust.SpreadAngle = "rbxasset://textures/particles/sparkles_main.dds", if ShipLight.lowQuality() then 3 else 10, NumberRange.new(7, 11), NumberRange.new(0.1, 0.5), Vector2.new(180, 180)
 	dust.Shape, dust.ShapeStyle, dust.Size, dust.LightInfluence, dust.LightEmission = Enum.ParticleEmitterShape.Box, Enum.ParticleEmitterShapeStyle.Volume, NumberSequence.new(0.07), 1, 0.3
 	dust.Color, dust.Transparency = ColorSequence.new(Color3.fromRGB(255, 236, 210)), NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.5), NumberSequenceKeypoint.new(0.7, 0.5), NumberSequenceKeypoint.new(1, 1) })
 	dust.Parent = air
@@ -532,10 +529,12 @@ local function machinery()
 		for _, l in planet:GetChildren() do
 			l:Destroy()
 		end
-		local toUs = (O * V(0, 9, -10) - planet.Position).Unit
+		-- Keep the horizon above the viewport crossbar at both standing and bridge height.
+		local center = O * V(13, -76, -170)
+		local toUs = (O * V(0, 9, -10) - center).Unit
 		local sun = V(-0.62, 0.62, -0.48).Unit
 		local north = (sun - toUs * sun:Dot(toUs)).Unit
-		local world = PlanetLayers.hang(room, CFrame.fromMatrix(planet.Position, toUs:Cross(-north), toUs, -north), planet.Size.X / 2, sun, ShipLight.lowQuality())
+		local world = PlanetLayers.hang(room, CFrame.fromMatrix(center, toUs:Cross(-north), toUs, -north), planet.Size.X * 0.54, sun, ShipLight.lowQuality())
 		table.insert(steps, function(t)
 			world.step(Workspace.CurrentCamera.CFrame.Position, t)
 		end)
@@ -644,7 +643,7 @@ local function energy()
 	local floor = point(V(0, 0.5, 2))
 	floor.Size = V(46, 0.4, 50)
 	local mist = Instance.new("ParticleEmitter")
-	mist.Texture, mist.Rate, mist.Lifetime, mist.Speed, mist.EmissionDirection = "rbxasset://textures/particles/smoke_main.dds", 7, NumberRange.new(6, 9), NumberRange.new(0.1, 0.5), Enum.NormalId.Top
+	mist.Texture, mist.Rate, mist.Lifetime, mist.Speed, mist.EmissionDirection = "rbxasset://textures/particles/smoke_main.dds", if ShipLight.lowQuality() then 0 else 5, NumberRange.new(6, 9), NumberRange.new(0.1, 0.5), Enum.NormalId.Top
 	mist.Shape, mist.ShapeStyle, mist.Rotation, mist.RotSpeed = Enum.ParticleEmitterShape.Box, Enum.ParticleEmitterShapeStyle.Volume, NumberRange.new(0, 360), NumberRange.new(-6, 6)
 	mist.Acceleration, mist.Size, mist.Color, mist.LightInfluence = V(0, 0, -0.12), NumberSequence.new(5, 9), ColorSequence.new(Color3.fromRGB(150, 185, 210)), 1
 	mist.Transparency, mist.Parent = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.4, 0.93), NumberSequenceKeypoint.new(1, 1) }), floor
@@ -670,15 +669,15 @@ local function signs()
 			p:ClearAllChildren()
 			prop(p)
 			local rel = pivot:ToObjectSpace(d.CFrame)
-			p.Material, p.Color, p.Size = Enum.Material.ForceField, AMBER, d.Size * 1.25
+			p.Material, p.Color, p.Size = Enum.Material.ForceField, AMBER, d.Size * 0.91
 			p.Parent = room
-			table.insert(show, { p, rel.Rotation + rel.Position * 1.25 })
+			table.insert(show, { p, rel.Rotation + rel.Position * 0.91 })
 		end
 	end
 	local lamp = Instance.new("PointLight")
-	lamp.Color, lamp.Range, lamp.Brightness, lamp.Parent = AMBER, 9, 1.2, point(V(23.2, 7.6, -5.2))
+	lamp.Color, lamp.Range, lamp.Brightness, lamp.Parent = AMBER, 9, 1.2, point(V(25.6, 6.12, -5.2))
 	table.insert(steps, function(t)
-		local at = O * CFrame.new(23.2, 7.6 + 0.12 * math.sin(t * 1.3), -5.2) * CFrame.Angles(0, t * 0.6, 0) * CFrame.Angles(math.rad(14), 0, 0)
+		local at = O * CFrame.new(25.6, 6.12 + 0.12 * math.sin(t * 1.3), -5.2) * CFrame.Angles(0, 0.32 * math.sin(t * 0.55), 0) * CFrame.Angles(math.rad(8), 0, 0)
 		for _, s in show do
 			(s[1] :: BasePart).CFrame = at * (s[2] :: CFrame)
 		end
@@ -792,6 +791,7 @@ hologram()
 loader()
 TurretBay.build({ room = room, origin = O, steps = steps, collar = collar, word = word :: any })
 machinery()
+Dressing.install(ship :: Model, room, steps, ShipLight.lowQuality())
 room.Parent = ship
 
 -- ===== only while you are aboard =====

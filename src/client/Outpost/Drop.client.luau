@@ -45,6 +45,9 @@ local DropFilm = require(Shared.Rules:WaitForChild("DropFilm"))
 local CinematicAssets = require(Shared:WaitForChild("Config"):WaitForChild("CinematicAssets"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
+local HeldGun = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HeldGun"))
+local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
+local Dressing = require(script.Parent:WaitForChild("BayDressing"))
 local PodRide = require(script.Parent:WaitForChild("PodRide"))
 local DropRide = require(Shared.Rules:WaitForChild("DropRide"))
 local DropSet = require(script.Parent:WaitForChild("DropSet"))
@@ -234,6 +237,7 @@ local function giveGun(avatar: Model): (Motor6D?, CFrame?)
 	local aimC0 = GunRig.restC0(torso)
 	g.C0 = aimC0
 	gun.Parent = avatar
+	HeldGun.dress(gun, (player:GetAttribute("Primary") :: string?) or Arsenal.START.Primary)
 	return g, aimC0
 end
 
@@ -712,6 +716,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				ship.Wear:Destroy()
 			end
 			ship.Parent, carrier = fx, ship
+			Dressing.number(capsule, if lane == "left" then 1 else 2)
 			ride = PodRide(fx, lane, ShipLight.lowQuality())
 			Lighting.ClockTime, Lighting.GeographicLatitude = baseClock, baseLatitude
 			-- the war on the horizon behind the landing: standing smoke columns, each lit from below by its fire

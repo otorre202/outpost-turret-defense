@@ -6,10 +6,10 @@ local TouchRules = {}
 export type Spot = { center: Vector2, size: number } -- pixels
 export type Saved = { [string]: { number } } -- name -> { x, y }, only the moved ones
 
-TouchRules.NAMES = { "Fire", "Reload", "Low", "Jump" }
+TouchRules.NAMES = { "Fire", "Aim", "Reload", "Low", "Swap", "Jump" }
 local SMALL, GAP = 56, 12
 
--- jump: the middle and size of Roblox's own jump button. Fire sits beside it, Reload above Fire, crouch above jump.
+-- jump: the middle and size of Roblox's own jump button. Fire sits beside it with Aim and Reload above; over jump, crouch and the next gun.
 function TouchRules.usual(jump: Vector2, size: number): { [string]: Spot }
 	local fire = math.clamp(math.floor(size * 1.15), 72, 110)
 	local bottom = jump.Y + size / 2
@@ -17,8 +17,10 @@ function TouchRules.usual(jump: Vector2, size: number): { [string]: Spot }
 	return {
 		Jump = { center = jump, size = size },
 		Fire = { center = fireAt, size = fire },
-		Reload = { center = Vector2.new(fireAt.X, bottom - fire - 10 - SMALL / 2), size = SMALL },
+		Aim = { center = Vector2.new(fireAt.X, bottom - fire - 10 - SMALL / 2), size = SMALL },
+		Reload = { center = Vector2.new(fireAt.X, bottom - fire - 10 - SMALL * 1.5 - GAP), size = SMALL },
 		Low = { center = Vector2.new(jump.X, jump.Y - size / 2 - GAP - SMALL / 2), size = SMALL },
+		Swap = { center = Vector2.new(jump.X, jump.Y - size / 2 - GAP * 2 - SMALL * 1.5), size = SMALL },
 	}
 end
 

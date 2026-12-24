@@ -114,7 +114,7 @@ RunService:BindToRenderStep("Visor", Enum.RenderPriority.Camera.Value + 4, funct
 	elseif down then
 		toFocus, toDeep, toFar = 5, 6, 0.55
 	elseif aboard then
-		toFocus, toDeep, toFar, toNear = look, 5 + look * 0.7, 0.28, 0.12 -- nothing to shoot at: a lens that follows your eyes
+		toFocus, toDeep, toFar, toNear = look, 8 + look * 0.9, 0.035, 0.05 -- keep the view through the bridge glass readable
 	else
 		toFocus, toDeep, toFar = 60, 60, 0.1 -- the gun and everything out to 120 studs is sharp (they shoot from 60), then it softens a touch: the wreck off the beach has to read
 	end

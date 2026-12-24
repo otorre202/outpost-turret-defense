@@ -499,7 +499,6 @@ function Build.build(kitRoot: Instance): (Model, string)
 		a.CFrame = O * CFrame.new(st[3] :: number, 4.5, st[4] :: number)
 		local pr = Instance.new("ProximityPrompt")
 		pr.ActionText, pr.ObjectText, pr.HoldDuration, pr.MaxActivationDistance, pr.RequiresLineOfSight = st[2] :: string, "Long Watch", 0, 10, false
-		pr.Enabled = st[1] ~= "WeaponsLocker" -- it has nothing to choose from until there is a second weapon; no dead buttons
 		pr.Parent, a.Parent = a, ship
 		CollectionService:AddTag(a, "ShipStation")
 	end

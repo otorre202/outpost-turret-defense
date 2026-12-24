@@ -1,13 +1,14 @@
 --!strict
--- GunClient — first-person (R15) controller for the Plasma Machine Gun.
+-- GunClient — first-person (R15) controller for whichever gun is in your hands (Arsenal; the server says which).
 --
 --  * Locked first-person camera; the player walks freely.
 --  * You see copies of the soldier's arms and of the gun (Shared.GunView), placed from the camera. The gun on your
 --    body is hidden on your own screen: it moves with physics and shakes against the view when you walk.
 --    Other players see your character hold the gun, posed by GunHold.client.
 --  * Humanoid.CameraOffset pushes the eye forward of the shoulders.
---  * Fire: muzzle flash/sparks/light + recoil locally; the server ammo, cooldown, projectile and
---    damage.
+--  * Fire: muzzle flash/sparks/light and the gun's own motion locally; the server ammo, cooldown, spread, projectile and
+--    damage. The crosshair opens by the same rule the server rolls the shot with (SpreadRules).
+--  * Right mouse aims; 1, 2 and 3 take the gun, the pistol and the launcher.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -21,6 +22,10 @@ local GunneryConfig = require(RS:WaitForChild("GunneryConfig"))
 local GunRig = require(RS:WaitForChild("GunRig"))
 local GunReload = require(RS:WaitForChild("GunReload"))
 local GunView = require(RS:WaitForChild("Shared"):WaitForChild("GunView"))
+local KitView = require(RS.Shared:WaitForChild("KitView"))
+local Net = require(RS.Shared:WaitForChild("Net"))
+local Arsenal = require(RS.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
+local SpreadRules = require(RS.Shared:WaitForChild("Rules"):WaitForChild("SpreadRules"))
 local Marker = require(RS.Shared:WaitForChild("Rules"):WaitForChild("Marker"))
 local UIHelpers = require(RS:WaitForChild("UIHelpers"))
 local state = RS:WaitForChild("GameState")
@@ -34,11 +39,11 @@ local TOOL_NAME = "PlasmaMG"
 player.CameraMode = Enum.CameraMode.LockFirstPerson
 
 -- ===== tuning =====
--- the whole view, gun and arms, in front of the camera
-local VIEW_OFFSET = CFrame.new(0.26, -0.325, -0.23) -- low and to the side: enemies on the right stay in view
 local FPS_CAMERA_OFFSET = Vector3.new(0, 0, -0.8) -- eye forward of the shoulders (HRP space)
-local RECOIL_CAMERA_PITCH = math.rad(1.6)
-local RECOIL_CAMERA_RECOVER = math.rad(12) -- rad/sec
+local RECOIL_CAMERA_PITCH = math.rad(0.4) -- for a kick of 1: plasma hardly has any (owner, 2026-12-23)
+local RECOIL_CAMERA_RECOVER = math.rad(5) -- rad/sec
+local CABIN_DIM = 0.38 -- how much darker the gun's lights are on the ship
+local DRAW = 0.38 -- seconds for the next gun to come up
 -- running: the gun comes down across the chest. sliding: canted in, one-handed look
 local RUN_POSE = CFrame.new(-0.1, -0.16, 0.06) * CFrame.Angles(math.rad(-16), math.rad(34), math.rad(12))
 local SLIDE_POSE = CFrame.new(-0.05, -0.02, 0.03) * CFrame.Angles(math.rad(2), 0, math.rad(17))
@@ -55,11 +60,16 @@ type Equipped = {
 	view: GunView.View,
 }
 local equipped: Equipped? = nil
+local gunId, gun = Arsenal.START.Primary, Arsenal.GUNS[Arsenal.START.Primary]
+local sighting, aim = false, 0 -- the button is held; how far the gun is up to your eye, 0 to 1
+local drawing = 0 -- 1: the gun has just been taken and is still down; 0: up
+local bloom = SpreadRules.new()
 
 local function sound(name: string)
 	local e = equipped
 	local s = e and e.root:FindFirstChild(name)
 	if s and s:IsA("Sound") then
+		if name == "FireSound" then s.PlaybackSpeed = gun.voice end
 		pcall(function() SoundService:PlayLocalSound(s) end)
 	end
 end
@@ -97,15 +107,27 @@ crosshair.AnchorPoint = Vector2.new(0.5, 0.5)
 crosshair.Position = UDim2.new(0.5, 0, 0.5, 0)
 crosshair.BackgroundTransparency = 1
 crosshair.Parent = gunGui
--- a dot and four ticks around it
-for i, tick in { Vector2.zero, Vector2.new(0, -9), Vector2.new(0, 9), Vector2.new(-9, 0), Vector2.new(9, 0) } do
+-- a dot and four ticks around it, as far out as the shot may stray
+local hairs: { [Vector2]: Frame } = {}
+for i, way in { Vector2.zero, Vector2.new(0, -1), Vector2.new(0, 1), Vector2.new(-1, 0), Vector2.new(1, 0) } do
 	local l = Instance.new("Frame")
 	l.BackgroundColor3 = Color3.new(1, 1, 1)
 	l.BorderSizePixel = 0
 	l.AnchorPoint = Vector2.new(0.5, 0.5)
-	l.Size = if i == 1 then UDim2.fromOffset(2, 2) elseif tick.X == 0 then UDim2.fromOffset(2, 7) else UDim2.fromOffset(7, 2)
-	l.Position = UDim2.new(0.5, tick.X, 0.5, tick.Y)
+	l.Size = if i == 1 then UDim2.fromOffset(2, 2) elseif way.X == 0 then UDim2.fromOffset(2, 7) else UDim2.fromOffset(7, 2)
+	l.Position = UDim2.fromScale(0.5, 0.5)
 	l.Parent = crosshair
+	hairs[way] = l
+end
+local function openCrosshair(cone: number, camera: Camera)
+	local far = math.tan(math.rad(cone)) / math.tan(math.rad(camera.FieldOfView / 2)) * camera.ViewportSize.Y / 2
+	for way, l in hairs do
+		if way ~= Vector2.zero then
+			local at = way * (far + 6)
+			l.Position = UDim2.new(0.5, at.X, 0.5, at.Y)
+			l.BackgroundTransparency = math.clamp(aim * 1.6 - 0.4, 0, 1) -- on the sights the dot is enough
+		end
+	end
 end
 
 -- The drum as a ring of light on the visor: it empties with the shots and fills again while it reloads.
@@ -155,7 +177,29 @@ local function fillRing(share: number, color: Color3)
 end
 local ammoLabel = plateText("Ammo", "50", DISPLAY, 36, PALE, 50)
 local maxLabel = plateText("Max", "/ 50", BODY, 14, MUTED, 76)
-plateText("Gun", "TC-16", BODY, 13, MUTED, 116)
+-- what you carry, the one in your hands lit
+local belt: { [string]: TextLabel } = {}
+for i, slot in Arsenal.SLOTS do
+	belt[slot] = plateText(slot, "", BODY, 13, MUTED, 116)
+	belt[slot].Position = UDim2.fromOffset(56 + (i - 2) * 46, 118)
+end
+local function showBelt()
+	for slot, label in belt do
+		local id = (player:GetAttribute(slot) :: string?) or Arsenal.START[slot]
+		local held = id == gunId
+		label.Text = Arsenal.GUNS[id].label
+		label.TextColor3, label.TextTransparency = if held then PALE else MUTED, if held then 0 else 0.35
+	end
+end
+for _, slot in Arsenal.SLOTS do player:GetAttributeChangedSignal(slot):Connect(showBelt) end
+showBelt()
+task.spawn(function() -- their paint, before the first one is drawn
+	local kits = {}
+	for _, it in Arsenal.GUNS do
+		if it.kit then table.insert(kits, (RS :: any).Assets:WaitForChild(it.kit)) end
+	end
+	game:GetService("ContentProvider"):PreloadAsync(kits)
+end)
 
 -- A visible Modal button is Roblox's supported way to free the mouse in
 -- LockFirstPerson: shown in the drop film, while paused and at a mortar. Aboard the mouse
@@ -176,6 +220,8 @@ unlockButton.Parent = unlockGui
 local fireButton: TextButton? = nil
 local reloadButton: TextButton? = nil
 local lowButton: TextButton? = nil
+local aimButton: TextButton? = nil
+local swapButton: TextButton? = nil
 local firing = false
 
 local function isAiming(): boolean
@@ -199,7 +245,7 @@ function updateAmmoLabel()
 	elseif not filling then
 		filling = true
 		task.spawn(function()
-			local from, long = os.clock(), GunneryConfig.GetReloadTime((player:GetAttribute("ReloadLevel") :: number?) or 0)
+			local from, long = os.clock(), GunneryConfig.GetReloadTime((player:GetAttribute("ReloadLevel") :: number?) or 0) * gun.reload
 			while reloading() do
 				fillRing(math.min(1, (os.clock() - from) / long), HEAT)
 				task.wait()
@@ -217,6 +263,18 @@ updateAmmoLabel()
 local function doReload()
 	if not equipped or reloading() or ammo() >= maxAmmo() then return end
 	ReloadGun:FireServer()
+end
+
+local function take(slot: string)
+	if equipped and player:GetAttribute(slot) ~= gunId then Net.fire("TakeGun", slot) end
+end
+local function takeNext()
+	for i, slot in Arsenal.SLOTS do
+		if player:GetAttribute(slot) == gunId then
+			take(Arsenal.SLOTS[i % #Arsenal.SLOTS + 1])
+			return
+		end
+	end
 end
 
 if UserInputService.TouchEnabled then
@@ -250,6 +308,14 @@ if UserInputService.TouchEnabled then
 		if input.UserInputType == Enum.UserInputType.Touch then player:SetAttribute("LowAsked", os.clock()) end
 	end)
 	lowButton = lb
+	local ab = thumbButton("AimButton", "eye", FRIENDLY) -- a tap puts it to your eye, another takes it down
+	ab.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then sighting = not sighting end
+	end)
+	aimButton = ab
+	local sb = thumbButton("SwapButton", "two-arrows-left-right", FRIENDLY)
+	sb.Activated:Connect(takeNext)
+	swapButton = sb
 	-- TouchLayout.client puts them, and the ammo plate, in their places
 end
 
@@ -262,7 +328,9 @@ local function applyInputMode()
 	if fireButton then fireButton.Visible = armed end
 	if reloadButton then reloadButton.Visible = armed end
 	if lowButton then lowButton.Visible = armed end
-	if not armed then firing = false end
+	if aimButton then aimButton.Visible = armed end
+	if swapButton then swapButton.Visible = armed end
+	if not armed then firing, sighting = false, false end
 end
 for _, name in { "Aboard", "Dropping", "Placing", "Mortar" } do
 	player:GetAttributeChangedSignal(name):Connect(applyInputMode)
@@ -301,7 +369,7 @@ player:GetAttributeChangedSignal("Reloading"):Connect(function()
 	if reloading() and not reloadActive then
 		reloadActive = true
 		reloadStart = time()
-		reloadDuration = GunneryConfig.GetReloadTime(player:GetAttribute("ReloadLevel") or 0)
+		reloadDuration = GunneryConfig.GetReloadTime(player:GetAttribute("ReloadLevel") or 0) * gun.reload
 		nextMarker = 1
 		firing = false
 	end
@@ -349,26 +417,29 @@ local function carry(camera: CFrame, humanoid: Humanoid?, dt: number, now: numbe
 	if pace == "slide" then speed = 0 end
 	stride = (stride + speed * dt * 0.63) % (2 * math.pi)
 	gait += (speed / 20 - gait) * (1 - math.exp(-10 * dt))
-	local scale = if GuiService.ReducedMotionEnabled then 0.15 else 1
+	local scale = (if GuiService.ReducedMotionEnabled then 0.15 else 1) * (1 - 0.8 * aim)
 	local walk = math.sin(stride) * gait * (1 + 1.3 * lowered)
 	local lift = 0.009 * math.sin(now * 1.9) + 0.023 * math.sin(2 * stride - 0.6) * gait
-	return CFrame.identity:Lerp(RUN_POSE, lowered) * CFrame.identity:Lerp(SLIDE_POSE, canted) * CFrame.new(Vector3.new(walk * 0.03, lift, 0) * scale)
+	drawing = math.max(0, drawing - dt / DRAW)
+	local down = drawing * drawing * (3 - 2 * drawing)
+	return CFrame.new(0, -0.75 * down, 0.1 * down) * CFrame.Angles(-0.7 * down, 0, 0.2 * down) * CFrame.identity:Lerp(RUN_POSE, lowered) * CFrame.identity:Lerp(SLIDE_POSE, canted) * CFrame.new(Vector3.new(walk * 0.03, lift, 0) * scale)
 		* CFrame.Angles(-turn.X * 0.006 * scale, -turn.Y * 0.007 * scale, (walk * 0.014 - turn.Y * 0.008) * scale)
 end
 
 local function playMuzzleEffects()
 	local e = equipped
 	if not e then return end
-	if e.flash then e.flash:Emit(6) end
-	if e.smoke then e.smoke:Emit(4) end
-	if e.sparks then e.sparks:Emit(8) end
+	local share = math.min(gun.pace, 1) * (1 - 0.7 * aim) -- a fast gun, or one at your eye, must not blind you
+	if e.flash then e.flash:Emit(math.ceil(6 * share)) end
+	if e.smoke then e.smoke:Emit(math.floor(4 * share + 0.3)) end
+	if e.sparks then e.sparks:Emit(math.ceil(8 * share)) end
 	local light = e.flashLight
 	if light then
 		light.Brightness = 7
 		task.delay(0.05, function() light.Brightness = 0 end)
 	end
 	sound("FireSound")
-	recoilPitch = math.min(recoilPitch + RECOIL_CAMERA_PITCH, RECOIL_CAMERA_PITCH * 3)
+	recoilPitch = math.min(recoilPitch + RECOIL_CAMERA_PITCH * gun.kick, RECOIL_CAMERA_PITCH * 1.5)
 	shotTime = os.clock()
 	shots += 1
 end
@@ -385,6 +456,11 @@ local function onRender()
 		hiddenForDrop = true
 		e.view.model.Parent = nil
 		lastView = nil
+		if aim > 0 then -- the zoom goes with the gun
+			aim = 0
+			player:SetAttribute("Zoom", 1)
+			UserInputService.MouseDeltaSensitivity = 1
+		end
 		return
 	end
 	if hiddenForDrop then
@@ -394,7 +470,20 @@ local function onRender()
 	local now = os.clock()
 	local dt = math.clamp(now - lastClock, 0, 0.1)
 	lastClock = now
-	local view = camera.CFrame * carry(camera.CFrame, e.humanoid, dt, now) * VIEW_OFFSET
+	local eye = sighting and isAiming() and not reloadActive and drawing == 0 and not player:GetAttribute("Reviving")
+	aim += ((if eye then 1 else 0) - aim) * (1 - math.exp(-gun.steady * dt))
+	if math.abs(aim) < 1e-3 then aim = 0 end
+	if (player:GetAttribute("Aiming") == true) ~= eye then player:SetAttribute("Aiming", eye) end -- it ends a run and slows your walk (Movement)
+	player:SetAttribute("Zoom", 1 + (gun.zoom - 1) * aim)
+	UserInputService.MouseDeltaSensitivity = 1 + (gun.zoom - 1) * aim -- as far on the screen as without the zoom
+	local view = camera.CFrame * carry(camera.CFrame, e.humanoid, dt, now)
+	local aboard = player:GetAttribute("Aboard") == true
+	if aboard then
+		view *= CFrame.new(0.02, -0.055, 0) * CFrame.Angles(math.rad(-6), 0, 0)
+	end
+	local root = e.humanoid and e.humanoid.RootPart
+	local speed = if root then (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude else 0
+	openCrosshair(SpreadRules.cone(bloom, now, gun.spread, aim, speed, player:GetAttribute("Pace") == "crouch"), camera)
 
 	-- camera recoil kick: an additive offset the camera module overwrites next
 	-- frame, so it recovers on its own as recoilPitch decays
@@ -405,8 +494,7 @@ local function onRender()
 		camera.CFrame *= kick
 	end
 
-	local frame = GunView.frame(now - shotTime, shots, stepReload())
-	e.view.pose(view, frame)
+	e.view.pose(view, { since = now - shotTime, shots = shots, reload = stepReload(), aim = aim, dim = if aboard then CABIN_DIM else 0 })
 	e.view.model.Parent = camera
 end
 
@@ -421,27 +509,36 @@ local function tryFireOnce()
 		return
 	end
 	playMuzzleEffects()
-	FireGun:FireServer(camera.CFrame.LookVector)
+	SpreadRules.shot(bloom, os.clock(), gun.spread, aim > 0.6)
+	FireGun:FireServer(camera.CFrame.LookVector, aim > 0.6)
+	if not gun.auto then firing = false end -- one pull, one shot
+	if maxAmmo() == 1 then task.delay(0.55, doReload) end -- a launcher takes its next cell by itself
 end
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed or not equipped or not isAiming() or player:GetAttribute("Placing") then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		firing = true
+	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+		sighting = true
 	elseif input.KeyCode == Enum.KeyCode.R then
 		doReload()
+	else
+		local slot = Arsenal.SLOTS[(table.find({ Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three }, input.KeyCode) or 0)]
+		if slot then take(slot) end
 	end
 end)
 UserInputService.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then firing = false end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then firing = false
+	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then sighting = false end
 end)
 RunService.Heartbeat:Connect(function()
 	local pulled = firing and equipped ~= nil and isAiming() and not player:GetAttribute("Reviving") -- not with your hands full
 	if (player:GetAttribute("Trigger") == true) ~= pulled then player:SetAttribute("Trigger", pulled) end
-	if not pulled or lowered > UP_ENOUGH then return end -- it ends a run (Movement); the gun has to come up first
+	if not pulled or lowered > UP_ENOUGH or drawing > UP_ENOUGH then return end -- it ends a run (Movement); the gun has to come up first
 	local now = time()
 	if now >= nextFireTime then
-		nextFireTime = now + GunneryConfig.GetFireCooldown(player:GetAttribute("FireRateLevel") or 0)
+		nextFireTime = now + GunneryConfig.GetFireCooldown(player:GetAttribute("FireRateLevel") or 0) * gun.pace
 		tryFireOnce()
 	end
 end)
@@ -462,30 +559,74 @@ end)
 -- ===== equip / unequip =====
 local RENDER_NAME = "PlasmaMG_FPS"
 
+-- the arms and the gun in hand, drawn on the camera
+local function buildView(): GunView.View
+	local assets = RS.GunneryAssets
+	local arms, base = assets:WaitForChild("TidelineArms") :: Model, assets:WaitForChild(TOOL_NAME)
+	local view = if gun.kit then KitView.build(arms, (RS :: any).Assets:WaitForChild(gun.kit), gun, base:FindFirstChild("Muzzle", true) :: Attachment) else GunView.build(arms, base)
+	tintMuzzle(view.muzzle)
+	return view
+end
+
+-- Dim only the first-person copy. Always restore the original tint on departure. (A kit's own lights change all the time: KitView dims those.)
+local cabinGlow: { [BasePart]: Color3 } = {}
+local function refreshCabinGlow()
+	local aboard = player:GetAttribute("Aboard") == true
+	for part, color in cabinGlow do
+		part.Color = if aboard then color:Lerp(Color3.new(), CABIN_DIM) else color
+	end
+end
+player:GetAttributeChangedSignal("Aboard"):Connect(refreshCabinGlow)
+
+local function useView(e: Equipped, view: GunView.View)
+	local muzzle = view.muzzle
+	e.view = view
+	e.flash = muzzle:FindFirstChild("Flash") :: ParticleEmitter?
+	e.smoke = muzzle:FindFirstChild("Smoke") :: ParticleEmitter?
+	e.sparks = muzzle:FindFirstChild("PlasmaSparks") :: ParticleEmitter?
+	e.flashLight = muzzle:FindFirstChild("FlashLight") :: PointLight?
+	table.clear(cabinGlow)
+	for _, part in view.model:GetDescendants() do
+		if part:IsA("BasePart") and part.Material == Enum.Material.Neon and not part.Name:find("^Kit") then
+			cabinGlow[part] = part.Color
+		end
+	end
+	refreshCabinGlow()
+end
+
+-- another gun: the server has put it in your hands
+local function onGun()
+	local id = player:GetAttribute("Gun")
+	if type(id) ~= "string" or not Arsenal.GUNS[id] or id == gunId then return end
+	gunId, gun = id, Arsenal.GUNS[id]
+	reloadActive, firing, sighting, aim, drawing = false, false, false, 0, 1
+	shotTime, shots, bloom = -math.huge, 0, SpreadRules.new()
+	showBelt()
+	updateAmmoLabel()
+	local e = equipped
+	if e then
+		e.view.destroy()
+		useView(e, buildView())
+		sound("ButtonSound")
+	end
+end
+player:GetAttributeChangedSignal("Gun"):Connect(onGun)
+onGun()
+
 local function onEquip(tool: Tool, character: Model)
 	local root = tool:WaitForChild(GunRig.ROOT, 5)
 	if not (root and root:IsA("BasePart")) or tool.Parent ~= character then return end
 	for _, d in tool:GetDescendants() do
 		if d:IsA("BasePart") then d.LocalTransparencyModifier = 1 end
 	end
-	local assets = RS.GunneryAssets
-	local view = GunView.build(assets:WaitForChild("TidelineArms") :: Model, assets:WaitForChild(TOOL_NAME))
-	local muzzle = view.muzzle
-	tintMuzzle(muzzle)
+	local view = buildView()
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.CameraOffset = FPS_CAMERA_OFFSET
 	end
-	equipped = {
-		tool = tool,
-		root = root,
-		flash = muzzle:FindFirstChild("Flash") :: ParticleEmitter?,
-		smoke = muzzle:FindFirstChild("Smoke") :: ParticleEmitter?,
-		sparks = muzzle:FindFirstChild("PlasmaSparks") :: ParticleEmitter?,
-		flashLight = muzzle:FindFirstChild("FlashLight") :: PointLight?,
-		humanoid = humanoid,
-		view = view,
-	}
+	local e: Equipped = { tool = tool, root = root, humanoid = humanoid, view = view }
+	useView(e, view)
+	equipped = e
 	gunGui.Enabled = true
 	RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 2, onRender) -- after Movement has moved the camera
 end
@@ -496,10 +637,14 @@ local function onUnequip()
 	reloadActive = false
 	if e then
 		e.view.destroy()
+		table.clear(cabinGlow)
 		if e.humanoid and e.humanoid.Parent then e.humanoid.CameraOffset = Vector3.zero end
 	end
 	equipped = nil
-	firing = false
+	firing, sighting, aim = false, false, 0
+	player:SetAttribute("Aiming", false)
+	player:SetAttribute("Zoom", 1)
+	UserInputService.MouseDeltaSensitivity = 1
 	gunGui.Enabled = false
 end
 

@@ -11,9 +11,11 @@ export type Input = {
 	move: Vector3, look: Vector3, -- flat; move's length is how far the stick is pushed
 	run: boolean, low: boolean, -- low: the crouch/slide key went down
 	jump: boolean, trigger: boolean, grounded: boolean,
+	aim: boolean?, -- on the sights
 }
 
 MoveRules.WALK, MoveRules.RUN, MoveRules.CROUCH, MoveRules.CRAWL = 16, 24, 9, 3
+MoveRules.AIMED = 0.6 -- of any walk, with your eye on the sights
 MoveRules.BACK = 0.8 -- of the walk, going backwards
 MoveRules.SLIDE, MoveRules.SLIDE_TIME, MoveRules.SLIDE_REST = 36, 0.7, 0.45
 local START = 8 -- where a first step begins
@@ -35,7 +37,7 @@ end
 function MoveRules.step(m: Move, i: Input, dt: number)
 	local moving = i.move.Magnitude > 0.1
 	local ahead = if moving then i.move.Unit:Dot(i.look) else 0
-	local canRun = i.run and ahead > 0.5 and not i.trigger
+	local canRun = i.run and ahead > 0.5 and not i.trigger and not i.aim
 	m.rest = math.max(0, m.rest - dt)
 	if m.stance == "slide" then
 		m.left -= dt
@@ -66,6 +68,9 @@ function MoveRules.step(m: Move, i: Input, dt: number)
 		elseif m.stance == "crouch" then MoveRules.CROUCH
 		elseif ahead < -0.5 then MoveRules.WALK * MoveRules.BACK
 		else MoveRules.WALK
+	if i.aim and moving then
+		want *= MoveRules.AIMED
+	end
 	m.speed = if m.speed < want then math.min(want, m.speed + UP * dt) else math.max(want, m.speed - DOWN * dt)
 end
 

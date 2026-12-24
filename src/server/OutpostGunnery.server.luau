@@ -1,6 +1,6 @@
 --!strict
--- OutpostGunnery — server side of the R15 FPS plasma machine gun.
---  * every player spawns holding a PlasmaMG tool (auto-equipped)
+-- OutpostGunnery — server side of every gun (Arsenal); LoadoutService knows which one is in whose hands.
+--  * every player spawns holding a PlasmaMG tool (auto-equipped); each client dresses it as the gun in hand (HeldGun)
 --  * the tool's gun parts are Motor6D-rigged (GunRig) and joined to the
 --    character's UpperTorso (GunGrip); every client poses the hands on it
 --    (GunHold.client for other players, GunClient for your own view)
@@ -12,6 +12,11 @@ local Workspace = game:GetService("Workspace")
 
 local GunneryConfig = require(ReplicatedStorage:WaitForChild("GunneryConfig"))
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Net"))
+local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
+local SpreadRules = require(Shared:WaitForChild("Rules"):WaitForChild("SpreadRules"))
+local LoadoutService = require(game:GetService("ServerScriptService"):WaitForChild("Server"):WaitForChild("Services"):WaitForChild("LoadoutService"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local FireGun = remotes:WaitForChild("FireGun") :: RemoteEvent
 local ReloadGun = remotes:WaitForChild("ReloadGun") :: RemoteEvent
@@ -30,12 +35,12 @@ local TracerShot = tracerShot :: RemoteEvent
 local TOOL_NAME = "PlasmaMG"
 local toolTemplate = ReplicatedStorage:WaitForChild("GunneryAssets"):WaitForChild(TOOL_NAME) :: Tool
 
--- Projectile: finite speed + gentle gravity, re-raycast every step against
--- where enemies are now (leading targets matters). Range ~1650 studs.
-local PROJECTILE_SPEED = 550
-local PROJECTILE_GRAVITY = 6
+-- Projectile: finite speed + gentle gravity (both from Arsenal), re-raycast every step against
+-- where enemies are now (leading targets matters).
 local PROJECTILE_MAX_FLIGHT_TIME = 3
 local PROJECTILE_STEP = 1 / 30
+local EARLY = 0.05 -- seconds a shot may arrive ahead of its turn: the network bunches them up. The rate itself never rises
+local random = Random.new()
 
 -- Reload: the gunner's reload animation sends ReloadGun("Commit") at its
 -- AmmoRefill marker; honored only after this fraction of the reload time, and
@@ -47,7 +52,8 @@ local RELOAD_COMMIT_MIN_FRACTION = 0.85
 local RELOAD_FALLBACK_GRACE = 0.35
 
 type GunState = {
-	lastFireTime: number,
+	nextFire: number,
+	bloom: SpreadRules.Bloom,
 	reloading: boolean,
 	reloadToken: number,
 	reloadStartedAt: number,
@@ -57,7 +63,7 @@ local gunStates: { [Player]: GunState } = {}
 local function gunState(player: Player): GunState
 	local s = gunStates[player]
 	if not s then
-		s = { lastFireTime = 0, reloading = false, reloadToken = 0, reloadStartedAt = 0, reloadDuration = 0 }
+		s = { nextFire = 0, bloom = SpreadRules.new(), reloading = false, reloadToken = 0, reloadStartedAt = 0, reloadDuration = 0 }
 		gunStates[player] = s
 	end
 	return s
@@ -122,30 +128,60 @@ local function findHumanoid(hitPart: BasePart): Humanoid?
 	return inst and inst:FindFirstChildOfClass("Humanoid") or nil
 end
 
-FireGun.OnServerEvent:Connect(function(player: Player, direction: any)
+local function gunOf(player: Player): Arsenal.Gun
+	return Arsenal.GUNS[(player:GetAttribute("Gun") :: string?) or ""] or Arsenal.GUNS[Arsenal.START.Primary]
+end
+
+local function hurt(player: Player, target: Humanoid, damage: number)
+	-- credit the shooter (OutpostDefense awards hit/kill points from this)
+	target:SetAttribute("LastHitBy", player.UserId)
+	target:SetAttribute("ByTurret", nil)
+	target:TakeDamage(damage)
+end
+
+-- A launcher's round: everything near where it bursts.
+local function burst(player: Player, at: Vector3, damage: number, radius: number)
+	Net.fireAll("Blast", at)
+	for _, robot in activeRobots:GetChildren() do
+		local target, root = robot:FindFirstChildOfClass("Humanoid"), robot:FindFirstChild("HumanoidRootPart")
+		if target and target.Health > 0 and root and root:IsA("BasePart") then
+			local share = Arsenal.burst(damage, (root.Position - at).Magnitude, radius)
+			if share > 0 then
+				hurt(player, target, share)
+			end
+		end
+	end
+end
+
+FireGun.OnServerEvent:Connect(function(player: Player, direction: any, aiming: any)
 	if player:GetAttribute("Dropping") or player:GetAttribute("Aboard") then return end -- not in the capsule, not on the ship
 	if player:GetAttribute("Downed") or player:GetAttribute("Reviving") then return end
-	local character, _, tool = equippedGun(player)
-	if not (character and tool) then return end
+	local character, humanoid, tool = equippedGun(player)
+	if not (character and humanoid and tool) then return end
 	if typeof(direction) ~= "Vector3" then return end
 	if not (direction.Magnitude >= 0.5 and direction.Magnitude <= 2) then return end -- this way round also rejects NaN
 	local s = gunState(player)
 	if s.reloading then return end
+	local gun = gunOf(player)
 	local now = time()
-	if now - s.lastFireTime < GunneryConfig.GetFireCooldown(player:GetAttribute("FireRateLevel") or 0) then return end
+	if now < s.nextFire - EARLY then return end
 	local ammo = player:GetAttribute("CurrentAmmo") or 0
 	if ammo <= 0 then return end
 	local head = character:FindFirstChild("Head")
 	if not (head and head:IsA("BasePart")) then return end
 
-	s.lastFireTime = now
+	s.nextFire = math.max(now, s.nextFire) + GunneryConfig.GetFireCooldown(player:GetAttribute("FireRateLevel") or 0) * gun.pace
 	player:SetAttribute("CurrentAmmo", ammo - 1)
 
 	local origin = head.Position
-	local velocity = (direction :: Vector3).Unit * PROJECTILE_SPEED
-	TracerShot:FireAllClients(player, origin, velocity, PROJECTILE_GRAVITY)
+	local root = humanoid.RootPart
+	local speed = if root then (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude else 0
+	local cone = SpreadRules.cone(s.bloom, now, gun.spread, if aiming == true then 1 else 0, speed, player:GetAttribute("Stance") == "crouch")
+	SpreadRules.shot(s.bloom, now, gun.spread, aiming == true)
+	local velocity = SpreadRules.stray((direction :: Vector3).Unit, cone, random:NextNumber(), random:NextNumber()) * gun.speed
+	TracerShot:FireAllClients(player, origin, velocity, gun.drop, player:GetAttribute("Gun"))
 
-	local damage = GunneryConfig.GetDamage(player:GetAttribute("DamageLevel") or 0)
+	local damage = GunneryConfig.GetDamage(player:GetAttribute("DamageLevel") or 0) * gun.power
 	task.spawn(function()
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
@@ -157,15 +193,14 @@ FireGun.OnServerEvent:Connect(function(player: Player, direction: any)
 			local result = Workspace:Raycast(pos, nextPos - pos, params)
 			if result then
 				local target = findHumanoid(result.Instance)
-				if target and target.Health > 0 then
-					-- credit the shooter (OutpostDefense awards hit/kill points from this)
-					target:SetAttribute("LastHitBy", player.UserId)
-					target:SetAttribute("ByTurret", nil)
-					target:TakeDamage(damage)
+				if gun.blast then
+					burst(player, result.Position, damage, gun.blast)
+				elseif target and target.Health > 0 then
+					hurt(player, target, damage)
 				end
 				return
 			end
-			pos, vel = nextPos, vel - Vector3.new(0, PROJECTILE_GRAVITY * dt, 0)
+			pos, vel = nextPos, vel - Vector3.new(0, gun.drop * dt, 0)
 			t += dt
 			dt = task.wait(PROJECTILE_STEP) -- the real time passed, so the bolt keeps its speed at any frame rate
 		end
@@ -200,7 +235,16 @@ ReloadGun.OnServerEvent:Connect(function(player: Player, action: any)
 	s.reloadToken += 1
 	local token = s.reloadToken
 	s.reloadStartedAt = time()
-	s.reloadDuration = GunneryConfig.GetReloadTime(player:GetAttribute("ReloadLevel") or 0)
+	s.reloadDuration = GunneryConfig.GetReloadTime(player:GetAttribute("ReloadLevel") or 0) * gunOf(player).reload
 	player:SetAttribute("Reloading", true)
 	task.delay(s.reloadDuration + RELOAD_FALLBACK_GRACE, finishReload, player, token)
 end)
+
+-- Another gun in hand: whatever was being loaded into the last one is dropped.
+LoadoutService.onSwitch = function(player: Player)
+	local s = gunState(player)
+	s.reloading = false
+	s.reloadToken += 1
+	s.nextFire = time() + 0.25
+	player:SetAttribute("Reloading", false)
+end

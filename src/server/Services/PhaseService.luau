@@ -23,6 +23,7 @@ local Timing = require(Shared.Rules:WaitForChild("Timing"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
 local DropService = require(script.Parent:WaitForChild("DropService"))
+local LoadoutService = require(script.Parent:WaitForChild("LoadoutService"))
 local DownService = require(script.Parent:WaitForChild("DownService"))
 local TurretService = require(script.Parent:WaitForChild("TurretService"))
 local Dropships = require(script.Parent:WaitForChild("Dropships"))
@@ -402,7 +403,7 @@ local function onLanded(player: Player)
 	state:SetAttribute("Drill", if drill then true else nil)
 	TurretService.arm(player)
 	showRun(player)
-	player:SetAttribute("CurrentAmmo", player:GetAttribute("MaxAmmo"))
+	LoadoutService.refill(player)
 	if phase() == "Ship" or phase() == "Deploying" then
 		mission += 1
 		elapsed = 0

@@ -8,6 +8,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
+local HeldGun = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HeldGun"))
+local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local Stride = require(script.Parent:WaitForChild("Stride"))
 
 local TOOL_NAME = "PlasmaMG"
@@ -16,6 +18,9 @@ local localPlayer = Players.LocalPlayer
 -- one Hold per equipped tool; rebuilt when the tool or character changes
 local holds: { [Instance]: GunRig.Hold } = {}
 setmetatable(holds :: any, { __mode = "k" })
+
+local worn: { [Instance]: string } = {} -- which gun each tool is dressed as
+setmetatable(worn :: any, { __mode = "k" })
 
 local bodies: { [Instance]: Stride.Body } = {}
 setmetatable(bodies :: any, { __mode = "k" })
@@ -42,7 +47,14 @@ RunService.PreSimulation:Connect(function(dt)
 		if player ~= localPlayer and character then
 			local h = holdOf(character)
 			if h then
-				GunRig.poseHold(h, 1)
+				local tool = h.grip:FindFirstAncestorOfClass("Tool")
+				local id = (player:GetAttribute("Gun") :: string?) or Arsenal.START.Primary
+				if tool and Arsenal.GUNS[id] and worn[tool] ~= id and HeldGun.dress(tool, id) then
+					worn[tool] = id
+				end
+				local gun = Arsenal.GUNS[tool and worn[tool] or Arsenal.START.Primary]
+				local breath, elbow = GunRig.breathe(time())
+				GunRig.poseHold(h, 1, nil, nil, GunRig.restC0(h.torso) * breath * (gun.carry or CFrame.identity), elbow)
 			end
 			local body = bodies[character] or Stride.body(character)
 			if body and not (player:GetAttribute("Downed") or player:GetAttribute("Dropping")) then

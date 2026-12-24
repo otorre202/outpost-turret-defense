@@ -1,7 +1,7 @@
 --!strict
 -- Phones: puts the thumb buttons (GunClient's, and Roblox's jump) where they belong, and lets a player drag them somewhere else.
 -- The local attribute EditingTouch opens the editor (OutpostUI's "Move buttons"). Their places come back from the save as the
--- attributes TouchFire, TouchReload, TouchLow and TouchJump: shares of the screen.
+-- attributes TouchFire, TouchAim and so on (TouchRules.NAMES): shares of the screen.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,7 +20,7 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local hud = playerGui:WaitForChild("GunnerHUD") :: ScreenGui
 local plate = hud:WaitForChild("Float"):WaitForChild("Weapon") :: GuiObject
-local real = { Fire = hud:WaitForChild("FireButton"), Reload = hud:WaitForChild("ReloadButton"), Low = hud:WaitForChild("LowButton") } :: { [string]: GuiObject }
+local real = { Fire = hud:WaitForChild("FireButton"), Reload = hud:WaitForChild("ReloadButton"), Low = hud:WaitForChild("LowButton"), Aim = hud:WaitForChild("AimButton"), Swap = hud:WaitForChild("SwapButton") } :: { [string]: GuiObject }
 local jump = playerGui:WaitForChild("TouchGui"):WaitForChild("TouchControlFrame"):WaitForChild("JumpButton") :: GuiObject
 
 -- Roblox places its jump button again whenever the screen changes. Any place that isn't ours is its new usual one.
@@ -74,7 +74,7 @@ end
 layout()
 
 -- ===== moving them =====
-local LABELS = { Fire = "Fire", Reload = "Reload", Low = "Crouch / slide", Jump = "Jump" }
+local LABELS = { Fire = "Fire", Reload = "Reload", Low = "Crouch / slide", Aim = "Aim", Swap = "Next gun", Jump = "Jump" }
 local PALE = Color3.fromRGB(239, 245, 249)
 local editor: ScreenGui? = nil
 

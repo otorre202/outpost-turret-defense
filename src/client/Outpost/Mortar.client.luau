@@ -13,8 +13,9 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local MortarRules = require(Shared:WaitForChild("Rules"):WaitForChild("MortarRules"))
+local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local Ring = require(script.Parent:WaitForChild("Ring"))
-local jolt = require(script.Parent:WaitForChild("Jolt"))
+local blast = require(script.Parent:WaitForChild("Blast"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 
@@ -35,56 +36,13 @@ local function dot(parent: Instance, at: Vector3): Attachment
 end
 
 -- ===== the rounds =====
-local function emitter(parent: Instance, texture: string, props: { [string]: any }): ParticleEmitter
-	local e = Instance.new("ParticleEmitter")
-	e.Texture, e.Rate = texture, 0
-	for k, v in props do
-		(e :: any)[k] = v
-	end
-	e.Parent = parent
-	return e
-end
-
 local viewing: Model? = nil -- the mortar this player is aiming
 
-local function hit(at: Vector3)
-	local spot = ghost("MortarHit", V(5, 1, 5))
-	spot.CFrame, spot.Parent = CFrame.new(at + V(0, 0.6, 0)), Workspace
-	local ball = Instance.new("Part")
-	ball.Shape, ball.Material, ball.Color, ball.Anchored, ball.CanCollide, ball.CanQuery, ball.CanTouch, ball.CastShadow = Enum.PartType.Ball, Enum.Material.Neon, WHITE, true, false, false, false, false
-	ball.Size, ball.CFrame, ball.Parent = V(1, 1, 1), spot.CFrame, spot
-	local light = Instance.new("PointLight")
-	light.Color, light.Range, light.Brightness, light.Parent = CYAN, 46, 14, spot
-	local wave = Ring.new(spot, 1.1, CYAN)
-	emitter(spot, "rbxasset://textures/particles/sparkles_main.dds", { -- thin streaks, thrown up and out
-		Size = NumberSequence.new(1.1, 0), Squash = NumberSequence.new(2.2), Orientation = Enum.ParticleOrientation.VelocityParallel, Lifetime = NumberRange.new(0.35, 1), Speed = NumberRange.new(28, 70),
-		SpreadAngle = Vector2.new(75, 75), Acceleration = V(0, -90, 0), Color = ColorSequence.new(WHITE, CYAN), LightEmission = 1, LightInfluence = 0,
-	}):Emit(40)
-	emitter(spot, "rbxasset://textures/particles/smoke_main.dds", {
-		Size = NumberSequence.new(4, 15), Lifetime = NumberRange.new(1.2, 2.6), Speed = NumberRange.new(8, 26), SpreadAngle = Vector2.new(70, 70), Drag = 3, Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-30, 30),
-		Color = ColorSequence.new(Color3.fromRGB(92, 82, 78)), LightInfluence = 1, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(0.5, 0.6), NumberSequenceKeypoint.new(1, 1) }),
-	}):Emit(26)
-	SoundRecipes.play("MortarHit", if viewing then nil else at, if viewing then 0.6 else 1)
-	if not viewing then
-		jolt(1.3, at, 110)
+Net.listen("Blast", function(at: any) -- a launcher's round
+	if typeof(at) == "Vector3" then
+		blast(at, Arsenal.GUNS.RL04.blast :: number, viewing ~= nil)
 	end
-	local born = os.clock()
-	local loop
-	loop = RunService.Heartbeat:Connect(function()
-		local t = os.clock() - born
-		local u = math.min(t / 0.28, 1)
-		ball.Size = Vector3.one * (2 + 11 * math.sqrt(u))
-		ball.Transparency = u
-		ball.Color = WHITE:Lerp(CYAN, u)
-		light.Brightness = 14 * math.exp(-t * 7)
-		wave.move(2 + (MortarRules.SPLASH - 2) * math.sqrt(math.min(t / 0.4, 1)))
-		wave.fade(0.9 * (1 - math.min(t / 0.5, 1)))
-		if t > 3.4 then
-			loop:Disconnect()
-			spot:Destroy()
-		end
-	end)
-end
+end)
 
 Net.listen("MortarShot", function(model: any, from: any, speed: any, time: any)
 	if typeof(from) ~= "Vector3" or typeof(speed) ~= "Vector3" or typeof(time) ~= "number" then
@@ -113,7 +71,7 @@ Net.listen("MortarShot", function(model: any, from: any, speed: any, time: any)
 			loop:Disconnect()
 			shell:Destroy()
 			mark:Destroy()
-			hit(target)
+			blast(target, MortarRules.SPLASH, viewing ~= nil)
 			return
 		end
 		shell.CFrame = CFrame.new(MortarRules.at(from, speed, t))

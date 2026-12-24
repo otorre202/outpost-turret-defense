@@ -429,6 +429,19 @@ section("Upgrade Menu", function()
     {"DamageLevel", "DamageCost", "FireRateLevel", "FireRateCost", "AmmoLevel", "AmmoCost", "ReloadLevel", "ReloadCost", "Points"})
 end)
 
+section("Gun Locker", function()
+    local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
+    local pick = remotes:WaitForChild("PickGun")
+    local rows = {}
+    for _, id in {"TC16", "AR01", "LMG03"} do
+        local gun = Arsenal.GUNS[id]
+        table.insert(rows, {name = id, icon = "crosshairs", press = function() pick:FireServer(id) end, text = function()
+            return gun.label .. "  " .. gun.name .. "  |  " .. (if player:GetAttribute(gun.slot) == id then "Yours" else "Take")
+        end})
+    end
+    stationMenu("Locker", 34, "GUN LOCKER", "WeaponsLocker", rows, function() return "ALWAYS WITH YOU   P-02 pistol, RL-04 launcher" end, {"Primary"})
+end)
+
 section("Turret Workshop", function()
     local remote = remotes:WaitForChild("UpgradeTurret")
     local function row(stat, icon, word, unit)

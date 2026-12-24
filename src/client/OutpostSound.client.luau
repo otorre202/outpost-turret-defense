@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local GunneryConfig = require(ReplicatedStorage:WaitForChild("GunneryConfig"))
 local MusicRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("MusicRules"))
+local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio"))
 local Domes = require(ReplicatedStorage.Shared:WaitForChild("Domes"))
 local Shield = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Shield"))
@@ -66,7 +67,8 @@ end
 local boltRayParams = RaycastParams.new()
 boltRayParams.FilterType = Enum.RaycastFilterType.Exclude
 
-local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ignore: Instance?, enemy: boolean)
+-- heavy: a launcher's round, a slow ball of plasma
+local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ignore: Instance?, enemy: boolean, heavy: boolean?)
     local color, core = if enemy then ENEMY_COLOR else LASER_COLOR, if enemy then ENEMY_CORE_COLOR else LASER_CORE_COLOR
     local bolt = Instance.new("Part")
     bolt.Name = "LaserBolt"
@@ -76,13 +78,13 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
     bolt.CastShadow = false
     bolt.Material = Enum.Material.Neon
     bolt.Color = core
-    bolt.Size = Vector3.new(0.26, 0.26, 1.6)
+    bolt.Size = if heavy then Vector3.new(0.95, 0.95, 1.3) else Vector3.new(0.26, 0.26, 1.6)
     bolt.CFrame = CFrame.new(origin, origin + velocity)
     bolt.Parent = workspace
 
     local light = Instance.new("PointLight")
     light.Color = color
-    light.Range = 10
+    light.Range = if heavy then 22 else 10
     light.Brightness = if enemy then 1.2 else 3 -- theirs end in your face
     light.Parent = bolt
 
@@ -94,7 +96,8 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
     trail.Color = ColorSequence.new(core, color)
     trail.LightEmission = 1
     trail.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1)})
-    trail.Lifetime = 0.18
+    trail.Lifetime = if heavy then 0.5 else 0.18
+    if heavy then trail.FaceCamera, trail.WidthScale = true, NumberSequence.new(1, 0) a0.Position, a1.Position = Vector3.new(0, 0.42, 0.4), Vector3.new(0, -0.42, 0.4) end
     trail.Parent = bolt
 
     local params = RaycastParams.new()
@@ -121,9 +124,9 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
         end
         bolt.Position = stopPos
         pos, vel = stopPos, nextVel
-        if result or shieldAt or elapsed > 2.5 or pos.Y < -200 then
+        if result or shieldAt or elapsed > 3 or pos.Y < -200 then
             conn:Disconnect()
-            if result then
+            if result and not heavy then -- the server says where a heavy one bursts (Blast)
                 local impact = Instance.new("PointLight")
                 impact.Color = color; impact.Range = 14; impact.Brightness = if enemy then 1.5 else 5; impact.Parent = bolt
             end
@@ -134,19 +137,20 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
     end)
 end
 
-tracer.OnClientEvent:Connect(function(shooter, origin, velocity, gravity)
+tracer.OnClientEvent:Connect(function(shooter, origin, velocity, gravity, id)
     if typeof(origin) ~= "Vector3" or typeof(velocity) ~= "Vector3" then return end
     local isPlayer = typeof(shooter) == "Instance" and shooter:IsA("Player")
     local body = if isPlayer then shooter.Character else shooter -- a turret's shot comes from the turret's Model, and starts at its muzzle already
     local enemy = not isPlayer and body ~= nil and body.Parent ~= nil and body.Parent.Name == "ActiveRobots"
     local muzzle = if isPlayer then gunMuzzle(shooter, body) elseif enemy then body:FindFirstChild("Muzzle", true) else nil
     local shot = clips:FindFirstChild("TurretShot")
-    if shot then GameAudio.play(shot, {at = (muzzle and muzzle.Parent) or (not isPlayer and body and body.PrimaryPart) or nil, cooldown = 0.05}) end
+    local gun = if type(id) == "string" then Arsenal.GUNS[id] else nil
+    if shot then GameAudio.play(shot, {pitch = gun and gun.voice, at = (muzzle and muzzle.Parent) or (not isPlayer and body and body.PrimaryPart) or nil, cooldown = 0.05}) end
     if muzzle and velocity.Magnitude > 0 then
         local from = muzzle.WorldPosition
         local target = origin + velocity.Unit * BOLT_CONVERGE_DISTANCE
         velocity = (target - from).Unit * velocity.Magnitude
         origin = from
     end
-    fireBolt(origin, velocity, typeof(gravity) == "number" and gravity or 36, if enemy then body.Parent else body, enemy)
+    fireBolt(origin, velocity, typeof(gravity) == "number" and gravity or 36, if enemy then body.Parent else body, enemy, gun ~= nil and gun.blast ~= nil)
 end)

@@ -49,7 +49,20 @@ function GunView.drumHidden(frame: number): boolean
 	return frame > SWAP_FROM and frame < SWAP_TO
 end
 
-export type View = { model: Model, muzzle: Attachment, pose: (view: CFrame, frame: number) -> (), destroy: () -> () }
+-- What a view needs to know each frame. since: seconds after the last shot. reload: 0 to 1, or nil. aim: 0 from the hip, 1 on the sights.
+-- dim: how much darker its lights are.
+export type Moment = { since: number, shots: number, reload: number?, aim: number, dim: number? }
+export type View = { model: Model, muzzle: Attachment, pose: (view: CFrame, m: Moment) -> (), destroy: () -> () }
+
+local PLACE = CFrame.new(0.26, -0.325, -0.23) -- the gun and arms from the camera: low and to the side, enemies on the right stay in view
+local SIGHT, EYE = Vector3.new(0, 0.41, -0.2), 0.95 -- where you look along the TC-16 when you aim, just over its handle, and how far off
+local KICK = 0.22 -- how much of the authored recoil is left: plasma hardly kicks (owner, 2026-12-23)
+
+-- Where the gun and both wrists are at rest: the gun from the camera, the wrists from the gun.
+function GunView.rest(): { gun: CFrame, right: CFrame, left: CFrame }
+	local gun = GunView.sample("Gun", 0)
+	return { gun = PLACE * gun, right = gun:Inverse() * GunView.sample("RightHand", 0), left = gun:Inverse() * GunView.sample("LeftHand", 0) }
+end
 type Piece = { part: BasePart, seat: CFrame, track: string, own: string? } -- own: a second motion on top, in track's frame
 
 -- arms: TidelineArms. gun: the PlasmaMG template. pose's `view` is the camera, with any sway already applied.
@@ -86,13 +99,17 @@ function GunView.build(arms: Model, gun: Instance): View
 			end
 		end
 	end
+	local aimed = CFrame.new(-SIGHT.X, -SIGHT.Y, -EYE - SIGHT.Z) * GunView.sample("Gun", 0):Inverse()
 	return {
 		model = model,
 		muzzle = muzzle,
-		pose = function(view, frame)
+		pose = function(view, m)
+			local frame = GunView.frame(m.since, m.shots, m.reload)
+			local kick = if m.reload then 1 else KICK
+			view *= PLACE:Lerp(aimed, m.aim)
 			for _, p in pieces do
-				local at = view * GunView.sample(p.track, frame)
-				p.part.CFrame = (if p.own then at * GunView.sample(p.own, frame) else at) * p.seat
+				local at = view * GunView.sample(p.track, 0):Lerp(GunView.sample(p.track, frame), kick)
+				p.part.CFrame = (if p.own then at * GunView.sample(p.own, 0):Lerp(GunView.sample(p.own, frame), kick) else at) * p.seat
 			end
 			if drum then
 				drum.LocalTransparencyModifier = if GunView.drumHidden(frame) then 1 else 0

@@ -1,8 +1,10 @@
 --!strict
 -- The drop bay's layout data and the script that assembles it (tests/Tools).
 return function(_Shared: any)
-	local Tools = game:GetService("ServerStorage").Tests.Tools
-	local L = require(Tools.DropBayLayout:Clone()) :: any
+	-- Keep the builder and fixture on the same revision after a Rojo refresh.
+	local Tools = game:GetService("ServerStorage").Tests.Tools:Clone()
+	local L = require(Tools.DropBayLayout) :: any
+	local slide = require(_Shared.Config.ChutePath)
 	-- stand-in kit, shrunk and turned round the way an importer might
 	local function fakeKit(scale: number, yaw: number): Folder
 		local kit, groups = Instance.new("Folder"), {} :: { [string]: Model }
@@ -27,7 +29,7 @@ return function(_Shared: any)
 			end
 		end,
 		["the chutes mirror each other, stay apart and leave under the ship"] = function(t)
-			local a, b = L.slide.left, L.slide.right
+			local a, b = slide.left, slide.right
 			t.eq(#a, #b)
 			for i, row in a do
 				t.near(row[2], -b[i][2], 0.01, "mirrored")
@@ -37,7 +39,7 @@ return function(_Shared: any)
 		end,
 		["the shaft is a straight shot down once the lean is out of it"] = function(t)
 			for _, side in { "left", "right" } do
-				for _, row in L.slide[side] do
+				for _, row in slide[side] do
 					if row[1] >= 24 then
 						t.near(row[9], 1, 1e-3, `{side} {row[1]}: straight down`)
 					end
@@ -46,11 +48,29 @@ return function(_Shared: any)
 		end,
 		["a turned and shrunken import still assembles true to size"] = function(t)
 			local kit = fakeKit(0.5, math.pi)
-			local Build = require(Tools.DropBayBuild:Clone()) :: any
+			local Build = require(Tools.DropBayBuild) :: any
 			local ship, msg = Build.build(kit)
 			local ok, err = pcall(function()
 				t.ok(msg:find(`placed {#L.place} of {#L.place}`), msg)
 				local spots = 0
+				local plan = _Shared.Rules:FindFirstChild("BayPlan")
+				t.ok(plan ~= nil, "Missing workshop layout")
+				local bay = require(plan)
+				bay.apply(ship)
+				bay.apply(ship)
+				local stands = 0
+				for _, p in ship.Collision:GetChildren() do
+					if p.Name == "Stand" then
+						stands += 1
+						local at = ship:GetPivot():PointToObjectSpace(p.Position)
+						t.near(at.X, bay.display, 0.01)
+						t.ok(table.find(bay.rows, math.round(at.Z * 10) / 10) ~= nil, "Stand off display")
+					elseif p.Name == "Stairs" then
+						t.near(p.Size.X, 8, 0.01)
+					end
+				end
+				t.eq(stands, 4)
+				t.ok(bay.display - bay.demo - 3.6 - 2.3 >= 5, "Workshop aisle")
 				for _, d in ship:GetChildren() do
 					if d:HasTag("ShipSpot") then
 						spots += 1

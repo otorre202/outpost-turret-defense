@@ -32,6 +32,9 @@ local function PodRide(parent: Instance, side: DropRide.Side, low: boolean): Rid
 	local fit = DropRide.frame(side, 0):ToObjectSpace(O:ToObjectSpace(parked:GetPivot())) -- the pivot isn't at the tip, and the hatch is turned to the bridge
 	local x = if side == "left" then -1 else 1
 	local hidden = {}
+	local launched = false
+	local marking = parked:FindFirstChild("Marking",true)
+	if marking and marking:IsA("SurfaceGui") then marking.Enabled = false end
 	for _, d in parked:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.LocalTransparencyModifier = 1
@@ -147,6 +150,14 @@ local function PodRide(parent: Instance, side: DropRide.Side, low: boolean): Rid
 	end
 	self.step = function(s, pod)
 		rig.CFrame = pod
+		if not launched then
+			launched = true
+			ship:SetAttribute("Launching", if x < 0 then 1 else 2)
+		end
+		local travel = Cine.smooth(T.harness, T.release, s)
+		if ship:GetAttribute("JawTravel") ~= travel then
+			ship:SetAttribute("JawTravel", travel)
+		end
 		below.step((workspace.CurrentCamera :: Camera).CFrame.Position, s - T.start)
 		tail.step(s)
 		local locked = Cine.smooth(T.harness, T.harness + 0.08, s)
@@ -167,6 +178,9 @@ local function PodRide(parent: Instance, side: DropRide.Side, low: boolean): Rid
 		tail.drain(0.3)
 	end
 	self.destroy = function()
+		ship:SetAttribute("Launching", nil)
+		ship:SetAttribute("JawTravel", nil)
+		if marking and marking:IsA("SurfaceGui") then marking.Enabled = true end
 		rig:Destroy()
 		below.destroy()
 		for _, d in hidden do

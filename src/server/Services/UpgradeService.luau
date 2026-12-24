@@ -1,6 +1,6 @@
 --!strict
 -- Per-player PlasmaMG upgrades bought with points aboard the ship, saved in the
--- profile, and the turret's from the Turret Workshop. Also owns each player's magazine size (MaxAmmo/CurrentAmmo).
+-- profile, and the turret's from the Turret Workshop.
 -- Mirrors <Stat>Level (DataService) and <Stat>Cost (here) as player attributes.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +12,7 @@ local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
 local GunneryConfig = require(ReplicatedStorage:WaitForChild("GunneryConfig")) :: any
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local DropService = require(script.Parent:WaitForChild("DropService"))
+local LoadoutService = require(script.Parent:WaitForChild("LoadoutService"))
 
 local UpgradeService = { Priority = 40 }
 
@@ -24,22 +25,6 @@ local function mirrorCosts(player: Player)
 	end
 	for stat, info in UpgradeRules.STATS do
 		player:SetAttribute(info.costAttr, UpgradeRules.costFor(stat :: any, d.Weapons.PlasmaMG[stat]))
-	end
-end
-
--- Sets MaxAmmo from the player's Ammo level. refill: fill the magazine;
--- otherwise add only the newly gained capacity.
-function UpgradeService.applyMaxAmmo(player: Player, refill: boolean)
-	local d = DataService.get(player)
-	local level = if d then d.Weapons.PlasmaMG.Ammo else 0
-	local newMax = GunneryConfig.GetMaxAmmo(level)
-	local oldMax = player:GetAttribute("MaxAmmo")
-	player:SetAttribute("MaxAmmo", newMax)
-	if refill or typeof(oldMax) ~= "number" then
-		player:SetAttribute("CurrentAmmo", newMax)
-	else
-		local current = player:GetAttribute("CurrentAmmo")
-		player:SetAttribute("CurrentAmmo", math.min(newMax, (if typeof(current) == "number" then current else 0) + (newMax - oldMax)))
 	end
 end
 
@@ -63,7 +48,7 @@ function UpgradeService.purchase(player: Player, stat: UpgradeRules.Stat): (bool
 	end)
 	mirrorCosts(player)
 	if stat == "Ammo" then
-		UpgradeService.applyMaxAmmo(player, false)
+		LoadoutService.refill(player)
 	end
 	return true, `{stat} upgraded to level {level + 1}.`
 end
@@ -92,7 +77,6 @@ end
 
 local function setupPlayer(player: Player)
 	player:SetAttribute("Reloading", false)
-	UpgradeService.applyMaxAmmo(player, true)
 	mirrorCosts(player)
 end
 

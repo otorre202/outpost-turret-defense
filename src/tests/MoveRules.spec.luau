@@ -24,6 +24,13 @@ return function(Shared: any)
 			go(m, 0.25, {})
 			t.near(m.speed, Rules.WALK, 1e-3)
 		end,
+		["aiming slows the walk and ends a run"] = function(t)
+			local m = Rules.new()
+			go(m, 0.5, { run = true })
+			go(m, 0.5, { run = true, aim = true })
+			t.eq(m.stance, "stand")
+			t.near(m.speed, Rules.WALK * Rules.AIMED, 1e-3)
+		end,
 		["backing off is slower"] = function(t)
 			local m = Rules.new()
 			go(m, 0.5, { move = -AHEAD, run = true })

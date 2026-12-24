@@ -41,8 +41,12 @@ return function(Shared: any)
 			local muzzle = Instance.new("Attachment")
 			muzzle.Name, muzzle.Position, muzzle.Parent = "Muzzle", Vector3.new(0, 0, -2.2), gun.MainReceiver
 			local view, camera = V.build(source, gun), CFrame.new(40, 900, -12) * CFrame.Angles(0.3, 2, 0)
+			local place = V.rest().gun * V.sample("Gun", 0):Inverse() -- low and to the side of the camera
+			local function show(f: number)
+				view.pose(camera * place:Inverse(), { since = math.huge, shots = 0, reload = if f > 0 then (f - 65) / 90 else nil, aim = 0 })
+			end
 			for _, f in { 0, 90, 112 } do
-				view.pose(camera, f)
+				show(f)
 				for _, side in { "Left", "Right" } do
 					local want = camera * V.sample(side .. "Hand", f) * V.sample(side .. "Fore", f) * seat
 					t.ok(apart(view.model["Arm_" .. side].CFrame, want) < 0.01, `{side} arm at {f}`)
@@ -58,7 +62,7 @@ return function(Shared: any)
 				t.ok(apart(V.sample(n, 155), V.sample(n, 0)) < 0.05, n .. " returns")
 			end
 			t.ok(view.model:FindFirstChild("MainReceiver") == nil, "the old invisible parts stay out")
-			view.pose(camera, 100.5)
+			show(100.5)
 			t.eq(view.model.AmmoBox_TidelineDrum.LocalTransparencyModifier, 1)
 			view.destroy()
 			source:Destroy()

@@ -227,6 +227,10 @@ local function onCharacter(player: Player, char: Model)
 end
 
 function DropService:Start()
+	local ship = Workspace:FindFirstChild("LongWatch")
+	if ship and ship:IsA("Model") then
+		require(Shared.Rules.BayPlan).apply(ship)
+	end
 	state = ReplicatedStorage:WaitForChild("GameState") :: Folder
 	local function added(player: Player)
 		aboard[player] = true -- everyone arrives on the Long Watch

@@ -11,6 +11,7 @@ local TurretLook = require(Shared:WaitForChild("TurretLook"))
 local Ring = require(script.Parent:WaitForChild("Ring"))
 local Shield = require(script.Parent:WaitForChild("Shield"))
 
+local Plan = require(Shared:WaitForChild("Rules"):WaitForChild("BayPlan"))
 local TurretBay = {}
 local V = Vector3.new
 local CYAN, RED, FLAME, WHITE = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 70, 58), Color3.fromRGB(255, 150, 70), Color3.fromRGB(225, 236, 242)
@@ -101,16 +102,16 @@ function TurretBay.build(ship: Ship)
 
 	-- a small round of beach, waist high; returns its middle
 	local function beach(z: number): CFrame
-		ship.collar(CFrame.new(37.2, 0, z), 0.4)
-		local at = CFrame.new(37.2, 2.7, z)
+		ship.collar(CFrame.new(Plan.demo, 0, z), 0.4)
+		local at = CFrame.new(Plan.demo, 2.7, z)
 		put(holo("Holo_Ground", BEACH, Enum.Material.SmoothPlastic, Color3.fromRGB(16, 62, 78), 0.25), at * OUT)
 		put(holo("Holo_Ground", BEACH * 1.01, Enum.Material.ForceField, CYAN, 0), at * OUT)
 		for i = 1, 3 do -- the light that carries it, faint and nested so it has no edge
 			local shine = line(CYAN, 0.9 * i, 0.93)
-			shine(V(37.2, 0.5, z), V(37.2, 2.6, z), 1)
+			shine(V(Plan.demo, 0.5, z), V(Plan.demo, 2.6, z), 1)
 		end
-		glow(V(35, 5.6, z), Color3.fromRGB(220, 240, 255), 7, 2.6)
-		glow(V(37.2, 1.6, z), CYAN, 6, 1)
+		glow(V(Plan.demo, 5.6, z), Color3.fromRGB(220, 240, 255), 6, 1.25)
+		glow(V(Plan.demo, 1.6, z), CYAN, 5, 0.55)
 		return at * CFrame.new(0, 0.06, 0)
 	end
 	-- a spot on a beach: bearing in degrees from the door side, studs out, studs up
@@ -133,12 +134,12 @@ function TurretBay.build(ship: Ship)
 
 	-- ===== 1: the MG-02, twin plasma machine gun. Sweeps, stops on a trooper, shoots =====
 	do
-		local Z = 4.8
-		ship.collar(CFrame.new(45, 0, Z), 0.62)
+		local Z = Plan.rows[2]
+		ship.collar(CFrame.new(Plan.display, 0, Z), 0.54)
 		label(Z, "TWIN PLASMA MG", "Sweeps its side and shoots troopers", true)
 		local full = TurretLook.build("MG", 0.8) -- its feet stay off the next stand
 		full.model.Parent = room
-		local stand = O * CFrame.new(45, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0)
+		local stand = O * CFrame.new(Plan.display, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0)
 
 		local at = beach(Z)
 		local small = TurretLook.build("MG", MINI)
@@ -196,12 +197,12 @@ function TurretBay.build(ship: Ship)
 
 	-- ===== 2: the MT-03 mortar. You mark a spot from above, the round comes down on it =====
 	do
-		local Z = -1.7
-		ship.collar(CFrame.new(45, 0, Z), 0.62)
+		local Z = Plan.rows[1]
+		ship.collar(CFrame.new(Plan.display, 0, Z), 0.54)
 		label(Z, "PLASMA MORTAR", "You pick where each round lands", true)
 		local full = TurretLook.build("Mortar", 0.8)
 		full.model.Parent = room
-		local stand = O * CFrame.new(45, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0)
+		local stand = O * CFrame.new(Plan.display, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0)
 
 		local at = beach(Z)
 		local small = TurretLook.build("Mortar", MINI)
@@ -254,12 +255,12 @@ function TurretBay.build(ship: Ship)
 
 	-- ===== 3: the FF-04 Breakwater. Bolts die on its dome, and who walks in burns =====
 	do
-		local Z = 11.3
-		ship.collar(CFrame.new(45, 0, Z), 0.62)
+		local Z = Plan.rows[3]
+		ship.collar(CFrame.new(Plan.display, 0, Z), 0.54)
 		label(Z, "FORCE FIELD", "Stops their fire, burns who walks in", true)
 		local full = TurretLook.build("Shield", 0.8)
 		full.model.Parent = room
-		TurretLook.pose(full, O * CFrame.new(45, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0), 1, 0, 0, { 0, 0 })
+		TurretLook.pose(full, O * CFrame.new(Plan.display, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0), 1, 0, 0, { 0, 0 })
 		local arcs = Shield.arcs(full)
 
 		local at = beach(Z)
@@ -295,11 +296,11 @@ function TurretBay.build(ship: Ship)
 
 	-- ===== 4: the SAM Site. Follows an aircraft round and brings it down =====
 	do
-		local Z = 17.8
-		ship.collar(CFrame.new(45, 0, Z), 0.62)
+		local Z = Plan.rows[4]
+		ship.collar(CFrame.new(Plan.display, 0, Z), 0.54)
 		label(Z, "SAM SITE", "Brings down aircraft", false)
 		local base, cells = holo("Holo_SAM_Base", 1.2, Enum.Material.ForceField, CYAN, 0), holo("Holo_SAM_Box", 1.2, Enum.Material.ForceField, CYAN, 0)
-		local stand = CFrame.new(45, 0.7, Z)
+		local stand = CFrame.new(Plan.display, 0.7, Z)
 		put(base, stand * OUT)
 
 		local at = beach(Z)
@@ -357,7 +358,7 @@ function TurretBay.build(ship: Ship)
 	local door = O * V(28, 5, 8)
 	table.insert(ship.steps, function(t, dt)
 		local camera = Workspace.CurrentCamera
-		if camera and Players.LocalPlayer and (camera.CFrame.Position - door).Magnitude < 48 then
+		if camera and Players.LocalPlayer and (camera.CFrame.Position - door).Magnitude < 36 then
 			for _, step in all do
 				step(t, dt)
 			end

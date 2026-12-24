@@ -46,7 +46,7 @@ local function wait(t: Turret, seconds: number): (boolean, number)
 	end)
 end
 
-local function robots(): { Model }
+function TurretService.robots(): { Model }
 	local list = {}
 	local active = Workspace:FindFirstChild("ActiveRobots")
 	for _, robot in if active then active:GetChildren() else {} do
@@ -58,20 +58,20 @@ local function robots(): { Model }
 	return list
 end
 
--- Where to aim: a robot's pivot is at its feet, and the ground hides those.
-local function chest(robot: Model): Vector3
+-- These four are the Guardians' too. Where to aim: a robot's pivot is at its feet, and the ground hides those.
+function TurretService.chest(robot: Model): Vector3
 	local root = robot:FindFirstChild("HumanoidRootPart")
 	return (if root and root:IsA("BasePart") then root.Position else robot:GetBoundingBox().Position) + Vector3.new(0, 0.6, 0)
 end
 
-local function strike(by: Player, robot: Model, damage: number)
+function TurretService.strike(by: Player, robot: Model, damage: number)
 	local humanoid = robot:FindFirstChildOfClass("Humanoid") :: Humanoid
 	humanoid:SetAttribute("LastHitBy", by.UserId) -- its kills are yours
 	humanoid:SetAttribute("ByTurret", true)
 	humanoid:TakeDamage(damage)
 end
 
-local function clearShot(from: Vector3, robot: Model): boolean
+function TurretService.clearShot(from: Vector3, robot: Model): boolean
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local ignore: { Instance } = { folder, Workspace:FindFirstChild("ActiveRobots") :: Instance }
@@ -81,7 +81,7 @@ local function clearShot(from: Vector3, robot: Model): boolean
 		end
 	end
 	params.FilterDescendantsInstances = ignore
-	return Workspace:Raycast(from, (chest(robot) - from) * 0.95, params) == nil
+	return Workspace:Raycast(from, (TurretService.chest(robot) - from) * 0.95, params) == nil
 end
 
 -- Unpaused seconds, whatever becomes of the turret meanwhile. False: the mission is over.
@@ -144,9 +144,9 @@ local function watch(t: Turret)
 		return
 	end
 	t.standing, t.body.CanCollide = true, true
-	for _, robot in robots() do
+	for _, robot in TurretService.robots() do
 		if (robot:GetPivot().Position - t.at.Position).Magnitude < CRUSH then
-			strike(t.owner, robot, 1000)
+			TurretService.strike(t.owner, robot, 1000)
 		end
 	end
 	if not wait(t, TurretRules.RISE) then
@@ -160,9 +160,9 @@ local function watch(t: Turret)
 	elseif t.kind == "Shield" then
 		t.model:SetAttribute("Dome", true)
 		while wait(t, ShieldRules.EVERY) do
-			for _, robot in robots() do
-				if ShieldRules.inside(chest(robot), Domes.middle(t.model)) then
-					strike(t.owner, robot, ShieldRules.BURN * ShieldRules.EVERY)
+			for _, robot in TurretService.robots() do
+				if ShieldRules.inside(TurretService.chest(robot), Domes.middle(t.model)) then
+					TurretService.strike(t.owner, robot, ShieldRules.BURN * ShieldRules.EVERY)
 				end
 			end
 		end
@@ -185,10 +185,10 @@ local function watch(t: Turret)
 		shotIn -= dt
 		local held = aim.Value :: Model?
 		local best, bestAway, bestBearing = nil :: Model?, math.huge, 0
-		for _, robot in robots() do
+		for _, robot in TurretService.robots() do
 			local bearing, away = TurretRules.bearing(t.at, robot:GetPivot().Position)
 			local mine = robot == held
-			if TurretRules.sees(bearing, away, yaw, mine) and (mine or away < bestAway) and clearShot(eye, robot) then
+			if TurretRules.sees(bearing, away, yaw, mine) and (mine or away < bestAway) and TurretService.clearShot(eye, robot) then
 				best, bestAway, bestBearing = robot, away, bearing
 				if mine then
 					break -- finishes what it started
@@ -200,10 +200,10 @@ local function watch(t: Turret)
 		if best and shotIn <= 0 and math.abs(yaw - bestBearing) <= TurretRules.AIMED then
 			shotIn = TurretRules.EVERY
 			side = -side
-			local to = chest(best)
+			local to = TurretService.chest(best)
 			local muzzle = (t.at * CFrame.Angles(0, math.rad(yaw), 0)):PointToWorldSpace(TurretLook.MUZZLE * Vector3.new(side, 1, 1))
 			Net.fireAll("TracerShot", t.model, muzzle, (to - muzzle).Unit * BOLT_SPEED, 0)
-			strike(t.owner, best, t.damage)
+			TurretService.strike(t.owner, best, t.damage)
 		end
 	end
 end
@@ -233,10 +233,10 @@ function TurretService.fire(player: Player, model: Model, spot: Vector3)
 	local from, speed, time = MortarRules.solve(t.at.Position + Vector3.new(0, TurretLook.MORTAR.Y, 0), at)
 	Net.fireAll("MortarShot", model, from, speed, time)
 	if inFlight(time) then -- it lands even if the mortar is lost meanwhile
-		for _, robot in robots() do
-			local damage = MortarRules.damage((chest(robot) - at).Magnitude)
+		for _, robot in TurretService.robots() do
+			local damage = MortarRules.damage((TurretService.chest(robot) - at).Magnitude)
 			if damage > 0 then
-				strike(player, robot, damage)
+				TurretService.strike(player, robot, damage)
 			end
 		end
 		Tanks.shelled(player, at, MortarRules.damage(0), MortarRules.SPLASH)

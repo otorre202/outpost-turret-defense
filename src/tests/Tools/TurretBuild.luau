@@ -8,8 +8,8 @@ local Build = {}
 -- meshes: middle and size of each, in studs around its own hinge (from the Blender export).
 -- tell: two meshes whose places say whether the importer turned the model half around, as it does.
 -- skins: colour, normal, roughness, metalness, and which meshes wear them (the last one takes the rest).
--- plain: for a model without its own pictures: the game's materials, by the word in a mesh's name. glow: what its lights are; cyan if ours.
-type Kit = { asset: number, tell: { string }, skins: { { maps: { number }, on: { [string]: boolean }? } }, plain: { [string]: { any } }?, glow: Color3?, meshes: { [string]: { number } } }
+-- plain: for a model without its own pictures: the game's materials, by the word in a mesh's name. glow: what its lights are; cyan if ours. dark: panes over a solid hull, not glass you see through.
+type Kit = { asset: number, tell: { string }, skins: { { maps: { number }, on: { [string]: boolean }? } }, plain: { [string]: { any } }?, glow: Color3?, dark: boolean?, meshes: { [string]: { number } } }
 local KITS: { [string]: Kit } = {
 	TurretMG02 = {
 		asset = 101248791293294, tell = { "Foot", "Shield" }, -- Turret_MG02_v01.fbx
@@ -98,7 +98,7 @@ local KITS: { [string]: Kit } = {
 		},
 	},
 	Dropship = {
-		asset = 74407390776028, tell = { "Cockpit", "Aft" }, glow = Color3.fromRGB(255, 62, 38), -- Dropship_v01.fbx, the enemy's
+		asset = 74407390776028, tell = { "Cockpit", "Aft" }, dark = true, glow = Color3.fromRGB(255, 62, 38), -- Dropship_v01.fbx, the enemy's
 		skins = { { maps = { 84947624488634, 92130538712189, 117646906869990, 130995391903099 } } },
 		meshes = {
 			Aft = { -0.0000, 6.6713, 21.0580, 20.7000, 12.3374, 14.4839 },
@@ -115,6 +115,31 @@ local KITS: { [string]: Kit } = {
 			Pod = { 0.1200, 0.1054, 0.0000, 5.0600, 6.9891, 4.8000 },
 			PodGlow = { -0.6100, -2.2050, 0.0000, 3.6000, 1.8300, 2.6400 },
 			Ramp = { -2.2500, -0.1000, -0.0000, 5.5000, 1.0000, 10.0000 },
+		},
+	},
+	Guardian = {
+		asset = 137728031224688, tell = { "Nose", "Tail" }, dark = true, -- Guardian_v01.fbx, our gunship
+		skins = { { maps = { 90264532802788, 82792651227126, 124567423021927, 110567360209070 } } },
+		meshes = {
+			Barrels = { 0.0000, 0.0000, -2.9500, 1.2000, 1.1699, 5.9000 },
+			Bomb = { -0.0000, -0.5500, -0.0400, 1.1809, 1.1809, 5.3200 },
+			Core = { -0.0000, 4.5450, 0.3000, 11.1000, 9.5900, 14.0000 },
+			CoreGlow = { 0.0000, 7.8834, 0.1300, 10.0170, 0.3358, 1.7600 },
+			Engine = { -0.0000, 0.0000, 1.7500, 3.6800, 3.6800, 4.7000 },
+			EngineGlow = { -0.0000, 0.0000, 2.7200, 2.8800, 3.0240, 0.6000 },
+			Glass = { 0.0000, 6.3937, -11.1444, 5.7508, 4.1404, 8.7335 },
+			Missile = { -0.0000, -0.3000, 0.0650, 0.9263, 0.9263, 5.3700 },
+			Nose = { 0.0000, 4.1462, -12.1290, 6.4210, 8.9923, 11.5421 },
+			NoseGlow = { 0.0000, 3.3076, -16.4270, 3.0502, 0.4973, 0.5487 },
+			RocketPod = { 0.0000, -0.7000, 0.1250, 1.4300, 1.4300, 4.1500 },
+			Tail = { -0.0000, 6.8950, 13.9500, 13.8784, 7.7701, 13.5000 },
+			TailGlow = { -0.0000, 6.8674, 20.7050, 1.0540, 0.7130, 0.1100 },
+			Turret = { 0.0000, 1.0250, -1.6000, 3.1000, 2.0500, 7.0000 },
+			TurretGlow = { 0.0000, 1.2410, -1.0480, 0.5500, 0.1800, 0.1440 },
+			WingL = { -3.5640, -0.7612, 0.0232, 8.0040, 2.9316, 7.1647 },
+			WingLGlow = { -4.9264, -0.7101, -0.4557, 5.2009, 1.3026, 2.4114 },
+			WingR = { 3.5640, -0.7612, 0.0232, 8.0040, 2.9316, 7.1647 },
+			WingRGlow = { 4.9264, -0.7101, -0.4557, 5.2009, 1.3026, 2.4114 },
 		},
 	},
 	GunAR01 = {
@@ -260,6 +285,9 @@ function Build.build(name: string, imported: Instance): { string }
 			p.DoubleSided = true -- the FF-04's plasma has small gaps
 		elseif mesh == "Glass" then
 			p.Material, p.Color, p.Transparency, p.CastShadow = Enum.Material.Glass, Color3.fromRGB(70, 215, 245), 0.45, false
+			if kit.dark then
+				p.Color, p.Transparency = Color3.fromRGB(16, 10, 12), 0.05
+			end
 			if name:find("^Gun") then -- you look through a gun's
 				p.Color, p.Transparency = Color3.fromRGB(190, 240, 250), 0.86
 			elseif kit.glow then -- theirs is black

@@ -85,11 +85,13 @@ function DropFilm.middle(s: number): Vector3
 	return DropFilm.position(s) - DropFilm.heading(s) * 7.8
 end
 
--- World frame of the stage for a sun direction (unit, above the world's horizon) and a release point.
-function DropFilm.stage(sun: Vector3, origin: Vector3): CFrame
+-- World frame of the stage for a sun direction (unit, above the world's horizon). It hangs where the planet hides the real
+-- map from every camera: straight over it, the beach showed as square tiles in the sky beside the planet (2026-12-24).
+local FAR = 6000 -- studs from the map
+function DropFilm.stage(sun: Vector3, map: Vector3): CFrame
 	local x = sun:Cross(Vector3.yAxis).Unit
 	local down = CFrame.fromAxisAngle(x, -SUN):VectorToWorldSpace(sun)
-	return CFrame.fromMatrix(origin, x, -down, x:Cross(-down))
+	return CFrame.fromMatrix(map - down * FAR, x, -down, x:Cross(-down))
 end
 -- Direction to the sun in stage space.
 DropFilm.SUN = Vector3.new(0, -math.cos(SUN), -math.sin(SUN))

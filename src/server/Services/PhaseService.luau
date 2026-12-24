@@ -27,6 +27,7 @@ local LoadoutService = require(script.Parent:WaitForChild("LoadoutService"))
 local DownService = require(script.Parent:WaitForChild("DownService"))
 local TurretService = require(script.Parent:WaitForChild("TurretService"))
 local Dropships = require(script.Parent:WaitForChild("Dropships"))
+local Guardians = require(script.Parent:WaitForChild("Guardians"))
 local Tanks = require(script.Parent:WaitForChild("Tanks"))
 local TrainingService = require(script.Parent:WaitForChild("TrainingService"))
 local DropshipRules = require(Shared.Rules:WaitForChild("DropshipRules"))
@@ -106,6 +107,7 @@ local function endMission()
 	Dropships.clear()
 	Tanks.clear()
 	TurretService.clear()
+	Guardians.clear()
 	state:SetAttribute("Drill", nil)
 	state:SetAttribute("Paused", false)
 	state:SetAttribute("Threat", 1)
@@ -140,6 +142,7 @@ local function settle(player: Player, outcome: RunRules.Outcome, data: any?)
 	runs[player] = nil
 	beenDown[player] = true
 	TurretService.disarm(player)
+	Guardians.disarm(player)
 	if not payout then
 		return
 	end
@@ -367,6 +370,7 @@ local function runMission(id: number)
 		end
 		DownService.tick(waited, canHelp)
 		TurretService.tick(waited)
+		Guardians.tick(waited)
 		if RunService:IsStudio() then
 			waited *= (state:GetAttribute("QA_TimeScale") :: number?) or 1 -- QA only: run the mission clock faster
 		end
@@ -439,6 +443,9 @@ local function onLanded(player: Player)
 	drill = TrainingService.drill(Players:GetPlayers())
 	state:SetAttribute("Drill", if drill then true else nil)
 	TurretService.arm(player)
+	if not drill then
+		Guardians.arm(player)
+	end
 	showRun(player)
 	LoadoutService.refill(player)
 	if phase() == "Ship" or phase() == "Deploying" then
@@ -526,12 +533,18 @@ function PhaseService:Start()
 	Tanks.init(hooks)
 	Tanks.onLost = onTankLost
 	TurretService.air = Dropships
+	Guardians.targets = hooks.targets
 	DownService.setup(fighting)
 	endMission()
 
 	Net.on("Deploy", {}, onDeploy, 2)
 	Net.on("CallPortal", {}, onCallPortal, 2)
 	Net.on("PlaceTurret", { "Vector3", "number", "string" }, onPlaceTurret, 3)
+	Net.on("CallAir", {}, function(player)
+		if fighting(player) and not paused() and phase() ~= "Ship" and not player:GetAttribute("Reviving") then
+			Guardians.call(player)
+		end
+	end, 2)
 	Net.on("FireMortar", { "Instance", "Vector3" }, function(player, model, spot)
 		if fighting(player) and not paused() and phase() ~= "Ship" then
 			TurretService.fire(player, model, spot)

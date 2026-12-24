@@ -87,5 +87,22 @@ return function(Shared: any)
 			local stage = F.stage(sun, Vector3.new(1, 2, 3))
 			t.ok((stage:VectorToWorldSpace(F.SUN) - sun).Magnitude < 1e-4, "sun direction matches")
 		end,
+		["the planet hides the real map from every space camera"] = function(t)
+			local stage = F.stage(Vector3.new(-0.696, 0.402, 0.595).Unit, Vector3.zero) -- the space shots' sun
+			t.ok((stage * F.PLANET).Y - F.PLANET_RADIUS > 1000, "the whole set hangs clear of the ground and the ship room")
+			for i = 0, 144 do
+				local s = i / 144 * (T.cut - 0.01)
+				local eye = F.shot(s).cf.Position
+				local middle = F.PLANET - eye
+				local edge = math.asin(F.PLANET_RADIUS / middle.Magnitude)
+				for _, x in { -1450, 0, 1450 } do -- all a client streams in around the beach
+					for _, z in { -1450, 0, 1450 } do
+						local to = stage:PointToObjectSpace(Vector3.new(x, 0, z)) - eye
+						local off = math.acos(math.clamp(to.Unit:Dot(middle.Unit), -1, 1))
+						t.ok(off < edge - math.rad(2) and to.Magnitude > middle.Magnitude, `the map shows beside the planet at {s}`)
+					end
+				end
+			end
+		end,
 	}
 end

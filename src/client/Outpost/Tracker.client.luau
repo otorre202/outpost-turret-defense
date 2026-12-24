@@ -162,6 +162,13 @@ RunService.RenderStepped:Connect(function()
 			dot((Marker.track(look, place - here, RANGE)), RED, 17, "arrow", if os.clock() % 0.5 < 0.25 then 0 else 0.4, true)
 		end
 	end
+	local ours = Workspace:FindFirstChild("FriendlyAir")
+	for _, craft in if ours then ours:GetChildren() else {} do
+		local heart = craft:FindFirstChild("Heart", true)
+		if heart and heart:IsA("BasePart") then
+			dot((Marker.track(look, heart.Position - here, RANGE)), CYAN, 17, "arrow", 0.1, true)
+		end
+	end
 	for _, turret in CollectionService:GetTagged("Turret") do
 		if turret:IsA("Model") then
 			local at, near = Marker.track(look, turret:GetPivot().Position - here, RANGE)

@@ -27,9 +27,19 @@ local ORDER = {
 	{ kind = "Mortar", word = "MORTAR", key = Enum.KeyCode.G, pad = Enum.KeyCode.DPadUp },
 	{ kind = "Shield", word = "SHIELD", key = Enum.KeyCode.B, pad = Enum.KeyCode.DPadRight },
 	{ kind = "Sam", word = "SAM", key = Enum.KeyCode.H, pad = Enum.KeyCode.ButtonL3 },
-}
+	{ kind = "Air", word = "GUARDIAN", key = Enum.KeyCode.J, pad = Enum.KeyCode.ButtonR3, wait = "AirWait" }, -- not a turret: it flies in by itself
+} :: { { kind: string, word: string, key: Enum.KeyCode, pad: Enum.KeyCode, wait: string? } }
 
 local function mine(kind: string): Instance?
+	if kind == "Air" then -- its bar is the time it still has
+		local air = Workspace:FindFirstChild("FriendlyAir")
+		for _, craft in if air then air:GetChildren() else {} do
+			if craft:GetAttribute("Owner") == player.UserId then
+				return craft
+			end
+		end
+		return nil
+	end
 	for _, model in CollectionService:GetTagged("Turret") do
 		if model:GetAttribute("Owner") == player.UserId and model:GetAttribute("Kind") == kind and not model:GetAttribute("Dead") then
 			return model
@@ -69,7 +79,7 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 	end
 	local updates: { () -> () } = {}
 	for i, it in ORDER do
-		local info = TurretRules.KINDS[it.kind]
+		local waits = it.wait or TurretRules.KINDS[it.kind].wait
 		local button = Instance.new("TextButton")
 		button.Name, button.Text, button.AutoButtonColor, button.BackgroundTransparency = it.kind, "", false, 1
 		button.Size, button.Position, button.Parent = UDim2.fromOffset(SIZE, SIZE), UDim2.fromOffset((i - 1) * (SIZE + GAP), 0), row
@@ -111,7 +121,7 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 		local most, came = 1, 0 -- the longest wait seen since it began, and when it last became ready
 		local was: number? = nil
 		table.insert(updates, function()
-			local wait = player:GetAttribute(info.wait)
+			local wait = player:GetAttribute(waits)
 			local left = if typeof(wait) == "number" then wait else nil
 			local standing = if left == nil then mine(it.kind) else nil
 			local gone = left == nil and standing == nil

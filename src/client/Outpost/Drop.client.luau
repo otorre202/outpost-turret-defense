@@ -160,7 +160,6 @@ local function addTrail(hull: BasePart, pivot: CFrame, st: any): Trail
 	return tr
 end
 
-local STAGE_AT = Vector3.new(0, 6000, 0) -- where the space stage hangs: clear of the map and of the ship room at 1000
 -- the beach camera: a soldier's eyes, off to one side of the landing spot
 local function BEACH_CAM(spot: CFrame): Vector3
 	local at = spot:PointToWorldSpace(DropFilm.BEACH)
@@ -702,7 +701,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		else
 			local sun = CinematicGrade.shot("exit", 0).sun :: CinematicGrade.Sun
 			Lighting.ClockTime, Lighting.GeographicLatitude = sun.clock, sun.latitude
-			local orbit = DropSet.build(fx, Lighting:GetSunDirection(), STAGE_AT, ShipLight.lowQuality())
+			local orbit = DropSet.build(fx, Lighting:GetSunDirection(), ShipLight.lowQuality())
 			set = orbit
 			local arena = Workspace:FindFirstChild("OutpostArena")
 			local spots = arena and arena:FindFirstChild("DropSpots")

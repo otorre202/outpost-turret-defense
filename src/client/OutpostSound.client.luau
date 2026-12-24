@@ -142,7 +142,8 @@ tracer.OnClientEvent:Connect(function(shooter, origin, velocity, gravity, id)
     local isPlayer = typeof(shooter) == "Instance" and shooter:IsA("Player")
     local body = if isPlayer then shooter.Character else shooter -- a turret's shot comes from the turret's Model, and starts at its muzzle already
     local enemy = not isPlayer and body ~= nil and body.Parent ~= nil and (body.Parent.Name == "ActiveRobots" or body.Parent.Name == "EnemyAir")
-    local muzzle = if isPlayer then gunMuzzle(shooter, body) elseif enemy then body:FindFirstChild("Muzzle", true) else nil
+    local ours = not isPlayer and body ~= nil and body.Parent ~= nil and body.Parent.Name == "FriendlyAir" -- a Guardian
+    local muzzle = if isPlayer then gunMuzzle(shooter, body) elseif enemy or ours then body:FindFirstChild("Muzzle", true) else nil
     local shot = clips:FindFirstChild("TurretShot")
     local gun = if type(id) == "string" then Arsenal.GUNS[id] else nil
     if shot then GameAudio.play(shot, {pitch = gun and gun.voice, at = (muzzle and muzzle.Parent) or (not isPlayer and body and body.PrimaryPart) or nil, cooldown = 0.05}) end

@@ -1,12 +1,12 @@
 --!strict
--- The visor's pictures: one sheet of white line drawings, tinted where they are used. The guns and turrets are drawn from their own
--- models (vault Assets/Visor v02). shell: the helmet round the glass.
+-- The visor's pictures: one sheet of white line drawings, tinted where they are used. The guns, turrets and the Guardian are drawn from their own
+-- models (vault Assets/Visor v02 and Guardian_v01). shell: the helmet round the glass.
 local HudIcons = {}
-HudIcons.SHEET, HudIcons.SHELL = "rbxassetid://125047171485175", "rbxassetid://112259935973301"
+HudIcons.SHEET, HudIcons.SHELL = "rbxassetid://115494298498597", "rbxassetid://112259935973301"
 
 local AT: { [string]: { number } } = { -- x, y, width, height
 	TC16 = { 0, 0, 512, 168 }, AR01 = { 0, 172, 512, 168 }, LMG03 = { 0, 344, 512, 168 }, P02 = { 0, 516, 512, 168 }, RL04 = { 0, 688, 512, 168 },
-	MG = { 512, 0, 256, 232 }, Mortar = { 768, 0, 256, 232 }, Shield = { 512, 236, 256, 232 }, Sam = { 768, 236, 256, 232 },
+	MG = { 512, 0, 256, 232 }, Mortar = { 768, 0, 256, 232 }, Shield = { 512, 236, 256, 232 }, Sam = { 768, 236, 256, 232 }, Air = { 760, 752, 256, 232 },
 	cone = { 512, 480, 256, 256 }, dot = { 776, 480, 128, 128 }, hatch = { 776, 616, 128, 128 },
 	line = { 8, 868, 240, 32 }, slot = { 280, 864, 128, 128 }, plate = { 416, 864, 128, 128 }, arrow = { 552, 864, 64, 64 }, diamond = { 620, 864, 64, 64 },
 }

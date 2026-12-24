@@ -18,8 +18,8 @@ local function still(p: BasePart)
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 end
 
-function DropSet.build(parent: Instance, sun: Vector3, origin: Vector3, low: boolean): Set
-	local stage = DropFilm.stage(sun, origin)
+function DropSet.build(parent: Instance, sun: Vector3, low: boolean): Set
+	local stage = DropFilm.stage(sun, Vector3.zero) -- the map lies around the world's origin
 	local folder = Instance.new("Folder")
 	folder.Name = "DropSet"
 

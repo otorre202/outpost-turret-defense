@@ -75,6 +75,8 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9114776906, volume = 1.4, pitch = 0.5, delay = 2.1 }, -- Hard Metal Clanking Impact 11: the turret comes down
 		{ id = 9114034583, volume = 1.4, pitch = 0.85, delay = 0.8 }, -- Debris Rain 4
 	},
+	GuardianDrive = { { id = 9112879951, volume = 1.8, pitch = 3.1 } }, -- the space bed, higher than theirs: our engines (looped)
+	GuardianPass = { { id = 9114344096, volume = 2.6, pitch = 1.05 }, { id = 9114428742, volume = 0.9, pitch = 1.4, delay = 0.2 } }, -- it comes over
 	DropshipAim = { { id = 9114344096, volume = 1.8, pitch = 2.4 } }, -- Energy Presence 6, very high: a roof gun has found somebody
 	DropshipHit = {
 		{ id = 9120730275, volume = 2.6, pitch = 0.75 }, -- Whoosh Impact 1: an engine goes

@@ -165,6 +165,9 @@ end
 function open(name: string)
 	if player:GetAttribute("Placing") then
 		return
+	elseif name == "Air" then -- nothing to place: it comes and picks its own fights
+		Net.fire("CallAir")
+		return
 	end
 	kind = name
 	if not can() then

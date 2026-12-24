@@ -157,6 +157,25 @@ function Tanks.shelled(by: Player, at: Vector3, damage: number, radius: number)
 	end
 end
 
+-- For a Guardian's missiles: where the middle of the nearest one will be, this many seconds from now, and its health.
+function Tanks.course(from: Vector3): (((ahead: number) -> Vector3)?, number)
+	local best: Tank?, least = nil, math.huge
+	for t in tanks do
+		local away = (t.at.Position - from).Magnitude
+		if away < least then
+			best, least = t, away
+		end
+	end
+	local t = best
+	if not t then
+		return nil, 0
+	end
+	return function(ahead)
+		local on = Rules.along(t.points, math.clamp(t.s + t.speed * ahead, 0, t.far))
+		return Vector3.new(on.X, t.at.Y + 3, on.Z)
+	end, t.health
+end
+
 function Tanks.count(): number
 	local n = 0
 	for _ in tanks do

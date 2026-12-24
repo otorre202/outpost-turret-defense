@@ -71,5 +71,23 @@ return function(Shared: any)
 			end
 			t.eq((Rules.price(0)), 150)
 		end,
+		["the Guardian's upgrades follow the same rules, for more points"] = function(t)
+			local Air = require(Shared.Rules.AirRules) :: any
+			t.eq(Rules.stat("Damage", 0, "Guardian"), Air.DAMAGE)
+			t.eq(Rules.stat("Health", 0, "Guardian"), Air.HEALTH)
+			t.eq(Rules.stat("Recall", 0, "Guardian"), Air.WAIT)
+			for name, info in Rules.SHOP.Guardian.stats do
+				for level = 1, Rules.MAX_LEVEL do
+					t.ok((Rules.stat(name, level, "Guardian") - Rules.stat(name, level - 1, "Guardian")) * info.step > 0, `{name} {level}`)
+				end
+			end
+			t.ok(Rules.stat("Damage", Rules.MAX_LEVEL, "Guardian") <= 2 * Air.DAMAGE)
+			t.ok(Rules.stat("Recall", Rules.MAX_LEVEL, "Guardian") >= Air.WAIT / 2)
+			for level = 0, Rules.MAX_LEVEL - 1 do
+				local gun, xenite = Rules.price(level)
+				local air, same = Rules.price(level, "Guardian")
+				t.ok(air > gun and same == xenite, `level {level + 1}`)
+			end
+		end,
 	}
 end

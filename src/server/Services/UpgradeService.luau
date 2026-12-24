@@ -1,6 +1,6 @@
 --!strict
 -- Per-player PlasmaMG upgrades bought with points aboard the ship, saved in the
--- profile, and the turret's from the Turret Workshop.
+-- profile, and the turret's and the Guardian's from the Turret Workshop.
 -- Mirrors <Stat>Level (DataService) and <Stat>Cost (here) as player attributes.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -53,15 +53,16 @@ function UpgradeService.purchase(player: Player, stat: UpgradeRules.Stat): (bool
 	return true, `{stat} upgraded to level {level + 1}.`
 end
 
-function UpgradeService.purchaseTurret(player: Player, stat: string): (boolean, string)
+function UpgradeService.purchaseTurret(player: Player, kind: string, stat: string): (boolean, string)
+	local shop = TurretRules.SHOP[kind]
 	local d = DataService.get(player)
 	if not d then
 		return false, "Your save is still loading."
-	elseif not TurretRules.UPGRADES[stat] then
+	elseif not shop or not shop.stats[stat] then
 		return false, "There is no such upgrade."
 	end
-	local level = d.Turrets.LaserGun[stat]
-	local points, xenite = TurretRules.price(level)
+	local level = d.Turrets[kind][stat]
+	local points, xenite = TurretRules.price(level, kind)
 	local ok, msg = UpgradeRules.check(DropService.aboard(player), level, d.Points, points, TurretRules.MAX_LEVEL, d.Xenite, xenite)
 	if not ok then
 		return false, msg :: string
@@ -69,10 +70,10 @@ function UpgradeService.purchaseTurret(player: Player, stat: string): (boolean, 
 	DataService.update(player, function(data)
 		data.Points -= points
 		data.Xenite -= xenite
-		data.Turrets.LaserGun[stat] += 1
+		data.Turrets[kind][stat] += 1
 		data.CareerPower += 1
 	end)
-	return true, `Turret {stat} upgraded to level {level + 1}.`
+	return true, `{shop.word} {stat} upgraded to level {level + 1}.`
 end
 
 local function setupPlayer(player: Player)
@@ -89,8 +90,8 @@ function UpgradeService:Start()
 			end
 		end, 4)
 	end
-	Net.on("UpgradeTurret", { "string" }, function(player, stat)
-		local ok, msg = UpgradeService.purchaseTurret(player, stat)
+	Net.on("UpgradeTurret", { "string", "string" }, function(player, kind, stat)
+		local ok, msg = UpgradeService.purchaseTurret(player, kind, stat)
 		if not ok then
 			Net.fireClient(player, "UINotice", msg)
 		end

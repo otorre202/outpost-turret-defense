@@ -29,8 +29,10 @@ return function(Shared: any)
 			t.eq(w.Reload, 0)
 		end,
 		["TEMPLATE starts every turret upgrade at 0"] = function(t)
-			for name in require(Shared.Rules.TurretRules).UPGRADES :: any do
-				t.eq(T.TEMPLATE.Turrets.LaserGun[name], 0, name)
+			for kind, shop in require(Shared.Rules.TurretRules).SHOP :: any do
+				for name in shop.stats do
+					t.eq(T.TEMPLATE.Turrets[kind][name], 0, kind .. name)
+				end
 			end
 		end,
 		["TEMPLATE starts a new player at level 1, tutorial not done, not imported"] = function(t)

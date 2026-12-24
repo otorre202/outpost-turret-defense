@@ -10,6 +10,7 @@ AirRules.IN, AirRules.STAY, AirRules.OUT = 6, 33, 7 -- seconds
 AirRules.LEAVES = AirRules.IN + AirRules.STAY
 AirRules.TOTAL = AirRules.LEAVES + AirRules.OUT
 AirRules.WAIT = 150 -- mission seconds after it has gone before you can call it again
+AirRules.LOST = 60 -- and this many more when it was shot down
 
 AirRules.HOLD = V(0, 0, -58) -- the middle of its arc: it passes over your head and fights where you can see it
 AirRules.UP, AirRules.WIDE = 34, 58 -- studs over the ground, and out from the middle
@@ -23,10 +24,20 @@ AirRules.TURN = math.rad(85) -- a second
 AirRules.AIMED = math.rad(7)
 AirRules.EVERY = 0.09 -- seconds between bolts, from one gun and then the other
 AirRules.DAMAGE = 7
+AirRules.HEALTH = 500
+AirRules.SIZE = 7 -- studs from its middle: a bolt that comes nearer hits it
+AirRules.CRUSH, AirRules.CRASH = 200, 16 -- what its crash does to troopers in the middle, and how far it reaches
 AirRules.SWITCH = 0.35 -- seconds before it opens fire on the next one
 AirRules.BOLT = 420 -- studs a second
 AirRules.MISSILES, AirRules.REST = 4, 2.6 -- only for tanks and dropships, and seconds between two
 AirRules.FAR = 210 -- studs they reach
+
+-- Turret Workshop upgrades, like the turret's (TurretRules.SHOP).
+AirRules.UPGRADES = table.freeze({
+	Damage = table.freeze({ base = AirRules.DAMAGE, step = 1 }), -- a bolt; its missiles stay as they are
+	Health = table.freeze({ base = AirRules.HEALTH, step = 100 }),
+	Recall = table.freeze({ base = AirRules.WAIT, step = -15 }),
+})
 
 -- Whether the missiles on their way will do. health and each: in the same unit.
 function AirRules.spare(health: number, coming: number, each: number): boolean

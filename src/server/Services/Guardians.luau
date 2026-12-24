@@ -1,8 +1,9 @@
 --!strict
 -- The Guardians: a player calls one, it flies in, shoots whatever threatens us, and leaves (AirRules). One each.
--- Clients draw it (Outpost/Guardian.client) from a model in Workspace.FriendlyAir: Born (server time it was called; moves on with every
--- pause), Side, Owner, Missiles (left), Health and MaxHealth (the seconds it still has, for its slot), and the ObjectValue Target.
--- Its guns are for troopers, its missiles for tanks and dropships. The kills are its owner's. Nothing shoots at it yet.
+-- Clients draw it (Outpost/Guardian.client) from a model in Workspace.FriendlyAir, tagged Guardian: Born (server time it was called; moves
+-- on with every pause), Side, Owner, Missiles (left), Health, MaxHealth, and the ObjectValue Target. Shot down: Spot, Fall and Down, as on a
+-- dropship. Its unseen body is only there for the enemy to aim at: troopers (TrooperRules.skyward) and the dropship's guns.
+-- Its guns are for troopers, its missiles for tanks and dropships. The kills are its owner's.
 -- Player attribute AirWait: 0 = you can call it, more = seconds until you can, nil = not now.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +15,8 @@ local Net = require(Shared:WaitForChild("Net"))
 local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("AirRules"))
 local SamRules = require(Shared.Rules:WaitForChild("SamRules"))
 local TankRules = require(Shared.Rules:WaitForChild("TankRules"))
+local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
+local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
 local Dropships = require(script.Parent:WaitForChild("Dropships"))
 local Tanks = require(script.Parent:WaitForChild("Tanks"))
 local TurretService = require(script.Parent:WaitForChild("TurretService"))
@@ -21,7 +24,7 @@ local TurretService = require(script.Parent:WaitForChild("TurretService"))
 local Guardians = {}
 Guardians.targets = nil :: (() -> { Model })? -- PhaseService: us, whom it keeps them off
 
-type Craft = { model: Model, owner: Player, side: number, t: number, born: number, yaw: number, aim: ObjectValue, prey: Model?, ready: number, gun: number, missiles: number, rest: number }
+type Craft = { model: Model, body: Part, health: number, damage: number, wait: number, down: { over: number, spot: Vector3, hit: boolean }?, owner: Player, side: number, t: number, born: number, yaw: number, aim: ObjectValue, prey: Model?, ready: number, gun: number, missiles: number, rest: number }
 local crafts: { [Craft]: true } = {}
 local flying: { [{ at: Vector3, left: number, by: Player, ship: boolean }]: true } = {} -- missiles under way; ship: for a dropship, not a tank
 local state = ReplicatedStorage:WaitForChild("GameState")
@@ -29,15 +32,15 @@ local folder = Instance.new("Folder")
 folder.Name, folder.Parent = "FriendlyAir", Workspace
 
 function Guardians.arm(player: Player)
-	for c in crafts do
-		if c.owner == player then
-			return -- back down while yours is still up: the wait starts when it leaves
-		end
-	end
 	player:SetAttribute("AirWait", 0)
 end
 function Guardians.disarm(player: Player)
 	player:SetAttribute("AirWait", nil)
+end
+
+-- What this player's is worth at the workshop level they have.
+local function stat(player: Player, name: string): number
+	return TurretRules.stat(name, player:GetAttribute("Guardian" .. name) or 0, "Guardian")
 end
 
 function Guardians.call(player: Player)
@@ -51,16 +54,61 @@ function Guardians.call(player: Player)
 	end
 	local model, aim = Instance.new("Model"), Instance.new("ObjectValue")
 	model.Name, aim.Name, aim.Parent = "Guardian", "Target", model
-	local born = Workspace:GetServerTimeNow()
-	for name, value in { Born = born, Side = side, Owner = player.UserId, Missiles = Rules.MISSILES, Health = Rules.LEAVES, MaxHealth = Rules.LEAVES } :: { [string]: number } do
+	local body = Instance.new("Part")
+	body.Name, body.Size, body.Transparency, body.CFrame = "Body", Vector3.one * 2, 1, Rules.pose(0, side, Rules.facing(0, side))
+	body.Anchored, body.CanCollide, body.CanQuery, body.CanTouch, body.CastShadow, body.Parent = true, false, false, false, false, model
+	model.PrimaryPart = body
+	local born, health = Workspace:GetServerTimeNow(), stat(player, "Health")
+	for name, value in { Born = born, Side = side, Owner = player.UserId, Missiles = Rules.MISSILES, Health = health, MaxHealth = health } :: { [string]: number } do
 		model:SetAttribute(name, value)
 	end
+	model:AddTag("Guardian")
 	crafts[{
-		model = model, owner = player, side = side, t = 0, born = born, yaw = Rules.facing(0, side), aim = aim, prey = nil,
+		model = model, body = body, health = health, damage = stat(player, "Damage"), wait = stat(player, "Recall"), down = nil, owner = player, side = side, t = 0, born = born, yaw = Rules.facing(0, side), aim = aim, prey = nil,
 		ready = 0, gun = 1, missiles = Rules.MISSILES, rest = 0,
 	}] = true
 	model.Parent = folder
 	Net.fireAll("UINotice", "Guardian inbound. Keep your head down.")
+end
+
+-- Those the enemy can shoot at.
+function Guardians.overhead(): { Model }
+	local list = {}
+	for c in crafts do
+		if not c.down and Rules.hover(c.t) > 0.5 then
+			table.insert(list, c.model)
+		end
+	end
+	return list
+end
+
+-- extra: seconds on top of its owner's wait.
+local function again(c: Craft, extra: number)
+	if c.owner.Parent == Players and c.owner:GetAttribute("Haul") ~= nil then
+		c.owner:SetAttribute("AirWait", c.wait + extra)
+	end
+end
+
+function Guardians.hit(model: Model, damage: number)
+	for c in crafts do
+		if c.model ~= model or c.down then
+			continue
+		end
+		c.health = math.max(0, c.health - damage)
+		model:SetAttribute("Health", c.health)
+		if c.health > 0 then
+			return
+		end
+		local from = c.body.Position
+		local spot, fall = Dropships.landing(from, Rules.speed(c.t, c.side), from.Y)
+		c.down, c.prey, c.aim.Value = { over = c.t + fall, spot = spot, hit = false }, nil, nil
+		model:SetAttribute("Spot", spot)
+		model:SetAttribute("Fall", fall)
+		model:SetAttribute("Down", c.t) -- last: the clients wait for this one
+		Net.fireAll("UINotice", "Guardian shot down.")
+		again(c, Rules.LOST)
+		return
+	end
 end
 
 local function standing(c: Craft): CFrame
@@ -129,7 +177,7 @@ local function shoot(c: Craft, late: number)
 	local muzzle = Rules.pose(c.t - late, c.side, c.yaw) * (Rules.GUN * Vector3.new(c.gun, 1, 1))
 	local to = TurretService.chest(prey)
 	Net.fireAll("TracerShot", c.model, muzzle, (to - muzzle).Unit * Rules.BOLT, 0)
-	TurretService.strike(c.owner, prey, Rules.DAMAGE)
+	TurretService.strike(c.owner, prey, c.damage)
 end
 
 local function step(c: Craft, dt: number)
@@ -139,18 +187,22 @@ local function step(c: Craft, dt: number)
 		c.born = born
 		c.model:SetAttribute("Born", born)
 	end
-	local left = math.ceil(math.max(0, Rules.LEAVES - c.t))
-	if c.model:GetAttribute("Health") ~= left then
-		c.model:SetAttribute("Health", left)
+	local down = c.down
+	if down and not down.hit and c.t >= down.over then
+		down.hit = true
+		RobotSpawner.blast(c.owner, down.spot, Rules.CRUSH, Rules.CRASH)
 	end
-	if c.t >= Rules.TOTAL then
+	if c.t >= (if down then down.over + 2 else Rules.TOTAL) then -- the clients keep the pieces
 		crafts[c] = nil
 		c.model:Destroy()
-		if c.owner.Parent == Players and c.owner:GetAttribute("Haul") ~= nil then
-			c.owner:SetAttribute("AirWait", Rules.WAIT)
+		if not down then
+			again(c, 0)
 		end
+	end
+	if down or not crafts[c] then
 		return
 	end
+	c.body.CFrame, c.body.AssemblyLinearVelocity = standing(c), Rules.speed(c.t, c.side) -- the velocity is what the enemy leads by
 	local up = Rules.hover(c.t) > 0.95
 	if up then
 		hunt(c)

@@ -22,6 +22,7 @@ local RobotSpawner = {}
 export type Hooks = {
 	onDied: (killer: Player?, elite: boolean) -> (),
 	targets: () -> { Model }, -- the characters it may hunt
+	air: () -> { Model }, -- our Guardians: they draw a share of the fire, nobody walks after them
 	hit: EnemyFire.Hit, -- its bolt landed
 }
 export type Stats = { health: number, damage: number, speed: number, shooters: number }
@@ -342,11 +343,12 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 		robot:SetAttribute("Aiming", true)
 		local steady = dodges
 		local up = hold(TrooperRules.AIM, prey)
+		local reach = if prey:HasTag("Guardian") then TrooperRules.SKY * 1.2 else nil
 		local share = math.random() * 0.9 -- the whole burst leads you as well, or as badly
 		for _ = 1, if up and dodges == steady then TrooperRules.BURST else 0 do
 			local from, body = muzzle(), prey.PrimaryPart
 			local at = TrooperRules.lead(from, EnemyFire.middle(prey), if body then body.AssemblyLinearVelocity else Vector3.zero, share)
-			EnemyFire.shoot(robot, from, TrooperRules.scatter(at - from, math.random(), math.sqrt(math.random())), prey, damage, hooks.hit)
+			EnemyFire.shoot(robot, from, TrooperRules.scatter(at - from, math.random(), math.sqrt(math.random())), prey, damage, hooks.hit, reach)
 			up = hold(TrooperRules.GAP, prey)
 			if not up or dodges ~= steady then
 				break
@@ -414,13 +416,21 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 			humanoid:MoveTo(root.Position)
 		else
 			local sees = near <= TrooperRules.RANGE and EnemyFire.clear(muzzle(), EnemyFire.middle(prey))
-			if sees and (aimed[prey] or 0) < shooters then
-				aimed[prey] = (aimed[prey] or 0) + 1
-				local up = volley(prey)
+			local mark = prey
+			for _, craft in hooks.air() do
+				if TrooperRules.skyward(muzzle(), EnemyFire.middle(craft)) and math.random() < TrooperRules.SKY_SHARE and EnemyFire.clear(muzzle(), EnemyFire.middle(craft)) then
+					mark = craft
+				end
+			end
+			if (sees or mark ~= prey) and (aimed[mark] or 0) < shooters then
+				aimed[mark] = (aimed[mark] or 0) + 1
+				target.Value = mark
+				local up = volley(mark)
 				if generation ~= run then
 					return
 				end
-				aimed[prey] -= 1
+				target.Value = prey
+				aimed[mark] -= 1
 				if not up then
 					return
 				end

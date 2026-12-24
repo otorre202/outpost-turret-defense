@@ -20,6 +20,9 @@ TrooperRules.COVER_FAR = 34 -- studs it will run to get behind something between
 TrooperRules.COVER_STAY = 2 -- bursts from behind the same thing, then it moves on
 TrooperRules.COVER_LOW = 4.5 -- studs: it kneels behind anything lower
 TrooperRules.KNEEL = 0.9 -- how far down that is; MoveRules' crouch
+-- At one of our Guardians: the share of its bursts, how far it reaches, and how far up the rifle tilts (Troopers.client: 0.6).
+TrooperRules.SKY_SHARE, TrooperRules.SKY = 0.35, 90
+local STEEP = 0.58
 local COVER_GAP, COVER_BACK = 2.4, 3 -- between it and the cover; the most ground it gives up for one
 
 local FLAT = Vector3.new(1, 0, 1)
@@ -87,6 +90,12 @@ end
 -- Where to shoot at something that moves. share: 0 aims at where it is, 1 at where it will be.
 function TrooperRules.lead(from: Vector3, at: Vector3, velocity: Vector3, share: number): Vector3
 	return at + velocity * FLAT * ((at - from).Magnitude / TrooperRules.BOLT * share)
+end
+
+-- Can it point its rifle at something in the air there?
+function TrooperRules.skyward(from: Vector3, at: Vector3): boolean
+	local to = at - from
+	return to.Magnitude <= TrooperRules.SKY and math.atan2(to.Y, (to * FLAT).Magnitude) <= STEEP
 end
 
 -- Does the step from a to b come within `radius` of p?

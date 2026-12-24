@@ -1,6 +1,7 @@
 --!strict
 -- The MG-02's numbers and aim: the Laser Gun Turret in the specs, LaserGun in the saves (spec v1 section 8, ship loop spec "Turret placement"). Pure: angles in degrees,
 -- 0 is the way it was placed facing, positive to its left. Damage, health and times are first guesses.
+local AirRules = require(script.Parent:WaitForChild("AirRules"))
 local ShieldRules = require(script.Parent:WaitForChild("ShieldRules"))
 
 local TurretRules = {}
@@ -27,6 +28,11 @@ TurretRules.UPGRADES = table.freeze({
 	Health = table.freeze({ base = TurretRules.HEALTH, step = 50 }),
 	Recall = table.freeze({ base = TurretRules.COOLDOWN, step = -9 }), -- seconds before a lost one can be called again
 })
+-- What the workshop works on, by its name in the saves. first: points for level 1. word: in messages and in player attributes (TurretDamage, GuardianDamage ...).
+TurretRules.SHOP = table.freeze({
+	LaserGun = table.freeze({ stats = TurretRules.UPGRADES, first = 150, word = "Turret" }),
+	Guardian = table.freeze({ stats = AirRules.UPGRADES, first = 250, word = "Guardian" }),
+}) :: { [string]: { stats: { [string]: { base: number, step: number } }, first: number, word: string } }
 
 -- Every turret you can call: one of each at a time. wait: the player attribute that says when. once: no second one in a run.
 TurretRules.KINDS = table.freeze({
@@ -51,14 +57,15 @@ TurretRules.SLOPE = 20
 TurretRules.REACH = 26 -- how far from yourself you can place it
 TurretRules.APART = 9 -- studs between two turrets
 
-function TurretRules.stat(name: string, level: number): number
-	local info = TurretRules.UPGRADES[name]
+-- kind: from SHOP, the turret when not given.
+function TurretRules.stat(name: string, level: number, kind: string?): number
+	local info = TurretRules.SHOP[kind or "LaserGun"].stats[name]
 	return info.base + info.step * level
 end
 
 -- Points and Xenite for the next level up from this one.
-function TurretRules.price(level: number): (number, number)
-	return math.floor(150 * 1.6 ^ level), math.max(0, level - 1) * 2
+function TurretRules.price(level: number, kind: string?): (number, number)
+	return math.floor(TurretRules.SHOP[kind or "LaserGun"].first * 1.6 ^ level), math.max(0, level - 1) * 2
 end
 
 -- Where the sweep looks, `t` seconds after it came online.

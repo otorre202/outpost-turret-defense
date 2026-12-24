@@ -19,7 +19,7 @@ local EnemyFire = require(script.Parent:WaitForChild("EnemyFire"))
 
 local Dropships = {}
 Dropships.onLost = nil :: ((by: Player) -> ())? -- PhaseService pays for it
-Dropships.hooks = nil :: { targets: () -> { Model }, hit: EnemyFire.Hit }? -- PhaseService: whom its guns hunt
+Dropships.hooks = nil :: { targets: () -> { Model }, air: () -> { Model }, hit: EnemyFire.Hit }? -- PhaseService: whom its guns hunt
 
 local DRIFT = 110 -- studs it can still cover on the way down
 local CLEAR = 34 -- never this close to a player
@@ -108,18 +108,17 @@ function Dropships.course(): (((ahead: number) -> Vector3)?, number)
 	end, s.health
 end
 
--- Where it comes down: on along its way, but not on top of anybody.
-local function spotFor(s: Ship, t: number): (Vector3, number)
-	local from = s.at * Rules.at(t, s.tour).Position
+-- Where something shot down comes to the ground, and how long that takes: on along its way, but not on top of anybody.
+function Dropships.landing(from: Vector3, speed: Vector3, high: number): (Vector3, number)
 	local params = RaycastParams.new()
 	params.FilterType, params.FilterDescendantsInstances, params.IgnoreWater = Enum.RaycastFilterType.Include, { Workspace.Terrain }, false
 	local function land(at: Vector3): Vector3
 		local hit = Workspace:Raycast(Vector3.new(at.X, 300, at.Z), Vector3.new(0, -400, 0), params)
 		return Vector3.new(at.X, if hit then hit.Position.Y else 0, at.Z)
 	end
-	local drift = Rules.speed(t, s.tour) * Vector3.new(1, 0, 1) * Rules.fall(from.Y - s.at.Y) * 0.7
+	local drift = speed * Vector3.new(1, 0, 1) * Rules.fall(high) * 0.7
 	local at = from + (if drift.Magnitude > DRIFT then drift.Unit * DRIFT else drift)
-	if from.Y - s.at.Y > 6 then -- on the ground it goes up where it stands
+	if high > 6 then -- on the ground it goes up where it stands
 		for _, player in Players:GetPlayers() do
 			local char = player.Character
 			local off = if char then (at - char:GetPivot().Position) * Vector3.new(1, 0, 1) else Vector3.zero
@@ -152,7 +151,8 @@ function Dropships.blast(by: Player, at: Vector3, rounds: number, radius: number
 	if s.health > 0 then
 		return
 	end
-	local spot, fall = spotFor(s, t)
+	local from = s.at * Rules.at(t, s.tour).Position
+	local spot, fall = Dropships.landing(from, Rules.speed(t, s.tour), from.Y - s.at.Y)
 	s.down = { by = by, spot = spot, over = t + fall, hit = false }
 	clearFloor(s)
 	s.model:SetAttribute("Spot", spot)
@@ -168,7 +168,11 @@ end
 local function prey(s: Ship, i: number): Model?
 	local hooks, found = Dropships.hooks, {}
 	local at = s.at * Rules.at(s.t + Rules.WARN, s.tour) -- it has moved on by the time it fires
-	for _, one in if hooks then hooks.targets() else {} do
+	local list = if hooks then hooks.targets() else {}
+	for _, craft in if hooks then hooks.air() else {} do
+		table.insert(list, craft)
+	end
+	for _, one in list do
 		local spot = EnemyFire.middle(one)
 		local yaw, tilt, can = Rules.aim(at, i, spot)
 		if can and EnemyFire.clear(Rules.muzzle(at, i, yaw, tilt), spot) then
@@ -199,6 +203,9 @@ local function guns(s: Ship)
 		s.next = s.t + (if one then Rules.REST else 0.4)
 		if one then
 			local spot, fires = EnemyFire.middle(one) - FEET, s.t + Rules.WARN
+			if one:HasTag("Guardian") then -- the row crosses where it will be
+				spot += FEET + (one.PrimaryPart :: BasePart).AssemblyLinearVelocity * (Rules.WARN + Rules.BURST * Rules.BEAT / 2 + 0.5)
+			end
 			burst = { prey = one, spot = spot, fires = fires, shot = 0 }
 			s.burst = burst
 			s.model:SetAttribute("Gun", s.gun)

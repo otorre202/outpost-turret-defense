@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ProfileStore = require(script.Parent.Parent:WaitForChild("Packages"):WaitForChild("ProfileStore")) :: any
 local ProfileTemplate = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Data"):WaitForChild("ProfileTemplate"))
 local TouchRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("TouchRules"))
+local TurretRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("TurretRules"))
 
 local STORE_NAME = "OutpostProfile_v1"
 local LEGACY_STORE = "OutpostPlayerState_v1"
@@ -40,8 +41,10 @@ local function mirror(player: Player)
 	for stat, attr in UPGRADE_ATTRS do
 		player:SetAttribute(attr, d.Weapons.PlasmaMG[stat])
 	end
-	for stat, level in d.Turrets.LaserGun do
-		player:SetAttribute("Turret" .. stat, level)
+	for kind, shop in TurretRules.SHOP do
+		for stat in shop.stats do
+			player:SetAttribute(shop.word .. stat, d.Turrets[kind][stat])
+		end
 	end
 	player:SetAttribute("LookBlur", d.Look.Blur)
 	player:SetAttribute("LookMarks", d.Look.Marks)

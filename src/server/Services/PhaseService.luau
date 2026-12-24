@@ -209,6 +209,9 @@ local function onHit(prey: Model, damage: number, from: Vector3)
 	if prey:HasTag("Turret") then
 		TurretService.hit(prey, damage)
 		return
+	elseif prey:HasTag("Guardian") then
+		Guardians.hit(prey, damage)
+		return
 	end
 	local player, humanoid = Players:GetPlayerFromCharacter(prey), prey:FindFirstChildOfClass("Humanoid")
 	if not player or not humanoid or not fighting(player) then
@@ -245,6 +248,7 @@ local hooks: RobotSpawner.Hooks = {
 		end
 		return list
 	end,
+	air = Guardians.overhead,
 }
 
 -- ===== turrets =====

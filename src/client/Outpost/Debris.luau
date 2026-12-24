@@ -67,6 +67,14 @@ function Debris.throw(parts: { BasePart }, speed: Vector3, spin: Vector3, life: 
 	table.insert(groups, { parts = table.clone(parts), rel = rel, at = at, speed = speed, spin = spin, half = half, sink = math.max(SINK, half * 0.7), age = 0, life = life, still = false, bounced = false })
 end
 
+-- The same, blown away from `from`: big pieces go slower and hardly turn. push: studs a second for a small one.
+function Debris.scatter(parts: { BasePart }, from: Vector3, speed: Vector3, push: number, life: number)
+	local out = (parts[1].Position - from) * Vector3.new(1, 0, 1)
+	local heavy = math.clamp(parts[1].Size.Magnitude / 12, 1, 3)
+	local wild = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5)
+	Debris.throw(parts, speed + (if out.Magnitude > 1 then out.Unit else Vector3.zero) * push / heavy + Vector3.new(0, push / heavy, 0), wild * (9 / heavy ^ 2), life)
+end
+
 RunService.Heartbeat:Connect(function(dt)
 	for i = #groups, 1, -1 do
 		step(groups[i], math.min(dt, 0.05))

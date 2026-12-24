@@ -31,10 +31,10 @@ local ORDER = {
 } :: { { kind: string, word: string, key: Enum.KeyCode, pad: Enum.KeyCode, wait: string? } }
 
 local function mine(kind: string): Instance?
-	if kind == "Air" then -- its bar is the time it still has
+	if kind == "Air" then
 		local air = Workspace:FindFirstChild("FriendlyAir")
 		for _, craft in if air then air:GetChildren() else {} do
-			if craft:GetAttribute("Owner") == player.UserId then
+			if craft:GetAttribute("Owner") == player.UserId and not craft:GetAttribute("Down") then
 				return craft
 			end
 		end

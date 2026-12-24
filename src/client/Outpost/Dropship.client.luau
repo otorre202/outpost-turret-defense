@@ -156,10 +156,7 @@ local function fly(folder: Instance)
 		end
 		local main = mine[1]
 		if main and main.Transparency < 1 then
-			local out = (main.Position - from) * Vector3.new(1, 0, 1)
-			local heavy = math.clamp(main.Size.Magnitude / 12, 1, 3)
-			local wild = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5)
-			Debris.throw(mine, speed + (if out.Magnitude > 1 then out.Unit else Vector3.zero) * push / heavy + Vector3.new(0, push / heavy, 0), wild * (9 / heavy ^ 2), life)
+			Debris.scatter(mine, from, speed, push, life)
 		end
 	end
 

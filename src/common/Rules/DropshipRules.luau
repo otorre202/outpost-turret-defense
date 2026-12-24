@@ -213,7 +213,10 @@ end
 
 -- Where it is `u` seconds after that hit, on its way down to `spot`, which it reaches after `fall` seconds.
 function DropshipRules.falling(t: number, u: number, fall: number, spot: Vector3, tour: Tour?): CFrame
-	local at, speed = DropshipRules.at(t, tour), DropshipRules.speed(t, tour)
+	return DropshipRules.tumble(DropshipRules.at(t, tour), DropshipRules.speed(t, tour), u, fall, spot)
+end
+-- The same for anything that was at `at`, moving at `speed`, when it was hit.
+function DropshipRules.tumble(at: CFrame, speed: Vector3, u: number, fall: number, spot: Vector3): CFrame
 	local s = math.clamp(u / fall, 0, 1)
 	local place = at.Position + speed * (s * fall) + (spot - at.Position - speed * fall) * s * s
 	place = V(place.X, math.max(place.Y, spot.Y), place.Z)

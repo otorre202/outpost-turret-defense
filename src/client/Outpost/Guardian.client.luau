@@ -1,6 +1,7 @@
 --!strict
 -- Draws our Guardians for every model in Workspace.FriendlyAir (server/Guardians): the flight from AirRules, engines that swing down to
--- hover and back to fly, spinning guns, a top turret that looks about, and the missiles that leave its rails.
+-- hover and back to fly, spinning guns, a top turret that looks about, and the missiles that leave its rails. Hurt, an engine smokes and
+-- burns; shot down, it rolls over, falls and breaks up.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -8,6 +9,10 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("AirRules"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
+local DropshipRules = require(Shared.Rules:WaitForChild("DropshipRules"))
+local Burning = require(script.Parent:WaitForChild("Burning"))
+local Debris = require(script.Parent:WaitForChild("Debris"))
+local blast = require(script.Parent:WaitForChild("Blast"))
 local missile = require(script.Parent:WaitForChild("Missile"))
 local jolt = require(script.Parent:WaitForChild("Jolt"))
 local kit = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("Guardian")
@@ -16,6 +21,7 @@ local state = ReplicatedStorage:WaitForChild("GameState")
 local V, turn = Vector3.new, CFrame.Angles
 local CYAN, PALE = Color3.fromRGB(70, 225, 255), Color3.fromRGB(210, 248, 255)
 local FLY, HANG = math.rad(6), math.rad(68) -- how far its engines point down
+local WRECK, BURNS = 14, 11 -- seconds its pieces lie there, and the fire among them
 local PODS = { V(7, 4.48, 0), V(8.5, 4.22, 0) } -- the rocket pods, on the right
 
 type Piece = { at: CFrame, parts: { BasePart }, rel: { CFrame } }
@@ -83,6 +89,11 @@ local function add(folder: Instance)
 		flame.LightEmission, flame.LightInfluence, flame.Brightness, flame.LockedToPart, flame.Parent, jet.Parent = 1, 0, 2.5, true, jet, heart
 		plumes[i] = jet
 	end
+	local burn = Instance.new("Part") -- the engine that catches it
+	burn.Name, burn.Size, burn.Transparency, burn.CastShadow = "Burn", V(2, 1, 2), 1, false
+	still(burn)
+	burn.Parent = look
+	local flame, smoke = Burning.emitters(burn, 3)
 	look.Parent = folder
 
 	local drive = SoundRecipes.play("GuardianDrive", heart, 1, 2)
@@ -102,7 +113,30 @@ local function add(folder: Instance)
 			table.insert(places, at * it.rel[i])
 		end
 	end
+	local function crash(at: Vector3)
+		local all = { top, engines[1], engines[2], barrels[-1], barrels[1] }
+		for _, list in { body, rails } do
+			for _, it in list do
+				table.insert(all, it)
+			end
+		end
+		for _, it in all do
+			for _, p in it.parts do
+				if p.Name:find("Glow") then -- no power
+					p.Material, p.Color = Enum.Material.Metal, Color3.fromRGB(22, 34, 38)
+				end
+			end
+			if it.parts[1] then
+				Debris.scatter(it.parts, at, Vector3.zero, 24 + 10 * math.random(), WRECK + 3 * math.random())
+			end
+		end
+		blast(at, Rules.CRASH, false, true)
+		SoundRecipes.play("DropshipCrash", at)
+		jolt(1.3, at, 220)
+		Burning.leave(at, 6, BURNS)
+	end
 	local passed = { false, false }
+	local fell: CFrame? = nil -- how it stood when it was shot down
 	local step
 	step = RunService.PreRender:Connect(function(dt)
 		if state:GetAttribute("Paused") then
@@ -113,8 +147,27 @@ local function add(folder: Instance)
 		local prey = target.Value
 		local root = if prey then prey:FindFirstChild("HumanoidRootPart") else nil
 		local at = if root and root:IsA("BasePart") then root.Position else nil
-		yaw = Rules.turn(yaw, Rules.facing(t, side, at), dt)
-		ship = Rules.pose(t, side, yaw) * CFrame.new(0, 0.35 * math.sin(t * 1.9), 0) * turn(0, 0, 0.012 * math.sin(t * 1.4))
+		local down, fall, spot = folder:GetAttribute("Down") :: number?, folder:GetAttribute("Fall") :: number, folder:GetAttribute("Spot") :: Vector3
+		if down then
+			if not fell then
+				fell = Rules.pose(down, side, yaw)
+				blast(burn.Position, 9, false, true)
+				SoundRecipes.play("DropshipHit", heart)
+			end
+			if t >= down + fall then
+				step:Disconnect()
+				SoundRecipes.fade(drive, 0.2)
+				crash(spot)
+				look:Destroy()
+				return
+			end
+			ship = DropshipRules.tumble(fell :: CFrame, Rules.speed(down, side), math.max(t - down, 0), fall, spot)
+		else
+			yaw = Rules.turn(yaw, Rules.facing(t, side, at), dt)
+			ship = Rules.pose(t, side, yaw) * CFrame.new(0, 0.35 * math.sin(t * 1.9), 0) * turn(0, 0, 0.012 * math.sin(t * 1.4))
+		end
+		local share = (folder:GetAttribute("Health") :: number? or 1) / (folder:GetAttribute("MaxHealth") :: number? or 1)
+		smoke.Rate, flame.Rate = if down then 40 elseif share < 0.6 then 16 else 0, if down then 34 elseif share < 0.3 then 14 else 0
 		table.clear(parts)
 		table.clear(places)
 		for _, it in body do
@@ -138,6 +191,7 @@ local function add(folder: Instance)
 		put(top, ship * top.at * turn(0, gaze, 0))
 		Workspace:BulkMoveTo(parts, places, Enum.BulkMoveMode.FireCFrameChanged)
 		heart.CFrame = ship * CFrame.new(0, 2, 0)
+		burn.CFrame = CFrame.new(ship * V(4.05, 4, 3))
 		for i, jet in plumes do
 			jet.WorldCFrame = nozzles[i]
 		end

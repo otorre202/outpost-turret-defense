@@ -68,7 +68,7 @@ function RunRules.director(threat: number, players: number, surge: boolean): Dir
 	return {
 		every = math.max(1.2, 5 - 0.38 * n) / coop.budget / (if surge then 2 else 1),
 		cap = math.min(RunRules.MAX_ALIVE, math.floor((5 + 2 * n) * coop.budget) + (if surge then 6 else 0)),
-		health = (70 + 14 * (n - 1)) * coop.health,
+		health = 0.85 * (70 + 14 * (n - 1)) * coop.health, -- 15% off (owner, 2026-12-24)
 		damage = 3 + n, -- one bolt
 		speed = 10 + 0.7 * n,
 		shooters = 2 + n // 4, -- aiming at the same player or turret at once

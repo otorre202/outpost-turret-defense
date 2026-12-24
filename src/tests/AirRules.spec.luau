@@ -49,6 +49,31 @@ return function(Shared: any)
 			t.ok((look * FLAT).Unit:Dot(Vector3.new(1, 0, -1).Unit) > 0.995)
 			t.ok(R.pose(10, 1, want).UpVector.Y > 0.9)
 		end,
+		["shot down, it goes on from where it was and comes down on the spot"] = function(t)
+			local Ship = require(Shared.Rules.DropshipRules) :: any
+			local from, speed, spot = R.pose(12, 1, 0.4), R.speed(12, 1), Vector3.new(30, 2, 60)
+			local fall = Ship.fall(from.Y - spot.Y)
+			local start = Ship.tumble(from, speed, 0, fall, spot)
+			t.ok((start.Position - from.Position).Magnitude < 0.01 and start.LookVector:Dot(from.LookVector) > 0.999, "no jump")
+			t.ok((Ship.tumble(from, speed, fall, fall, spot).Position - spot).Magnitude < 0.01, "on the spot")
+			local high = math.huge
+			for k = 0.2, 1, 0.1 do
+				local y = Ship.tumble(from, speed, fall * k, fall, spot).Y
+				t.ok(y <= high, `climbs at {k}`)
+				high = y
+			end
+		end,
+		["troopers fire at it only from where their rifle can point at it"] = function(t)
+			local Trooper = require(Shared.Rules.TrooperRules) :: any
+			local up = Vector3.new(0, R.UP, 0)
+			t.ok(not Trooper.skyward(Vector3.new(10, 3, 0), up), "not from under it")
+			t.ok(Trooper.skyward(Vector3.new(60, 3, 0), up))
+			t.ok(not Trooper.skyward(Vector3.new(120, 3, 0), up), "nor from across the map")
+			for x = 0, 120, 2 do
+				local from = Vector3.new(x, 3, 0)
+				t.ok(not Trooper.skyward(from, up) or math.atan2(R.UP - 3, x) <= 0.6, `{x}: Troopers.client can't tilt it further`)
+			end
+		end,
 		["it helps whoever is in the most trouble"] = function(t)
 			t.eq(R.pick({ { away = 60, near = 40 }, { away = 120, near = 9 }, { away = R.RANGE + 1, near = 2 } }), 2)
 			t.eq(R.pick({}), nil)

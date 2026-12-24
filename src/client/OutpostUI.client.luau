@@ -478,21 +478,24 @@ end)
 
 section("Turret Workshop", function()
     local remote = remotes:WaitForChild("UpgradeTurret")
-    local function row(stat, icon, word, unit)
-        return {name = stat, icon = icon, press = function() remote:FireServer(stat) end, text = function()
-            local level = math.floor(pnum("Turret" .. stat, 0))
-            local now = word .. "  " .. TurretRules.stat(stat, level) .. unit
+    local function row(kind, stat, icon, word, unit)
+        return {name = kind .. stat, icon = icon, press = function() remote:FireServer(kind, stat) end, text = function()
+            local level = math.floor(pnum(TurretRules.SHOP[kind].word .. stat, 0))
+            local now = word .. "  " .. TurretRules.stat(stat, level, kind) .. unit
             if level >= TurretRules.MAX_LEVEL then return now .. "  |  Max" end
-            local points, xenite = TurretRules.price(level)
-            return now .. " to " .. TurretRules.stat(stat, level + 1) .. unit .. "  |  " .. points .. " points" .. (if xenite > 0 then " + " .. xenite .. " Xenite" else "")
+            local points, xenite = TurretRules.price(level, kind)
+            return now .. " to " .. TurretRules.stat(stat, level + 1, kind) .. unit .. "  |  " .. points .. " points" .. (if xenite > 0 then " + " .. xenite .. " Xenite" else "")
         end}
     end
     stationMenu("Workshop", 32, "TURRET WORKSHOP", "TurretWorkshop", {
-        row("Damage", "crosshairs", "Damage", ""),
-        row("Health", "shield-check", "Armor", ""),
-        row("Recall", "arrow-rotate-right", "Replacement", " s"),
+        row("LaserGun", "Damage", "crosshairs", "Twin MG damage", ""),
+        row("LaserGun", "Health", "shield-check", "Twin MG armor", ""),
+        row("LaserGun", "Recall", "arrow-rotate-right", "Twin MG return", " s"),
+        row("Guardian", "Damage", "crosshairs", "Guardian guns", ""),
+        row("Guardian", "Health", "shield-check", "Guardian armor", ""),
+        row("Guardian", "Recall", "arrow-rotate-right", "Guardian return", " s"),
     }, function() return "POINTS  " .. math.floor(pnum("Points", 0)) .. "   XENITE  " .. math.floor(pnum("Xenite", 0)) end,
-    {"TurretDamage", "TurretHealth", "TurretRecall", "Points", "Xenite"})
+    {"TurretDamage", "TurretHealth", "TurretRecall", "GuardianDamage", "GuardianHealth", "GuardianRecall", "Points", "Xenite"})
 end)
 
 section("Point Feedback", function()

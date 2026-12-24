@@ -186,13 +186,17 @@ function Dressing.install(ship: Model, room: Model, steps: {(number, number) -> 
 		if pod then Dressing.number(pod,index) end
 		local hub = V(side*18,11.8,-17)
 		local elbow = V(side*16.9,9.3,-17)
-		local spine = part("Loader spine",V(side*18.25,8,-17),V(0.77,15,1.26),DARK)
+		local spine = part("Loader spine",V(side*18.25,6.72,-17),V(0.77,12.84,1.26),DARK)
 		rod("Lift cylinder",hub,elbow,0.76,STEEL)
 		rod("Lift ram",hub:Lerp(elbow,0.37),elbow,0.82,GOLD)
 		local carriage = part("Retracting jaw",V(side*16.32,9.3,-17),V(1.85,0.56,0.91),STEEL)
 		local clamp = part("Clamp",V(side*15.52,9.3,-17),V(0.55,1.48,1.24),GOLD)
 		local lens = part("Lock light",V(side*16.25,9.3,-16.53),V(0.75,0.17,0.07),READY,true)
-		local status = part("Pod status",V(side*12,0.81,-9.22),V(5.9,1.08,0.32),DARK)
+		local status = part("Pod status",V(side*12,1.58,-8.12),V(5.8,1.22,0.36),DARK)
+		for _,dx in {-2.5,2.5} do
+			part("Sign mount",V(side*12+dx,0.68,-8.12),V(0.24,0.8,0.32),STEEL)
+		end
+		part("Sign brow",V(side*12,2.23,-8.12),V(5.96,0.1,0.48),STEEL)
 		local sign = label(status,("0%d    /    READY"):format(index),READY,Enum.NormalId.Back)
 		if not low then
 			local lamp = Instance.new("PointLight")

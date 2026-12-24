@@ -474,7 +474,7 @@ section("Point Feedback", function()
     pointsRemote.OnClientEvent:Connect(function(amount, kind)
         if type(amount) ~= "number" or amount <= 0 then return end
         serial += 1
-        local caption = if kind == "Kill" then "KILL BONUS" elseif kind == "Training" then "TRAINING POINTS" else "HIT"
+        local caption = if kind == "Kill" then "KILL BONUS" elseif kind == "Dropship" then "DROPSHIP DOWN" elseif kind == "Training" then "TRAINING POINTS" else "HIT"
         local card = H.new("Frame", "Point", feed, "Layout", {Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY, LayoutOrder = -serial})
         H.label(card, "Value", "+" .. tostring(math.floor(amount)) .. "  " .. caption, {tag = "Gold"})
         table.insert(active, card)

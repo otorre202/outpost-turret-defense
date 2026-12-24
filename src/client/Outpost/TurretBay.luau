@@ -90,7 +90,7 @@ function TurretBay.build(ship: Ship)
 
 	local function label(z: number, name: string, does: string, ready: boolean)
 		local plate = Instance.new("Part")
-		plate.Size, plate.CFrame = V(6.3, 2, 0.05), O * CFrame.new(42.5, 9, z) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(math.rad(-6), 0, 0)
+		plate.Size, plate.CFrame = V(6.3, 2, 0.05), O * CFrame.new(Plan.display - 3.5, 9, z) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(math.rad(-6), 0, 0)
 		dress(plate, Enum.Material.SmoothPlastic, CYAN, 1)
 		local gui = Instance.new("SurfaceGui")
 		gui.Face, gui.LightInfluence, gui.Brightness, gui.SizingMode, gui.PixelsPerStud, gui.Parent = Enum.NormalId.Front, 0, 1.5, Enum.SurfaceGuiSizingMode.PixelsPerStud, 60, plate
@@ -102,6 +102,8 @@ function TurretBay.build(ship: Ship)
 
 	-- a small round of beach, waist high; returns its middle
 	local function beach(z: number): CFrame
+		-- Split the demos into pairs to keep a center lane from the door.
+		z += math.sign(z-8) * (if math.abs(z-8)<5 then 1.1 else 0.35)
 		ship.collar(CFrame.new(Plan.demo, 0, z), 0.4)
 		local at = CFrame.new(Plan.demo, 2.7, z)
 		put(holo("Holo_Ground", BEACH, Enum.Material.SmoothPlastic, Color3.fromRGB(16, 62, 78), 0.25), at * OUT)

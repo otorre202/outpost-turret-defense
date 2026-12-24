@@ -46,5 +46,41 @@ return function(Shared: any)
 				t.eq(side, if i % 2 == 1 then 1 else -1)
 			end
 		end,
+		["two launcher rounds bring it down at the start, three later"] = function(t)
+			t.ok(R.health(1) > 1 and R.health(4) <= 2)
+			t.ok(R.health(5) > 2 and R.health(20) <= 3)
+		end,
+		["a round meets its hull from any side, and only its hull"] = function(t)
+			for _, k in { 3, R.LANDED + 2, R.LEAVES + 6 } do
+				local ship = R.at(k)
+				local middle = ship * Vector3.new(0, 6.5, 0)
+				for _, way in { Vector3.new(60, 5, 3), Vector3.new(-50, 30, 40), Vector3.new(2, 70, 1), Vector3.new(4, 2, -90) } do
+					local share = R.struck(ship, middle + way, middle)
+					t.ok(share ~= nil and share > 0.2 and share < 1, `{k} {way}: {share}`)
+					t.near(R.away(ship, (middle + way):Lerp(middle, share)), 0, 0.01)
+					t.ok(R.struck(ship, middle + way, middle + way * 1.5) == nil, "going away from it")
+				end
+				t.ok(R.struck(ship, middle + Vector3.new(-90, 60, 0), middle + Vector3.new(90, 60, 0)) == nil, "over it")
+				t.near(R.away(ship, middle), 0)
+			end
+			t.near(R.away(CFrame.identity, Vector3.new(31.5, 6.5, 0)), 20)
+		end,
+		["shot down anywhere, it falls to its spot without a jump and never through the ground"] = function(t)
+			for k = 0.2, R.TOTAL - 0.2, 0.6 do
+				local from = R.at(k)
+				local fall = R.fall(from.Position.Y)
+				t.ok(fall > 0.4 and fall < 3.8, `{fall}`)
+				local spot = (from.Position + R.speed(k) * fall * 0.6) * Vector3.new(1, 0, 1)
+				local last = R.falling(k, 0, fall, spot)
+				t.ok((last.Position - from.Position).Magnitude < 0.01)
+				for u = 0.05, fall, 0.05 do
+					local now = R.falling(k, u, fall, spot)
+					t.ok((now.Position - last.Position).Magnitude < 16, `{k} {u}`)
+					t.ok(now.Position.Y > -0.01)
+					last = now
+				end
+				t.ok((R.falling(k, fall, fall, spot).Position - spot).Magnitude < 0.01)
+			end
+		end,
 	}
 end

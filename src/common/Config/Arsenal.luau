@@ -46,7 +46,7 @@ Arsenal.GUNS = {
 		label = "LMG-03", name = "Undertow drum gun", slot = "Primary", kit = "GunLMG03",
 		power = 0.52, pace = 0.4, mag = 1.5, reload = 1.75, auto = true, speed = 560, drop = 6,
 		spread = { hip = 2.8, aim = 0.6, grow = 0.16, most = 2.2 }, zoom = 0.76, steady = 9, voice = 0.9, kick = 0.4,
-		hold = { hip = V(0, 0, 0), sight = V(0, 0.355, 0.1), eye = 0.75, grip = V(-0.02, 0.1, 0), fore = V(0, 0.02, -0.1), grab = V(-0.1, -0.15, 0.75), pull = V(-0.22, 0.12, 0.16) },
+		hold = { hip = V(0, 0, 0), sight = V(0, 0.316, 0.1), eye = 0.75, grip = V(-0.02, 0.1, 0), fore = V(0, 0.02, -0.1), grab = V(-0.1, -0.15, 0.75), pull = V(-0.22, 0.12, 0.16) },
 		muzzle = V(0, -0.025, -2.42),
 		motion = { load = "Drum", out = V(-0.55, -1, 0.05), turn = V(4, 4, -14), back = { Muzzle = 0.05, Bolt = 0.1 }, wheel = V(0, -0.258, -0.498), wheelStep = 22.5 },
 	},

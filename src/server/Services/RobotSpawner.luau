@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local Timing = require(Shared:WaitForChild("Rules"):WaitForChild("Timing"))
 local TrooperRules = require(Shared.Rules:WaitForChild("TrooperRules"))
 local EnemyFire = require(script.Parent:WaitForChild("EnemyFire"))
@@ -574,6 +575,19 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 		end)
 	end
 	return robot
+end
+
+-- Something of `by`'s bursts: every robot takes its share.
+function RobotSpawner.blast(by: Player, at: Vector3, damage: number, radius: number)
+	for robot in alive do
+		local target, root = robot:FindFirstChildOfClass("Humanoid"), robot:FindFirstChild("HumanoidRootPart")
+		local share = if target and target.Health > 0 and root and root:IsA("BasePart") then Arsenal.burst(damage, (root.Position - at).Magnitude, radius) else 0
+		if target and share > 0 then
+			target:SetAttribute("LastHitBy", by.UserId)
+			target:SetAttribute("ByTurret", nil)
+			target:TakeDamage(share)
+		end
+	end
 end
 
 -- The mission is over: remove everything at once and stop every robot loop.

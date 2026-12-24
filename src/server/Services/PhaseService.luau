@@ -167,6 +167,16 @@ local function onKilled(killer: Player?, elite: boolean)
 	TrainingService.event(killer, "kill")
 end
 
+local function onShipLost(by: Player)
+	notifyAll("Enemy dropship shot down")
+	local run = runs[by]
+	if run then
+		local worth = RunRules.addKill(run, GameConfig.KILL_REWARD.Dropship, threatNow(), false)
+		showRun(by)
+		Net.fireClient(by, "PointsGained", worth, "Dropship")
+	end
+end
+
 -- Somebody is up, or in a pod on the way down.
 local function canHelp(player: Player): boolean
 	for _, other in Players:GetPlayers() do
@@ -367,7 +377,7 @@ local function runMission(id: number)
 		if players > 0 and not drill and elapsed >= nextShip then
 			nextShip = elapsed + DropshipRules.EVERY
 			local squad = math.min(DropshipRules.squad(threat), RunRules.MAX_ALIVE - RobotSpawner.aliveCount())
-			local lane = if squad > 0 then Dropships.call(squad) else nil
+			local lane = if squad > 0 then Dropships.call(squad, threat) else nil
 			if lane then
 				notifyAll(`Enemy dropship inbound: {lane}`)
 				nextSpawn += squad * d.every -- it brings them instead of the lanes, not on top of them
@@ -485,6 +495,7 @@ end
 function PhaseService:Start()
 	state = ReplicatedStorage:WaitForChild("GameState") :: Folder
 	RobotSpawner.init()
+	Dropships.onLost = onShipLost
 	DownService.setup(fighting)
 	endMission()
 

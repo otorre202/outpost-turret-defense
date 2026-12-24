@@ -15,6 +15,8 @@ DropshipRules.OPEN, DropshipRules.SHUT = 26, -88 -- a ramp, degrees below level
 DropshipRules.FIRST, DropshipRules.GAP = 1.4, 0.8 -- seconds after landing for the first two troopers, and between pairs
 DropshipRules.FIRST_AT, DropshipRules.EVERY = 40, 75 -- mission seconds: the first ship, and from one to the next
 
+DropshipRules.CRASH, DropshipRules.CRUSH = 24, 400 -- how far a crash reaches, in studs, and what it does in the middle
+
 local HIGH = 24 -- studs up when it stops over the field
 local V = Vector3.new
 local COME = { V(-620, 190, -60), V(-260, 145, -30), V(-70, HIGH + 6, -4), V(0, HIGH, 0) }
@@ -58,6 +60,61 @@ end
 -- When trooper i steps off, and from which side: 1 right, -1 left.
 function DropshipRules.leaves(i: number): (number, number)
 	return DropshipRules.LANDED + DropshipRules.FIRST + DropshipRules.GAP * ((i - 1) // 2), if i % 2 == 1 then 1 else -1
+end
+
+-- What it takes, in RL-04 rounds: two, one of which may just miss; later three. Upgrades don't count, or one round would do.
+function DropshipRules.health(threat: number): number
+	return if threat >= 5 then 2.8 else 1.8
+end
+
+-- ===== hitting it. Its hull is one box.
+local HULL_AT, HULL = V(0, 6.5, 0.3), V(11.5, 7, 28) -- its middle and half its size
+-- How far along from -> to something meets the hull, 0 to 1.
+function DropshipRules.struck(ship: CFrame, from: Vector3, to: Vector3): number?
+	local a = ship:PointToObjectSpace(from) - HULL_AT
+	local way = ship:VectorToObjectSpace(to - from)
+	local enter, leave = 0, 1
+	for _, axis in { "X", "Y", "Z" } do
+		local p, d, half = (a :: any)[axis], (way :: any)[axis], (HULL :: any)[axis]
+		if math.abs(d) < 1e-9 then
+			if math.abs(p) > half then
+				return nil
+			end
+		else
+			local s, e = (-half - p) / d, (half - p) / d
+			enter, leave = math.max(enter, math.min(s, e)), math.min(leave, math.max(s, e))
+		end
+	end
+	return if enter <= leave then enter else nil
+end
+
+-- Studs from a place to the hull.
+function DropshipRules.away(ship: CFrame, at: Vector3): number
+	local p = ship:PointToObjectSpace(at) - HULL_AT
+	return (p - p:Max(-HULL):Min(HULL)).Magnitude
+end
+
+-- ===== shot down, `t` seconds into its visit
+local GRAVITY = 50
+
+-- How it moved then, studs a second.
+function DropshipRules.speed(t: number): Vector3
+	return (DropshipRules.at(t + 0.05).Position - DropshipRules.at(t - 0.05).Position) / 0.1
+end
+
+-- Seconds until it hits, from this high.
+function DropshipRules.fall(high: number): number
+	return 0.45 + math.sqrt(2 * math.max(high, 0) / GRAVITY)
+end
+
+-- Where it is `u` seconds after that hit, on its way down to `spot`, which it reaches after `fall` seconds.
+function DropshipRules.falling(t: number, u: number, fall: number, spot: Vector3): CFrame
+	local at, speed = DropshipRules.at(t), DropshipRules.speed(t)
+	local s = math.clamp(u / fall, 0, 1)
+	local place = at.Position + speed * (s * fall) + (spot - at.Position - speed * fall) * s * s
+	place = V(place.X, math.max(place.Y, spot.Y), place.Z)
+	local far = math.min(fall / 1.6, 1) * s * s -- the longer it falls, the further it rolls over
+	return CFrame.new(place) * at.Rotation * CFrame.Angles(math.rad(-24 * far), math.rad(50 * far), math.rad(-78 * far))
 end
 
 function DropshipRules.squad(threat: number): number

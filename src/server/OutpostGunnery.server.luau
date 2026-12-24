@@ -16,7 +16,10 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local SpreadRules = require(Shared:WaitForChild("Rules"):WaitForChild("SpreadRules"))
-local LoadoutService = require(game:GetService("ServerScriptService"):WaitForChild("Server"):WaitForChild("Services"):WaitForChild("LoadoutService"))
+local Services = game:GetService("ServerScriptService"):WaitForChild("Server"):WaitForChild("Services")
+local LoadoutService = require(Services:WaitForChild("LoadoutService"))
+local RobotSpawner = require(Services:WaitForChild("RobotSpawner"))
+local Dropships = require(Services:WaitForChild("Dropships"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local FireGun = remotes:WaitForChild("FireGun") :: RemoteEvent
 local ReloadGun = remotes:WaitForChild("ReloadGun") :: RemoteEvent
@@ -142,15 +145,8 @@ end
 -- A launcher's round: everything near where it bursts.
 local function burst(player: Player, at: Vector3, damage: number, radius: number)
 	Net.fireAll("Blast", at)
-	for _, robot in activeRobots:GetChildren() do
-		local target, root = robot:FindFirstChildOfClass("Humanoid"), robot:FindFirstChild("HumanoidRootPart")
-		if target and target.Health > 0 and root and root:IsA("BasePart") then
-			local share = Arsenal.burst(damage, (root.Position - at).Magnitude, radius)
-			if share > 0 then
-				hurt(player, target, share)
-			end
-		end
-	end
+	RobotSpawner.blast(player, at, damage, radius)
+	Dropships.blast(player, at, 1, radius)
 end
 
 FireGun.OnServerEvent:Connect(function(player: Player, direction: any, aiming: any)
@@ -191,7 +187,13 @@ FireGun.OnServerEvent:Connect(function(player: Player, direction: any, aiming: a
 		while t < PROJECTILE_MAX_FLIGHT_TIME do
 			local nextPos = pos + vel * dt
 			local result = Workspace:Raycast(pos, nextPos - pos, params)
-			if result then
+			local hull = Dropships.struck(pos, if result then result.Position else nextPos)
+			if hull then -- only a round that bursts does anything to it
+				if gun.blast then
+					burst(player, hull, damage, gun.blast)
+				end
+				return
+			elseif result then
 				local target = findHumanoid(result.Instance)
 				if gun.blast then
 					burst(player, result.Position, damage, gun.blast)

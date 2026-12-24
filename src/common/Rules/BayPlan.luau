@@ -2,8 +2,9 @@
 -- Coordinates relative to the imported Long Watch deck. Keep display art and walkable space together.
 local Bay = {
 	rows = { -1.7, 4.8, 11.3, 17.8 },
-	display = 46,
-	demo = 34.8,
+	display = 54,
+	demo = 37.5,
+	extension = 8,
 	map = Vector3.new(-16, 0, 15),
 }
 local V = Vector3.new
@@ -47,6 +48,54 @@ function Bay.apply(ship: Model)
 		local endPoint = V(tip.X,3.2,tip.Z)
 		local axis = cf.ZVector
 		return endPoint + axis*((side*5.6-tip.X)/axis.X), endPoint
+	end
+	-- Add one full deck tile behind the displays. Stretch panels only along
+	-- ship X (local Y on the overhead meshes). Keep the entrance fixed.
+	local extra = Bay.extension
+	for _,p in ship:GetDescendants() do
+		if not p:IsA("BasePart") then continue end
+		local at = origin:PointToObjectSpace(p.Position)
+		if at.X < 31 or at.X > 53 then continue end
+		local group = p.Parent.Name
+		local function extend(start: number, span: number, axis: Vector3)
+			local scale = extra/span
+			p.Size += p.Size * axis * scale
+			position(p,at+V((at.X-start)*scale,0,0))
+		end
+		if group=="Bay_Shell_Structure" then
+			if p.Name:match("^Deck_") and at.X>45 then
+				local tile = p:Clone()
+				position(tile,at+V(extra,0,0))
+				tile.Parent = p.Parent
+			elseif p.Name:match("^Wall_Panel") then
+				if at.Y>10 then
+					extend(31,19,Vector3.yAxis)
+				elseif math.abs(at.Z-8)>12 then
+					extend(29.6,27.2,Vector3.xAxis)
+				else
+					position(p,at+V(extra,0,0))
+				end
+			elseif p.Name=="Ceiling_Lamp_Plate" then
+				extend(29,22,Vector3.xAxis)
+			end
+		elseif group=="Emissive_Trim" and p.Name=="Lamp_Tube_Lamp" then
+			extend(29,22,Vector3.xAxis)
+		elseif group=="RoomLights" then
+			position(p,at+V(extra/2,0,0))
+		elseif group=="OuterShell" then
+			if at.X>51 then
+				position(p,at+V(extra,0,0))
+			elseif at.X>40 then
+				p.Size += V(extra,0,0)
+				position(p,at+V(extra/2,0,0))
+			end
+		elseif group=="Collision" then
+			if p.Name=="BayWall" and at.X>49 then
+				position(p,at+V(extra,0,0))
+			elseif p.Name=="BayWall" or p.Name=="BayDeck" or p.Name=="BayCeiling" then
+				extend(29,22,Vector3.xAxis)
+			end
+		end
 	end
 	local stands: {BasePart} = {}
 	local tableBase = Instance.new("Part")

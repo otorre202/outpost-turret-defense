@@ -8,9 +8,9 @@ local Debris = {}
 
 local MOST = 70 -- groups lying around at once; the oldest goes first
 local GRAVITY = -52
-local SINK = 1.4 -- seconds
+local SINK = 1.4 -- seconds; a hull takes longer
 
-type Group = { parts: { BasePart }, rel: { CFrame }, at: CFrame, speed: Vector3, spin: Vector3, half: number, age: number, life: number, still: boolean, bounced: boolean }
+type Group = { parts: { BasePart }, rel: { CFrame }, at: CFrame, speed: Vector3, spin: Vector3, half: number, sink: number, age: number, life: number, still: boolean, bounced: boolean }
 local groups: { Group } = {}
 local folder = Instance.new("Folder")
 folder.Name = "Debris"
@@ -44,7 +44,7 @@ local function step(g: Group, dt: number)
 			end
 		end
 	end
-	local sunk = math.clamp((g.age - g.life) / SINK, 0, 1)
+	local sunk = math.clamp((g.age - g.life) / g.sink, 0, 1)
 	for i, p in g.parts do
 		p.CFrame = (g.at - Vector3.new(0, sunk * sunk * (g.half * 2 + 1), 0)) * g.rel[i]
 	end
@@ -63,13 +63,14 @@ function Debris.throw(parts: { BasePart }, speed: Vector3, spin: Vector3, life: 
 		p.Parent = folder
 	end
 	local s = main.Size
-	table.insert(groups, { parts = table.clone(parts), rel = rel, at = at, speed = speed, spin = spin, half = math.min(s.X, s.Y, s.Z) / 2, age = 0, life = life, still = false, bounced = false })
+	local half = math.min(s.X, s.Y, s.Z) / 2
+	table.insert(groups, { parts = table.clone(parts), rel = rel, at = at, speed = speed, spin = spin, half = half, sink = math.max(SINK, half * 0.7), age = 0, life = life, still = false, bounced = false })
 end
 
 RunService.Heartbeat:Connect(function(dt)
 	for i = #groups, 1, -1 do
 		step(groups[i], math.min(dt, 0.05))
-		if groups[i].age > groups[i].life + SINK then
+		if groups[i].age > groups[i].life + groups[i].sink then
 			drop(i)
 		end
 	end

@@ -1,16 +1,30 @@
 --!strict
 -- The enemy's dropships. One at a time comes to a landing field (parts tagged LandingField) and drops its squad.
--- Clients draw it (Outpost/Dropship.client) from a folder in Workspace.EnemyAir: Field (where), Clock (seconds since it was called).
--- Here it is only a floor and two ramps the troopers walk off. It can't be hurt yet: that comes with the SAM site.
+-- Clients draw it (Outpost/Dropship.client) from a model in Workspace.EnemyAir: Field (where), Born (server time it was called; moves on
+-- with every pause), Health (its share left). Shot down: Spot (where it will hit), Fall (seconds until it does), Down (when, seconds
+-- into its visit). Here it is only a box to shoot at, a floor, and two ramps the troopers walk off.
+-- Only what bursts hurts it (Dropships.blast): the RL-04, and the SAM site when that comes. Whoever is still aboard goes down with it.
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
-local Rules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("DropshipRules"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Net"))
+local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
+local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("DropshipRules"))
+local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
 
 local Dropships = {}
+Dropships.onLost = nil :: ((by: Player) -> ())? -- PhaseService pays for it
 
-type Ship = { model: Folder, at: CFrame, t: number, told: number, squad: number, off: number, floor: { BasePart } }
+local DRIFT = 110 -- studs it can still cover on the way down
+local CLEAR = 34 -- never this close to a player
+
+type Ship = {
+	model: Model, at: CFrame, t: number, ticked: number, born: number, squad: number, off: number, floor: { BasePart },
+	health: number, most: number, down: { by: Player, spot: Vector3, over: number, hit: boolean }?, -- over: when it hits the ground
+}
 export type Step = (from: Vector3, to: Vector3) -> () -- a trooper leaves: from the bay, down the ramp to here
 
 local ship: Ship? = nil
@@ -25,8 +39,20 @@ local function floor(at: CFrame, size: Vector3, parent: Instance): BasePart
 	return p
 end
 
+-- Seconds into its visit, right now: a tick is a fifth of a second, and it can do 20 studs in that.
+local function clock(s: Ship): number
+	return s.t + math.clamp(Workspace:GetServerTimeNow() - s.ticked, 0, 0.3)
+end
+
+local function clearFloor(s: Ship)
+	for _, p in s.floor do
+		p:Destroy()
+	end
+	table.clear(s.floor)
+end
+
 -- Sends one with this many aboard. Returns the lane it is bound for, or nil if one is still here.
-function Dropships.call(squad: number): string?
+function Dropships.call(squad: number, threat: number): string?
 	local fields = CollectionService:GetTagged("LandingField")
 	if ship or #fields == 0 then
 		return nil
@@ -41,13 +67,75 @@ function Dropships.call(squad: number): string?
 		air = Instance.new("Folder")
 		air.Name, air.Parent = "EnemyAir", Workspace
 	end
-	local model = Instance.new("Folder")
+	local model, now, health = Instance.new("Model"), Workspace:GetServerTimeNow(), Rules.health(threat)
 	model.Name = "Dropship"
 	model:SetAttribute("Field", field.Position)
-	model:SetAttribute("Clock", 0)
+	model:SetAttribute("Born", now)
+	model:SetAttribute("Health", 1)
 	model.Parent = air
-	ship = { model = model, at = CFrame.new(field.Position), t = 0, told = 0, squad = squad, off = 0, floor = {} }
+	ship = { model = model, at = CFrame.new(field.Position), t = 0, ticked = now, born = now, squad = squad, off = 0, floor = {}, health = health, most = health }
 	return field:GetAttribute("Lane")
+end
+
+-- ===== shooting at it
+-- Where something on its way from -> to meets the hull.
+function Dropships.struck(from: Vector3, to: Vector3): Vector3?
+	local s = ship
+	local share = if s and not s.down then Rules.struck(s.at * Rules.at(clock(s)), from, to) else nil
+	return if share then from:Lerp(to, share) else nil
+end
+
+-- Where it comes down: on along its way, but not on top of anybody.
+local function spotFor(s: Ship, t: number): (Vector3, number)
+	local from = s.at * Rules.at(t).Position
+	local params = RaycastParams.new()
+	params.FilterType, params.FilterDescendantsInstances, params.IgnoreWater = Enum.RaycastFilterType.Include, { Workspace.Terrain }, false
+	local function land(at: Vector3): Vector3
+		local hit = Workspace:Raycast(Vector3.new(at.X, 300, at.Z), Vector3.new(0, -400, 0), params)
+		return Vector3.new(at.X, if hit then hit.Position.Y else 0, at.Z)
+	end
+	local drift = Rules.speed(t) * Vector3.new(1, 0, 1) * Rules.fall(from.Y - s.at.Y) * 0.7
+	local at = from + (if drift.Magnitude > DRIFT then drift.Unit * DRIFT else drift)
+	if from.Y - s.at.Y > 6 then -- on the ground it goes up where it stands
+		for _, player in Players:GetPlayers() do
+			local char = player.Character
+			local off = if char then (at - char:GetPivot().Position) * Vector3.new(1, 0, 1) else Vector3.zero
+			if char and off.Magnitude < CLEAR then
+				at += (if off.Magnitude > 1 then off.Unit else Vector3.xAxis) * (CLEAR - off.Magnitude)
+			end
+		end
+	end
+	local spot = land(at)
+	return spot, Rules.fall(from.Y - spot.Y)
+end
+
+-- Something burst at `at`: the ship takes its share. rounds: how many of the RL-04's it is worth.
+function Dropships.blast(by: Player, at: Vector3, rounds: number, radius: number)
+	local s = ship
+	if not s or s.down then
+		return
+	end
+	local t = clock(s)
+	local share = Arsenal.burst(rounds, Rules.away(s.at * Rules.at(t), at), radius)
+	if share <= 0 then
+		return
+	end
+	s.health = math.max(0, s.health - share)
+	s.model:SetAttribute("Health", s.health / s.most)
+	Net.fireClient(by, "HitConfirmed", s.model)
+	Net.fireClient(by, "EnemyDamaged", "Dropship", s.health, s.most, share)
+	if s.health > 0 then
+		return
+	end
+	local spot, fall = spotFor(s, t)
+	s.down = { by = by, spot = spot, over = t + fall, hit = false }
+	clearFloor(s)
+	s.model:SetAttribute("Spot", spot)
+	s.model:SetAttribute("Fall", fall)
+	s.model:SetAttribute("Down", t) -- last: the clients wait for this one
+	if Dropships.onLost then
+		Dropships.onLost(by)
+	end
 end
 
 -- dt: unpaused seconds.
@@ -57,9 +145,21 @@ function Dropships.tick(dt: number, step: Step)
 		return
 	end
 	s.t += dt
-	if s.t - s.told >= 0.5 then
-		s.told = s.t
-		s.model:SetAttribute("Clock", s.t)
+	s.ticked = Workspace:GetServerTimeNow()
+	if math.abs(s.ticked - s.t - s.born) > 0.05 then -- there was a pause
+		s.born = s.ticked - s.t
+		s.model:SetAttribute("Born", s.born)
+	end
+	local down = s.down
+	if down then
+		if not down.hit and s.t >= down.over then
+			down.hit = true
+			RobotSpawner.blast(down.by, down.spot, Rules.CRUSH, Rules.CRASH)
+		elseif s.t >= down.over + 2 then -- the clients keep the pieces
+			s.model:Destroy()
+			ship = nil
+		end
+		return
 	end
 	local keel = s.at * Rules.at(Rules.LANDED)
 	if #s.floor == 0 and s.t >= Rules.LANDED and s.t < Rules.LEAVES then
@@ -78,11 +178,8 @@ function Dropships.tick(dt: number, step: Step)
 		local aside = (math.random() - 0.5) * 5
 		step(keel * Vector3.new(side * 4, Rules.FLOOR, aside), keel * Vector3.new(side * 19, -Rules.HOVER, aside * 1.6))
 	end
-	if s.t >= Rules.LEAVES and #s.floor > 0 then
-		for _, p in s.floor do
-			p:Destroy()
-		end
-		table.clear(s.floor)
+	if s.t >= Rules.LEAVES then
+		clearFloor(s)
 	end
 	if s.t >= Rules.TOTAL then
 		s.model:Destroy()

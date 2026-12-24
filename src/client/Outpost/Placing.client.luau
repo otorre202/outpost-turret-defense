@@ -16,6 +16,7 @@ local TurretLook = require(Shared:WaitForChild("TurretLook"))
 local TurretSpot = require(Shared:WaitForChild("TurretSpot"))
 local Shield = require(script.Parent:WaitForChild("Shield"))
 local ShieldRules = require(Shared.Rules:WaitForChild("ShieldRules"))
+local TurretSlots = require(script.Parent:WaitForChild("TurretSlots"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 
 local player = Players.LocalPlayer
@@ -29,17 +30,9 @@ local open, place, cancel
 local kind = "MG" -- what is being placed (TurretRules.KINDS)
 local turned = 0
 
-local callRow = H.new("Frame", "Calls", gui, "Layout", { AutomaticSize = Enum.AutomaticSize.XY })
-H.list(callRow, false, 8)
-type Call = { button: GuiObject, word: TextLabel, text: string }
-local calls: { [string]: Call } = {}
-for i, info in { { "MG", "Turret", "crosshairs", Enum.KeyCode.T, Enum.KeyCode.DPadLeft }, { "Mortar", "Mortar", "cube", Enum.KeyCode.G, Enum.KeyCode.DPadUp }, { "Shield", "Shield", "shield-check", Enum.KeyCode.B, Enum.KeyCode.DPadRight } } :: { { any } } do
-	local button, _, word = H.button(callRow, info[2], { text = info[2], icon = info[3], tag = "GlassButton", height = 44, order = i, key = info[4], gamepad = info[5], onPress = function()
-		open(info[1])
-	end })
-	button.Visible = false
-	calls[info[1]] = { button = button, word = word, text = info[2] }
-end
+local showSlots = TurretSlots.new(gui, function(name)
+	open(name)
+end)
 local row = H.new("Frame", "Placing", gui, "Layout", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -20), AutomaticSize = Enum.AutomaticSize.XY, Visible = false })
 local list = H.list(row, false, 8)
 list.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -56,12 +49,10 @@ end })
 H.button(buttons, "Cancel", { text = "Cancel", icon = "x", tag = "QuietButton", height = 52, order = 3, key = Enum.KeyCode.T, gamepad = Enum.KeyCode.ButtonB, onPress = function()
 	cancel()
 end })
-local callScale, rowScale = Instance.new("UIScale"), Instance.new("UIScale")
-callScale.Parent, rowScale.Parent = callRow, row
+local rowScale = Instance.new("UIScale")
+rowScale.Parent = row
 local function fit()
-	local scale = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize)
-	callScale.Scale, rowScale.Scale = scale, scale
-	callRow.Position = UDim2.fromOffset(16, 62)
+	rowScale.Scale = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize)
 end
 (Workspace.CurrentCamera :: Camera):GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 fit()
@@ -157,7 +148,7 @@ local function follow()
 			b.Color = ColorSequence.new(color)
 		end
 	end
-	TurretLook.pose(ghost, at, 1, if kind == "MG" then 25 * math.sin(os.clock() * 1.6) else 0, if kind == "MG" then 0 else TurretLook.REST, { 0, 0 })
+	TurretLook.pose(ghost, at, 1, if kind == "MG" or kind == "Sam" then 25 * math.sin(os.clock() * 1.6) else 0, if kind == "MG" then 0 else TurretLook.REST, { 0, 0, 0, 0 })
 	slice.CFrame, dome.CFrame = at, CFrame.new(at.Position)
 	ghost.model.Parent = camera
 end
@@ -182,7 +173,7 @@ function open(name: string)
 	ghost = ghosts[name]
 	edge.Parent, slice.Parent = ghost.model, ghost.model
 	for _, b in lines do
-		b.Enabled = name == "MG" -- a mortar reaches all round, and a shield shows its dome
+		b.Enabled = name == "MG" -- the mortar and the SAM site reach all round, and a shield shows its dome
 	end
 	turned, checked = 0, 0
 	player:SetAttribute("Placing", true)
@@ -203,13 +194,10 @@ local function show()
 		return
 	end
 	row.Visible = placing
-	for name, it in calls do
-		local wait = player:GetAttribute(TurretRules.KINDS[name].wait)
-		it.button.Visible = not placing and typeof(wait) == "number" and player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Downed") and not player:GetAttribute("Mortar") and not state:GetAttribute("Paused")
-		it.word.Text = if typeof(wait) == "number" and wait > 0 then `{it.text} in {math.ceil(wait)}` else it.text
-	end
+	-- while you are down there, whether or not one is ready
+	showSlots(not placing and player:GetAttribute("Haul") ~= nil and player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Downed") and not player:GetAttribute("Mortar") and not state:GetAttribute("Paused"))
 end
-for _, name in { "TurretWait", "MortarWait", "ShieldWait", "Aboard", "Dropping", "Downed", "Placing", "Mortar" } do
+for _, name in { "Haul", "Aboard", "Dropping", "Downed", "Placing", "Mortar" } do
 	player:GetAttributeChangedSignal(name):Connect(show)
 end
 state:GetAttributeChangedSignal("Paused"):Connect(show)

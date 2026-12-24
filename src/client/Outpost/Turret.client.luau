@@ -9,19 +9,23 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local TurretRules = require(Shared:WaitForChild("Rules"):WaitForChild("TurretRules"))
 local MortarRules = require(Shared.Rules:WaitForChild("MortarRules"))
+local SamRules = require(Shared.Rules:WaitForChild("SamRules"))
+local DropshipRules = require(Shared.Rules:WaitForChild("DropshipRules"))
 local TurretLook = require(Shared:WaitForChild("TurretLook"))
 local Debris = require(script.Parent:WaitForChild("Debris"))
 local jolt = require(script.Parent:WaitForChild("Jolt"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local Shield = require(script.Parent:WaitForChild("Shield"))
+local missile = require(script.Parent:WaitForChild("Missile"))
 
+local EMPTY = Color3.fromRGB(14, 30, 34) -- plasma glass without power
 local CYAN, HEAT = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60)
 local DROP, SEEN = 260, 1 -- studs up, and seconds before the hit, when the pod comes into view
 local BLOW = 0.3 -- seconds after the hit: the pod bursts and the turret unfolds
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 
 type Turret = {
-	model: Model, look: TurretLook.Look, at: CFrame, born: number, last: number, yaw: number, pitch: number, kicks: { number }, dead: number?, lost: number, loose: { { any } }, rest: { { any } }, arcs: ((boolean) -> ())?, dome: ((number, boolean, number) -> ())?,
+	model: Model, look: TurretLook.Look, at: CFrame, born: number, last: number, yaw: number, pitch: number, kicks: { number }, locked: boolean, dead: number?, lost: number, loose: { { any } }, rest: { { any } }, arcs: ((boolean) -> ())?, dome: ((number, boolean, number) -> ())?,
 	rig: BasePart, sight: Beam, spot: { Beam }, spotLight: PointLight, muzzles: { Attachment }, flash: PointLight, dust: ParticleEmitter, sparks: ParticleEmitter, smoke: ParticleEmitter, fire: ParticleEmitter,
 }
 local turrets: { [Model]: Turret } = {}
@@ -100,7 +104,7 @@ local function add(model: Instance)
 
 	look.model.Parent = Workspace
 	turrets[model] = {
-		model = model, look = look, at = at, born = born, last = Workspace:GetServerTimeNow() - born, yaw = 0, pitch = 0, kicks = { 0, 0 }, dead = nil, lost = 0, loose = loose, rest = rest,
+		model = model, look = look, at = at, born = born, last = Workspace:GetServerTimeNow() - born, yaw = 0, pitch = 0, kicks = { 0, 0, 0, 0 }, locked = false, dead = nil, lost = 0, loose = loose, rest = rest,
 		arcs = if kind == "Shield" then Shield.arcs(look) else nil, dome = if kind == "Shield" then Shield.dome(look.model, at.Position) else nil,
 		rig = rig, sight = sight, spot = spot, spotLight = spotLight, muzzles = muzzles, flash = flash,
 		dust = emitter(base, SMOKE, {
@@ -147,6 +151,21 @@ local function tear(t: Turret, group: { any }, push: number)
 	Debris.throw(parts, (out * (0.5 + math.random() * 0.7) + Vector3.new(0, 0.7 + math.random() * 0.7, 0)) * push * light, Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 18 * light, 5 + math.random() * 2)
 end
 
+-- The enemy ship a SAM site can reach: where the middle of its hull is.
+local function aircraft(from: Vector3): Vector3?
+	local air = Workspace:FindFirstChild("EnemyAir")
+	for _, ship in if air then air:GetChildren() else {} do
+		local field, born = ship:GetAttribute("Field"), ship:GetAttribute("Born")
+		if typeof(field) == "Vector3" and typeof(born) == "number" and not ship:GetAttribute("Down") then
+			local at = CFrame.new(field) * DropshipRules.at(Workspace:GetServerTimeNow() - born) * DropshipRules.HULL_AT
+			if ((at - from) * Vector3.new(1, 0, 1)).Magnitude <= SamRules.RANGE then
+				return at
+			end
+		end
+	end
+	return nil
+end
+
 local function step(t: Turret, dt: number)
 	local now = Workspace:GetServerTimeNow() - t.born
 	local function passed(moment: number): boolean
@@ -188,7 +207,7 @@ local function step(t: Turret, dt: number)
 		t.dead = now
 		for _, p in t.look.parts do -- its power is gone
 			if p.Material == Enum.Material.Neon then
-				p.Material, p.Color = Enum.Material.Glass, Color3.fromRGB(14, 30, 34)
+				p.Material, p.Color = Enum.Material.Glass, EMPTY
 			end
 		end
 		if t.look.ball then
@@ -228,6 +247,27 @@ local function step(t: Turret, dt: number)
 			t.yaw += ((want - t.yaw + 180) % 360 - 180) * math.min(1, dt * 11)
 			t.pitch += (tilt - t.pitch) * math.min(1, dt * 11)
 		end
+	elseif online and t.look.kind == "Sam" then
+		local prey = aircraft(t.at.Position)
+		local want, tilt = 55 * math.sin((now - TurretRules.FALL - TurretRules.RISE) * 0.5), SamRules.IDLE -- looks round the sky
+		if prey then
+			local bearing, away = TurretRules.bearing(t.at, prey)
+			want, tilt = bearing, math.clamp(math.deg(math.atan2(prey.Y - t.at.Position.Y - TurretLook.SAM.Y, math.max(away, 1))), SamRules.LOW, SamRules.HIGH)
+		end
+		if t.locked ~= (prey ~= nil) then
+			t.locked = prey ~= nil
+			if prey then
+				SoundRecipes.play("SamLock", t.at.Position)
+			end
+		end
+		local off = (want - t.yaw + 180) % 360 - 180
+		t.yaw += math.clamp(off * math.min(1, dt * 9), -200 * dt, 200 * dt)
+		t.pitch += (tilt - t.pitch) * math.min(1, dt * 5)
+		local loaded = (t.model:GetAttribute("Rounds") or SamRules.TUBES) :: number
+		for i, tube in t.look.guns do -- a tube glows while it holds a missile
+			local glow = tube[2].part
+			glow.Color = glow.Color:Lerp(if i <= loaded then CYAN else EMPTY, math.min(1, dt * (if i <= loaded then 1.5 else 12)))
+		end
 	elseif online and t.look.kind == "MG" then
 		local aim = t.model:FindFirstChild("Target")
 		local prey = if aim and aim:IsA("ObjectValue") then aim.Value else nil
@@ -256,8 +296,8 @@ local function step(t: Turret, dt: number)
 	t.smoke.Rate = if burning then 26 elseif not t.dead and share < 0.45 then 9 else 0
 	t.fire.Rate = if burning then 22 else 0
 	t.flash.Brightness *= math.exp(-dt * (if t.dead then 5 else 30))
-	for i = 1, 2 do
-		t.kicks[i] *= math.exp(-dt * (if t.look.kind == "Mortar" then 6 else 16))
+	for i in t.kicks do
+		t.kicks[i] *= math.exp(-dt * (if t.look.kind == "Mortar" then 6 elseif t.look.kind == "Sam" then 5 else 16))
 	end
 	t.rig.CFrame = TurretLook.pose(t.look, at, up, t.yaw, t.pitch, t.kicks)
 	if t.dead then
@@ -278,6 +318,18 @@ remotes:WaitForChild("MortarShot").OnClientEvent:Connect(function(model: any)
 	if t then
 		t.kicks[1], t.flash.Color, t.flash.Brightness = 1.1, CYAN, 7
 	end
+end)
+
+remotes:WaitForChild("SamShot").OnClientEvent:Connect(function(model: any, tube: any, to: any, time: any)
+	local t = if typeof(model) == "Instance" then turrets[model] else nil
+	if not t or typeof(to) ~= "Vector3" or typeof(time) ~= "number" or not TurretLook.TUBES[tube] then
+		return
+	end
+	local mouth = t.rig.CFrame * CFrame.new(TurretLook.TUBES[tube] - Vector3.new(0, 0, TurretLook.TUBE))
+	t.kicks[tube], t.flash.Color, t.flash.Brightness = 0.5, CYAN, 8
+	t.dust:Emit(9)
+	SoundRecipes.play("SamFire", mouth.Position)
+	missile(mouth.Position, mouth.LookVector, to, time)
 end)
 
 remotes:WaitForChild("TracerShot").OnClientEvent:Connect(function(shooter: any, origin: Vector3)

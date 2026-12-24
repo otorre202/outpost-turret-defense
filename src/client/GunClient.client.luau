@@ -26,7 +26,7 @@ local KitView = require(RS.Shared:WaitForChild("KitView"))
 local Net = require(RS.Shared:WaitForChild("Net"))
 local Arsenal = require(RS.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local SpreadRules = require(RS.Shared:WaitForChild("Rules"):WaitForChild("SpreadRules"))
-local Marker = require(RS.Shared:WaitForChild("Rules"):WaitForChild("Marker"))
+local AmmoPanel = require(script.Parent:WaitForChild("Outpost"):WaitForChild("AmmoPanel"))
 local UIHelpers = require(RS:WaitForChild("UIHelpers"))
 local state = RS:WaitForChild("GameState")
 local Remotes = RS:WaitForChild("Remotes")
@@ -130,66 +130,15 @@ local function openCrosshair(cone: number, camera: Camera)
 	end
 end
 
--- The drum as a ring of light on the visor: it empties with the shots and fills again while it reloads.
-local DISPLAY = Font.new("rbxasset://fonts/families/Sarpanch.json", Enum.FontWeight.Bold)
-local BODY = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold)
-local FRIENDLY, HEAT = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60)
-local DARK, PALE, MUTED = Color3.fromRGB(8, 17, 29), Color3.fromRGB(239, 245, 249), Color3.fromRGB(172, 195, 210)
-
+local FRIENDLY, HEAT, DARK = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60), Color3.fromRGB(8, 17, 29)
 local float = Instance.new("Frame") -- drifts behind your head like the rest of the HUD (Outpost/Visor)
 float.Name, float.Size, float.BackgroundTransparency, float.Parent = "Float", UDim2.fromScale(1, 1), 1, gunGui
-local ammoPlate = Instance.new("Frame")
-ammoPlate.Name, ammoPlate.Size, ammoPlate.BackgroundTransparency, ammoPlate.Rotation = "Weapon", UDim2.fromOffset(112, 128), 1, -2.5
-ammoPlate.AnchorPoint, ammoPlate.Position = Vector2.new(1, 1), UDim2.new(1, -34, 1, -30)
-ammoPlate.Parent = float
-local function plateText(name: string, text: string, font: Font, size: number, color: Color3, y: number): TextLabel
-	local t = Instance.new("TextLabel")
-	t.Name, t.Text, t.FontFace, t.TextSize, t.TextColor3, t.BackgroundTransparency = name, text, font, size, color, 1
-	t.TextStrokeColor3, t.TextStrokeTransparency = DARK, 0.65 -- readable against snow and sun
-	t.AutomaticSize, t.AnchorPoint, t.Position, t.Parent = Enum.AutomaticSize.XY, Vector2.one / 2, UDim2.new(0.5, 0, 0, y), ammoPlate
-	return t
-end
-local plateScale = Instance.new("UIScale")
-plateScale.Parent = ammoPlate
-local function fitPlate()
-	plateScale.Scale = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize)
-end
-(Workspace.CurrentCamera :: Camera):GetPropertyChangedSignal("ViewportSize"):Connect(fitPlate)
-fitPlate()
-local disc = Instance.new("Frame") -- a shade behind the numbers: the gun's stock passes under them
-disc.Size, disc.Position, disc.AnchorPoint, disc.BackgroundColor3, disc.BackgroundTransparency, disc.ZIndex = UDim2.fromOffset(106, 106), UDim2.fromOffset(56, 54), Vector2.one / 2, DARK, 0.62, 0
-local discCorner = Instance.new("UICorner")
-discCorner.CornerRadius, discCorner.Parent, disc.Parent = UDim.new(1, 0), disc, ammoPlate
-local TICKS = 30
-local ring: { Frame } = {}
-for i = 1, TICKS do -- from the bottom left round to the bottom right, open underneath
-	local a = math.rad(-140 + 280 * (i - 0.5) / TICKS)
-	local tick = Instance.new("Frame")
-	tick.Size, tick.AnchorPoint, tick.BorderSizePixel, tick.Rotation = UDim2.fromOffset(3, 10), Vector2.one / 2, 0, math.deg(a)
-	tick.Position, tick.Parent = UDim2.fromOffset(56 + 48 * math.sin(a), 54 - 48 * math.cos(a)), ammoPlate
-	ring[i] = tick
-end
-local function fillRing(share: number, color: Color3)
-	for i, tick in ring do
-		local lit = i <= math.ceil(share * TICKS - 1e-3)
-		tick.BackgroundColor3, tick.BackgroundTransparency = if lit then color else MUTED, if lit then 0.12 else 0.78
-	end
-end
-local ammoLabel = plateText("Ammo", "50", DISPLAY, 36, PALE, 50)
-local maxLabel = plateText("Max", "/ 50", BODY, 14, MUTED, 76)
--- what you carry, the one in your hands lit
-local belt: { [string]: TextLabel } = {}
-for i, slot in Arsenal.SLOTS do
-	belt[slot] = plateText(slot, "", BODY, 13, MUTED, 116)
-	belt[slot].Position = UDim2.fromOffset(56 + (i - 2) * 46, 118)
-end
+local panel = AmmoPanel.new(float)
 local function showBelt()
-	for slot, label in belt do
-		local id = (player:GetAttribute(slot) :: string?) or Arsenal.START[slot]
-		local held = id == gunId
-		label.Text = Arsenal.GUNS[id].label
-		label.TextColor3, label.TextTransparency = if held then PALE else MUTED, if held then 0 else 0.35
-	end
+	local slots = {}
+	for _, slot in Arsenal.SLOTS do slots[slot] = (player:GetAttribute(slot) :: string?) or Arsenal.START[slot] end
+	panel.carry(slots, gunId)
+	panel.gun(gunId)
 end
 for _, slot in Arsenal.SLOTS do player:GetAttributeChangedSignal(slot):Connect(showBelt) end
 showBelt()
@@ -235,19 +184,14 @@ local function reloading(): boolean return player:GetAttribute("Reloading") == t
 local filling = false
 local updateAmmoLabel: () -> ()
 function updateAmmoLabel()
-	local low = ammo() <= maxAmmo() * 0.2
-	ammoLabel.Text = tostring(ammo())
-	ammoLabel.TextColor3 = if low then HEAT else PALE
-	maxLabel.Text = if reloading() then "RELOADING" elseif low then (if UserInputService.TouchEnabled then "RELOAD" else "RELOAD  R") else "/ " .. maxAmmo()
-	maxLabel.TextColor3 = if reloading() or low then HEAT else MUTED
 	if not reloading() then
-		fillRing(math.clamp(ammo() / math.max(1, maxAmmo()), 0, 1), if low then HEAT else FRIENDLY)
+		panel.count(ammo(), maxAmmo(), ammo() <= maxAmmo() * 0.2)
 	elseif not filling then
 		filling = true
 		task.spawn(function()
 			local from, long = os.clock(), GunneryConfig.GetReloadTime((player:GetAttribute("ReloadLevel") :: number?) or 0) * gun.reload
 			while reloading() do
-				fillRing(math.min(1, (os.clock() - from) / long), HEAT)
+				panel.loading(math.min(1, (os.clock() - from) / long))
 				task.wait()
 			end
 			filling = false
@@ -324,7 +268,7 @@ local function applyInputMode()
 	local armed = aiming and not player:GetAttribute("Placing") -- placing a turret keeps the camera but not the trigger
 	unlockButton.Visible = not aiming and (player:GetAttribute("Aboard") == false or player:GetAttribute("Dropping") == true)
 	crosshair.Visible = aiming
-	ammoPlate.Visible = player:GetAttribute("Aboard") == false and not player:GetAttribute("Placing") and not player:GetAttribute("Mortar")
+	panel.frame.Visible = player:GetAttribute("Aboard") == false and not player:GetAttribute("Placing") and not player:GetAttribute("Mortar")
 	if fireButton then fireButton.Visible = armed end
 	if reloadButton then reloadButton.Visible = armed end
 	if lowButton then lowButton.Visible = armed end

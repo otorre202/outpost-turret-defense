@@ -23,6 +23,7 @@ local REMOTES: { [string]: { unreliable: boolean? } } = {
 	PlaceTurret = {}, -- client -> server: (where: Vector3, facing: radians, a name from TurretRules.KINDS)
 	FireMortar = {}, -- client -> server: (the mortar's Model, where to drop the round: Vector3)
 	MortarShot = {}, -- server -> all: (the mortar's Model, from, speed: Vector3, seconds in the air)
+	SamShot = {}, -- server -> all: (the SAM's Model, which tube, where it hits: Vector3, seconds until then)
 	SetPaused = {},
 	SaveTouch = {}, -- client -> server: ({ button = { x, y } }), where the phone buttons are
 	SaveLook = {}, -- client -> server: ("Blur", "Marks" or "Music", on: boolean)

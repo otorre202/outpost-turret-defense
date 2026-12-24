@@ -1,6 +1,8 @@
 --!strict
--- The motion tracker on your visor: ahead is up. Red: troopers within RANGE, bigger for an elite. Cyan: your partner and your
--- turrets. White diamond: the portal. Partner and portal stay on the rim when they are further away.
+-- The motion tracker on your visor: ahead is up, and the ticks round it turn like a compass. A pulse runs out from you; what it passes
+-- lights up and fades until the next one. Red: troopers within RANGE, bigger for an elite. Red triangle: an enemy ship. Cyan: your
+-- partner and your turrets. White diamond: the portal. Partner, ship and portal stay on the rim when they are further away.
+-- Beside it: how many are near, how close the nearest is, and which way you look (not on a phone).
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,112 +10,165 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
-local Marker = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("Marker"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Marker = require(Shared:WaitForChild("Rules"):WaitForChild("Marker"))
+local DropshipRules = require(Shared.Rules:WaitForChild("DropshipRules"))
+local HudIcons = require(Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
 
 local player = Players.LocalPlayer
 local state = ReplicatedStorage:WaitForChild("GameState")
 local RANGE = 90 -- studs: they open fire at 60
-local RADIUS = 58 -- pixels
-local RED, CYAN, WHITE, DARK = Color3.fromRGB(255, 70, 52), Color3.fromRGB(70, 225, 255), Color3.fromRGB(239, 245, 249), Color3.fromRGB(8, 17, 29)
+local RADIUS = 58 -- HUD units
+local PULSE, RUN = 2.2, 0.9 -- seconds from one to the next, and how long it takes to the rim
+local RED, CYAN, WHITE, DARK, MUTED = Color3.fromRGB(255, 70, 52), Color3.fromRGB(70, 225, 255), Color3.fromRGB(239, 245, 249), Color3.fromRGB(8, 17, 29), Color3.fromRGB(172, 195, 210)
+local DISPLAY = Font.new("rbxasset://fonts/families/Sarpanch.json", Enum.FontWeight.Bold)
+local BODY = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold)
 
 local float = player:WaitForChild("PlayerGui"):WaitForChild("OutpostHUD"):WaitForChild("Root"):WaitForChild("Float") :: Frame
-local dial = Instance.new("Frame")
-dial.Name, dial.Size, dial.BackgroundColor3, dial.BackgroundTransparency, dial.Visible = "Tracker", UDim2.fromOffset(RADIUS * 2, RADIUS * 2), DARK, 0.72, false
-local function round(parent: Instance)
-	local c = Instance.new("UICorner")
-	c.CornerRadius, c.Parent = UDim.new(1, 0), parent
-end
-local function ringOf(parent: Instance, clear: number)
-	local s = Instance.new("UIStroke")
-	s.Color, s.Thickness, s.Transparency, s.Parent = CYAN, 1.5, clear, parent
-end
-round(dial)
-ringOf(dial, 0.55)
-local inner = Instance.new("Frame") -- 60 studs: inside this they shoot
-inner.Size, inner.AnchorPoint, inner.Position, inner.BackgroundTransparency, inner.Parent = UDim2.fromScale(60 / RANGE, 60 / RANGE), Vector2.one / 2, UDim2.fromScale(0.5, 0.5), 1, dial
-round(inner)
-ringOf(inner, 0.82)
-for _, side in { -1, 1 } do -- what you see: about 50 degrees each way
-	local ray = Instance.new("Frame")
-	ray.Size, ray.AnchorPoint, ray.BorderSizePixel = UDim2.fromOffset(1, RADIUS * 0.94), Vector2.one / 2, 0
-	local a = math.rad(50) * side
-	ray.Position, ray.Rotation = UDim2.fromOffset(RADIUS + math.sin(a) * RADIUS * 0.47, RADIUS - math.cos(a) * RADIUS * 0.47), math.deg(a)
-	ray.BackgroundColor3, ray.BackgroundTransparency, ray.Parent = CYAN, 0.82, dial
-end
-local me = Instance.new("Frame")
-me.Size, me.AnchorPoint, me.Position, me.BackgroundColor3, me.BorderSizePixel, me.Parent = UDim2.fromOffset(5, 5), Vector2.one / 2, UDim2.fromScale(0.5, 0.5), WHITE, 0, dial
-round(me)
-dial.Parent = float
+local panel = Instance.new("Frame")
+panel.Name, panel.Size, panel.BackgroundTransparency, panel.Visible, panel.Parent = "Tracker", UDim2.fromOffset(276, 142), 1, false, float
 local scale = Instance.new("UIScale")
-scale.Parent = dial
+scale.Parent = panel
 
--- bottom left; on touch the thumbstick is there, so it goes under the Turret button
+-- ===== the dial
+local middle = Vector2.one / 2
+local function circle(parent: Instance, size: UDim2, thick: number, clear: number): (Frame, UIStroke)
+	local f, corner, line = Instance.new("Frame"), Instance.new("UICorner"), Instance.new("UIStroke")
+	f.AnchorPoint, f.Position, f.Size, f.BackgroundTransparency, f.Parent = middle, UDim2.fromScale(0.5, 0.5), size, 1, parent
+	corner.CornerRadius, corner.Parent = UDim.new(1, 0), f
+	line.Color, line.Thickness, line.Transparency, line.Parent = CYAN, thick, clear, f
+	return f, line
+end
+local dial = circle(panel, UDim2.fromOffset(RADIUS * 2, RADIUS * 2), 2, 0.25)
+dial.Position, dial.BackgroundColor3, dial.BackgroundTransparency = UDim2.fromOffset(78, 72), DARK, 0.5
+circle(dial, UDim2.new(1, 14, 1, 14), 1, 0.7) -- the ticks run between this and the rim
+circle(dial, UDim2.fromScale(60 / RANGE, 60 / RANGE), 1, 0.65) -- 60 studs: inside this they shoot
+circle(dial, UDim2.fromScale(30 / RANGE, 30 / RANGE), 1, 0.82)
+local cone = HudIcons.new("cone", dial, CYAN, 0.35)
+cone.Size = UDim2.fromScale(1, 1)
+local pulse, pulseLine = circle(dial, UDim2.new(), 2, 1)
+local rose = Instance.new("Frame") -- turns with your heading
+rose.AnchorPoint, rose.Position, rose.Size, rose.BackgroundTransparency, rose.Parent = middle, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), 1, dial
+for i = 0, 35 do
+	local tick, a, long = Instance.new("Frame"), math.rad(i * 10), i % 9 == 0
+	tick.AnchorPoint, tick.BorderSizePixel, tick.BackgroundColor3 = middle, 0, if i == 0 then WHITE else CYAN
+	tick.Size, tick.BackgroundTransparency, tick.Rotation = UDim2.fromOffset(if long then 2 else 1, if long then 7 elseif i % 3 == 0 then 5 else 3), if long then 0 else 0.45, i * 10
+	tick.Position, tick.Parent = UDim2.fromOffset(RADIUS + math.sin(a) * (RADIUS + 3.5), RADIUS - math.cos(a) * (RADIUS + 3.5)), rose
+end
+local north = Instance.new("TextLabel")
+north.Text, north.FontFace, north.TextSize, north.TextColor3, north.BackgroundTransparency = "N", DISPLAY, 11, WHITE, 1
+north.AnchorPoint, north.Position, north.Size, north.Parent = middle, UDim2.fromOffset(RADIUS, -14), UDim2.fromOffset(14, 14), rose
+local me = HudIcons.new("arrow", dial, WHITE, 0)
+me.AnchorPoint, me.Position, me.Size, me.ZIndex = middle, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(15, 15), 4
+
+-- ===== the readings
+local function reading(y: number, word: string): TextLabel
+	local small, big = Instance.new("TextLabel"), Instance.new("TextLabel")
+	for t, it in { [small] = { BODY, 13, MUTED, y }, [big] = { DISPLAY, 21, WHITE, y + 13 } } :: { [TextLabel]: { any } } do
+		t.FontFace, t.TextSize, t.TextColor3, t.BackgroundTransparency, t.TextXAlignment = it[1], it[2], it[3], 1, Enum.TextXAlignment.Left
+		t.TextStrokeColor3, t.TextStrokeTransparency = DARK, 0.6
+		t.Position, t.Size, t.Parent = UDim2.fromOffset(162, it[4]), UDim2.fromOffset(110, it[2] + 3), panel
+	end
+	small.Text = word
+	return big
+end
+local contacts, nearest, heading = reading(16, "CONTACTS"), reading(57, "NEAREST"), reading(98, "HEADING")
+
+-- bottom left; on touch the thumbstick is there, so the dial alone hangs under the turret slots
 local function fit()
 	local s = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize)
-	scale.Scale = s
-	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
-		dial.AnchorPoint, dial.Position = Vector2.zero, UDim2.fromOffset(16, 62 + 44 * s + 12)
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	scale.Scale = s * (if touch then 0.8 else 1)
+	for _, t in panel:GetChildren() do
+		if t:IsA("TextLabel") then
+			t.Visible = not touch
+		end
+	end
+	if touch then
+		panel.AnchorPoint, panel.Position = Vector2.zero, UDim2.fromOffset(6, 134)
 	else
-		dial.AnchorPoint, dial.Position = Vector2.new(0, 1), UDim2.new(0, 34, 1, -34)
+		panel.AnchorPoint, panel.Position = Vector2.new(0, 1), UDim2.new(0, 20, 1, -54 * s)
 	end
 end
 (Workspace.CurrentCamera :: Camera):GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fit)
 fit()
 
-local dots: { Frame } = {}
+local dots: { ImageLabel } = {}
 local used = 0
-local function dot(at: Vector2, color: Color3, size: number, turned: boolean, clear: number)
+local beat = 0 -- seconds into this pulse
+-- steady: it doesn't wait for the pulse
+local function dot(at: Vector2, color: Color3, size: number, shape: string, clear: number, steady: boolean?)
 	used += 1
 	local d = dots[used]
 	if not d then
-		d = Instance.new("Frame")
-		d.AnchorPoint, d.BorderSizePixel, d.Parent = Vector2.one / 2, 0, dial
-		round(d)
+		d = HudIcons.new(shape, dial, color, 0)
+		d.AnchorPoint, d.ZIndex = middle, 3
 		dots[used] = d
 	end
-	local corner = d:FindFirstChildOfClass("UICorner") :: UICorner
-	corner.CornerRadius = UDim.new(if turned then 0 else 1, 0)
-	d.Rotation = if turned then 45 else 0
-	d.Position, d.Size, d.BackgroundColor3, d.BackgroundTransparency, d.Visible = UDim2.fromScale(0.5 + at.X / 2, 0.5 + at.Y / 2), UDim2.fromOffset(size, size), color, clear, true
+	local since = (beat - at.Magnitude * RUN) % PULSE -- since the pulse passed it
+	local fresh = if steady then 0 else math.exp(-since * 2.4)
+	HudIcons.show(d, shape)
+	d.Position, d.Size = UDim2.fromScale(0.5 + at.X / 2, 0.5 + at.Y / 2), UDim2.fromOffset(size * (1 + 0.35 * fresh), size * (1 + 0.35 * fresh))
+	d.ImageColor3, d.ImageTransparency, d.Visible = color:Lerp(WHITE, 0.5 * fresh), if steady then clear else 1 - (1 - clear) * (0.75 + 0.25 * fresh), true
 end
 
 RunService.RenderStepped:Connect(function()
 	local camera, char = Workspace.CurrentCamera, player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	dial.Visible = player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Mortar") and camera ~= nil and root ~= nil
-	if not dial.Visible or not (camera and root and root:IsA("BasePart")) then
+	panel.Visible = player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Mortar") and camera ~= nil and root ~= nil
+	if not panel.Visible or not (camera and root and root:IsA("BasePart")) then
 		return
 	end
 	local look, here = camera.CFrame.LookVector, root.Position
+	beat = os.clock() % PULSE
+	local out = math.clamp(beat / RUN, 0, 1)
+	pulse.Size, pulseLine.Transparency = UDim2.fromScale(out, out), 0.3 + 0.7 * out ^ 2
+	local north = math.deg(math.atan2(look.X, -look.Z)) % 360 -- -Z is north
+	rose.Rotation = -north
+	heading.Text = string.format("%03d°", math.floor(north + 0.5) % 360)
+
 	used = 0
+	local count, close = 0, math.huge
 	local robots = Workspace:FindFirstChild("ActiveRobots")
 	for _, robot in if robots then robots:GetChildren() else {} do
 		local body, humanoid = robot:FindFirstChild("HumanoidRootPart"), robot:FindFirstChildOfClass("Humanoid")
 		if body and body:IsA("BasePart") and humanoid and humanoid.Health > 0 then
 			local at, near = Marker.track(look, body.Position - here, RANGE)
 			if near then
-				dot(at, RED, if body.Size.Y > 2.2 then 10 else 7, false, 0.75 * at.Magnitude ^ 3) -- fades in at the rim
+				count += 1
+				close = math.min(close, (body.Position - here).Magnitude)
+				dot(at, RED, if body.Size.Y > 2.2 then 30 else 23, "dot", 0.45 * at.Magnitude ^ 3) -- fades in at the rim
 			end
+		end
+	end
+	contacts.Text, contacts.TextColor3 = tostring(count), if count > 0 then RED else WHITE
+	nearest.Text, nearest.TextColor3 = if count > 0 then `{math.floor(close)} m` else "--", if close < 30 then RED else WHITE
+	local air = Workspace:FindFirstChild("EnemyAir")
+	for _, ship in if air then air:GetChildren() else {} do
+		local field, born = ship:GetAttribute("Field"), ship:GetAttribute("Born")
+		if typeof(field) == "Vector3" and typeof(born) == "number" and not ship:GetAttribute("Down") then
+			local place = field + DropshipRules.at(Workspace:GetServerTimeNow() - born).Position
+			dot((Marker.track(look, place - here, RANGE)), RED, 17, "arrow", if os.clock() % 0.5 < 0.25 then 0 else 0.4, true)
 		end
 	end
 	for _, turret in CollectionService:GetTagged("Turret") do
 		if turret:IsA("Model") then
 			local at, near = Marker.track(look, turret:GetPivot().Position - here, RANGE)
 			if near then
-				dot(at, CYAN, 6, true, 0.1)
+				dot(at, CYAN, 12, "diamond", 0.1, true)
 			end
 		end
 	end
 	for _, other in Players:GetPlayers() do
 		local body = other ~= player and other:GetAttribute("Aboard") == false and other.Character and other.Character:FindFirstChild("HumanoidRootPart")
 		if body and body:IsA("BasePart") then
-			dot((Marker.track(look, body.Position - here, RANGE)), CYAN, 8, false, 0)
+			dot((Marker.track(look, body.Position - here, RANGE)), CYAN, 22, "dot", 0, true)
 		end
 	end
 	local portal = state:GetAttribute("PortalAt")
 	if typeof(portal) == "Vector3" then
-		dot((Marker.track(look, portal - here, RANGE)), WHITE, 7, true, 0)
+		dot((Marker.track(look, portal - here, RANGE)), WHITE, 14, "diamond", 0, true)
 	end
 	for i = used + 1, #dots do
 		dots[i].Visible = false

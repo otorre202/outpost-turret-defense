@@ -1,7 +1,7 @@
 --!strict
 -- The turrets as you see them (the owner's sheets of 2026-12-23). Each falls as a drop pod, its armour opens, four legs swing out
--- to the ground and the head comes up. MG: the MG-02 twin plasma machine gun (the specs' Laser Gun Turret). Mortar: the MT-03.
--- Meshes: Assets.TurretMG02 and TurretMT03 (tests/Tools/TurretBuild). The legs are the same ones.
+-- to the ground and the head comes up. MG: the MG-02 twin plasma machine gun (the specs' Laser Gun Turret). Mortar: the MT-03. Shield: the FF-04. Sam: the AA-01.
+-- Meshes: Assets.TurretMG02, TurretMT03, TurretFF04 and TurretAA01 (tests/Tools/TurretBuild). The legs are the same ones.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -19,17 +19,24 @@ local POD, SINK = 0.62, -0.9 -- the drop pod's scale, and its middle once it is 
 
 -- hip: on the hull. step: how far out from it a foot stands. hinge, flap: where an armour plate hangs, and how long it is.
 -- back: degrees the two rear plates stop at (nil: they go down too). low: studs the head starts down inside. tip: degrees it starts up.
-type Chassis = { pivot: number, hip: Vector3, step: number, hinge: Vector3, flap: number, back: number?, low: number, tip: number }
+-- behind: studs the pivot lies behind the middle.
+type Chassis = { pivot: number, hip: Vector3, step: number, hinge: Vector3, flap: number, back: number?, low: number, tip: number, behind: number? }
 local CHASSIS: { [string]: Chassis } = {
 	MG = { pivot = PIVOT, hip = Vector3.new(0, 2.05, -1.76), step = 1.86, hinge = Vector3.new(0, 0.74, -1.98), flap = 2.15, back = 30, low = 2.4, tip = 80 },
+	Sam = { pivot = 4.1, hip = Vector3.new(0, 2.05, -1.76), step = 1.86, hinge = Vector3.new(0, 0.74, -1.98), flap = 2.15, back = 30, low = 2.9, tip = 20, behind = 0.1 },
 	Mortar = { pivot = 3.7, hip = Vector3.new(0, 1.3, -2.02), step = 2.1, hinge = Vector3.new(0, 1.22, -2.2), flap = 2.12, back = nil, low = 1.5, tip = 45 },
 	Shield = { pivot = 7.35, hip = Vector3.new(0, 1.3, -2.02), step = 2.1, hinge = Vector3.new(0, 1.22, -2.2), flap = 2.12, back = nil, low = 2.4, tip = 0 },
 }
 TurretLook.MORTAR = Vector3.new(0, CHASSIS.Mortar.pivot, 0) -- its pivot, from the ground
+-- the SAM site: the middle of its box, from the pivot; a tube from there (1 to 4) and its length
+local BOX = 0.98
+TurretLook.SAM = Vector3.new(0, CHASSIS.Sam.pivot + BOX, 0) -- from the ground
+TurretLook.TUBES = { Vector3.new(0.43, BOX + 0.38, -0.5), Vector3.new(-0.43, BOX - 0.38, -0.5), Vector3.new(-0.43, BOX + 0.38, -0.5), Vector3.new(0.43, BOX - 0.38, -0.5) }
+TurretLook.TUBE = 1.94
 -- the shield generator: its ball of plasma, and what the lightning jumps to, from the ball
 TurretLook.BALL, TurretLook.TIPS = 0.95, { Vector3.new(1.64, -0.2, 0), Vector3.new(-1.64, -0.2, 0), Vector3.new(0, -1.19, 0) }
 local ARM = Vector3.new(-1.3, 2.9, 0) -- an arm's hinge
-local KITS = { MG = { "TurretMG02" }, Mortar = { "TurretMT03", "TurretMG02" }, Shield = { "TurretFF04", "TurretMT03", "TurretMG02" } } -- the MT-03's base, the MG-02's legs
+local KITS = { MG = { "TurretMG02" }, Mortar = { "TurretMT03", "TurretMG02" }, Shield = { "TurretFF04", "TurretMT03", "TurretMG02" }, Sam = { "TurretAA01", "TurretMG02" } } -- the MT-03's base, the MG-02's legs
 TurretLook.REST = 42 -- degrees its tube points up when nobody aims it
 
 type Piece = { part: BasePart, rel: CFrame, at: CFrame, gone: boolean? }
@@ -66,13 +73,14 @@ function TurretLook.build(kind: string, size: number?, pod: boolean?): Look
 		end
 		error(`no {name} for the {kind}`)
 	end
-	local gun, shield = kind == "MG", kind == "Shield"
+	local gun, shield, sam = kind == "MG", kind == "Shield", kind == "Sam"
+	local slim = gun or sam -- on the MG-02's hull
 	local look: Look = {
-		kind = kind, scale = whole, model = model, parts = parts, pod = {}, hull = if gun then { piece("Hull"), piece("HullGlow") } else { piece("Base"), piece("BaseGlow") }, petals = {}, legs = {}, yoke = if shield then { piece("Core"), piece("CoreGlow"), piece("Glass") } else { piece("Yoke") },
+		kind = kind, scale = whole, model = model, parts = parts, pod = {}, hull = if slim then { piece("Hull"), piece("HullGlow") } else { piece("Base"), piece("BaseGlow") }, petals = {}, legs = {}, yoke = if shield then { piece("Core"), piece("CoreGlow"), piece("Glass") } else { piece("Yoke") },
 		head = if shield then {} else { piece("Cradle"), piece("CradleGlow") }, guns = {}, arms = {}, ball = nil, ground = { 0, 0, 0, 0, 0, 0, 0, 0 }, still = nil, folded = nil,
 	}
 	for i = 1, 4 do
-		look.petals[i] = piece(if gun then "Petal" else "Ramp")
+		look.petals[i] = piece(if slim then "Petal" else "Ramp")
 		look.legs[i] = { thigh = piece("Thigh"), shin = piece("Shin"), foot = piece("Foot") }
 	end
 	if shield then
@@ -82,6 +90,13 @@ function TurretLook.build(kind: string, size: number?, pod: boolean?): Look
 		local ball = Instance.new("Part")
 		ball.Name, ball.Shape, ball.Size, ball.Material, ball.Color, ball.CastShadow = "Ball", Enum.PartType.Ball, Vector3.one * TurretLook.BALL, Enum.Material.Neon, Color3.fromRGB(120, 235, 255), false
 		look.ball = add(ball, 1, CFrame.identity).part
+	elseif sam then
+		for i, side in { -1, 1 } do
+			look.head[2 + i] = piece("Lobe", CFrame.new(side * 0.62, BOX + 1.36, 0.06) * CFrame.Angles(0, if side == 1 then math.pi else 0, 0))
+		end
+		for i, tube in TurretLook.TUBES do
+			look.guns[i] = { piece("Tube", CFrame.new(tube)), piece("TubeGlow", CFrame.new(tube)) }
+		end
 	elseif not gun then
 		local cell = CFrame.new(-1.72, CHASSIS.Mortar.pivot - 0.62, 0.1)
 		table.insert(look.yoke, piece("Cell", cell))
@@ -201,7 +216,8 @@ function TurretLook.pose(look: Look, at: CFrame, up: number, yaw: number, pitch:
 	end
 	local tip = up - 0.5 -- the guns come up pointing at the sky, then swing level, a touch too far
 	local level = smooth(tip / 0.5) + 0.05 * math.sin(math.clamp((tip - 0.3) / 0.2, 0, 1) * math.pi)
-	local head = turn * CFrame.new(0, body.pivot, 0) * CFrame.Angles(math.rad(pitch + body.tip * (1 - level)), 0, 0)
+	local behind = body.behind or 0
+	local head = turn * CFrame.new(0, body.pivot, behind) * CFrame.Angles(math.rad(pitch + body.tip * (1 - level)), 0, 0) * CFrame.new(0, 0, -behind)
 	for _, p in look.head do
 		put(p, head)
 	end
@@ -232,6 +248,8 @@ function TurretLook.loose(look: Look): ({ { Piece } }, { { Piece } })
 		first[2], first[4] = { look.head[5] }, { look.head[8] } -- the shields
 		table.insert(rest, { look.head[3], look.head[4] })
 		table.insert(rest, { look.head[6], look.head[7] })
+	elseif look.kind == "Sam" then
+		first[2], first[4] = { look.head[3] }, { look.head[4] } -- the radar's covers
 	else
 		first[2], first[4] = { look.petals[1] }, { look.petals[4] }
 	end

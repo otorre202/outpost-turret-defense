@@ -197,7 +197,12 @@ local function onHit(prey: Model, damage: number, from: Vector3)
 	if not player or not humanoid or not fighting(player) then
 		return
 	end
+	if prey:FindFirstChildOfClass("ForceField") then return end
 	Net.fireClient(player, "Hurt", from)
+	local armor, spill = RunRules.absorb(player:GetAttribute("SuitArmor") or 0, damage)
+	player:SetAttribute("SuitArmor", armor)
+	if spill <= 0 then return end
+	damage = spill
 	if drill then
 		damage = math.clamp(humanoid.Health - TrainingRules.FLOOR, 0, damage)
 	end
@@ -408,6 +413,7 @@ local function onLanded(player: Player)
 		return
 	end
 	runs[player] = RunRules.newRun()
+	player:SetAttribute("SuitArmor", RunRules.SUIT_ARMOR)
 	TrainingService.event(player, "landed")
 	drill = TrainingService.drill(Players:GetPlayers())
 	state:SetAttribute("Drill", if drill then true else nil)
@@ -496,6 +502,7 @@ function PhaseService:Start()
 	state = ReplicatedStorage:WaitForChild("GameState") :: Folder
 	RobotSpawner.init()
 	Dropships.onLost = onShipLost
+	TurretService.air = Dropships
 	DownService.setup(fighting)
 	endMission()
 

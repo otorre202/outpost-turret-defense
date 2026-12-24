@@ -3,7 +3,7 @@
 -- Clients draw it (Outpost/Dropship.client) from a model in Workspace.EnemyAir: Field (where), Born (server time it was called; moves on
 -- with every pause), Health (its share left). Shot down: Spot (where it will hit), Fall (seconds until it does), Down (when, seconds
 -- into its visit). Here it is only a box to shoot at, a floor, and two ramps the troopers walk off.
--- Only what bursts hurts it (Dropships.blast): the RL-04, and the SAM site when that comes. Whoever is still aboard goes down with it.
+-- Only what bursts hurts it (Dropships.blast): the RL-04 and the SAM site. Whoever is still aboard goes down with it.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -85,6 +85,18 @@ function Dropships.struck(from: Vector3, to: Vector3): Vector3?
 	return if share then from:Lerp(to, share) else nil
 end
 
+-- For the SAM site: where the middle of its hull will be, this many seconds from now, and the RL-04 rounds it can still take.
+-- Nil: nothing up there to shoot at.
+function Dropships.course(): (((ahead: number) -> Vector3)?, number)
+	local s = ship
+	if not s or s.down then
+		return nil, 0
+	end
+	return function(ahead)
+		return s.at * Rules.at(clock(s) + ahead) * Rules.HULL_AT
+	end, s.health
+end
+
 -- Where it comes down: on along its way, but not on top of anybody.
 local function spotFor(s: Ship, t: number): (Vector3, number)
 	local from = s.at * Rules.at(t).Position
@@ -122,8 +134,10 @@ function Dropships.blast(by: Player, at: Vector3, rounds: number, radius: number
 	end
 	s.health = math.max(0, s.health - share)
 	s.model:SetAttribute("Health", s.health / s.most)
-	Net.fireClient(by, "HitConfirmed", s.model)
-	Net.fireClient(by, "EnemyDamaged", "Dropship", s.health, s.most, share)
+	if by.Parent == Players then -- a SAM site outlives whoever called it
+		Net.fireClient(by, "HitConfirmed", s.model)
+		Net.fireClient(by, "EnemyDamaged", "Dropship", s.health, s.most, share)
+	end
 	if s.health > 0 then
 		return
 	end

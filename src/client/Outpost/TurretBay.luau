@@ -1,13 +1,14 @@
 --!strict
 -- The turret bay behind the Turret Workshop's open door. Each turret stands on its own stand, and in front of it a small hologram of
--- the beach shows what it does. What you can call down is solid; the SAM Site is a hologram until it is built
--- (shapes from concept sheet 02). Everything is a function of the clock, so nothing has to be cleaned up.
+-- the beach shows what it does. Everything is a function of the clock, so nothing has to be cleaned up.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Cine = require(Shared:WaitForChild("Rules"):WaitForChild("Cine"))
 local TurretLook = require(Shared:WaitForChild("TurretLook"))
+local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
+local SamRules = require(Shared.Rules:WaitForChild("SamRules"))
 local Ring = require(script.Parent:WaitForChild("Ring"))
 local Shield = require(script.Parent:WaitForChild("Shield"))
 
@@ -88,32 +89,33 @@ function TurretBay.build(ship: Ship)
 		end
 	end
 
-	local function label(z: number, name: string, does: string, ready: boolean)
+	local function label(index: number, name: string, does: string)
+		local station = Plan.stations[index]
+		glow(station.stand * V(-3.3,5.85,0), Color3.fromRGB(238,224,196), 9, 1.65)
 		local plate = Instance.new("Part")
-		plate.Size, plate.CFrame = V(6.3, 2, 0.05), O * CFrame.new(Plan.display - 3.5, 9, z) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(math.rad(-6), 0, 0)
+		plate.Size, plate.CFrame = V(6.3, 2, 0.05), O * Plan.stations[index].stand * CFrame.new(-1, 8.35, 0) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(math.rad(-6), 0, 0)
 		dress(plate, Enum.Material.SmoothPlastic, CYAN, 1)
 		local gui = Instance.new("SurfaceGui")
 		gui.Face, gui.LightInfluence, gui.Brightness, gui.SizingMode, gui.PixelsPerStud, gui.Parent = Enum.NormalId.Front, 0, 1.5, Enum.SurfaceGuiSizingMode.PixelsPerStud, 60, plate
-		for i, row in { { name, 46, CYAN }, { does, 27, WHITE }, { if ready then "READY" else "IN TESTING", 26, if ready then CYAN else Color3.fromRGB(255, 178, 84) } } do
+		for i, row in { { name, 46, CYAN }, { does, 27, WHITE }, { "READY", 26, CYAN } } do
 			local w = ship.word(gui, row[1] :: string, UDim2.fromOffset(0, ({ 0, 54, 90 })[i]), row[2] :: number, row[3] :: Color3)
 			w.TextXAlignment = Enum.TextXAlignment.Center
 		end
 	end
 
 	-- a small round of beach, waist high; returns its middle
-	local function beach(z: number): CFrame
-		-- Split the demos into pairs to keep a center lane from the door.
-		z += math.sign(z-8) * (if math.abs(z-8)<5 then 1.1 else 0.35)
-		ship.collar(CFrame.new(Plan.demo, 0, z), 0.4)
-		local at = CFrame.new(Plan.demo, 2.7, z)
+	local function beach(index: number): CFrame
+		local demo = Plan.stations[index].demo
+		ship.collar(CFrame.new(demo), 0.4)
+		local at = CFrame.new(demo + V(0,2.7,0))
 		put(holo("Holo_Ground", BEACH, Enum.Material.SmoothPlastic, Color3.fromRGB(16, 62, 78), 0.25), at * OUT)
 		put(holo("Holo_Ground", BEACH * 1.01, Enum.Material.ForceField, CYAN, 0), at * OUT)
 		for i = 1, 3 do -- the light that carries it, faint and nested so it has no edge
 			local shine = line(CYAN, 0.9 * i, 0.93)
-			shine(V(Plan.demo, 0.5, z), V(Plan.demo, 2.6, z), 1)
+			shine(demo + V(0, 0.5, 0), demo + V(0, 2.6, 0), 1)
 		end
-		glow(V(Plan.demo, 5.6, z), Color3.fromRGB(220, 240, 255), 6, 1.25)
-		glow(V(Plan.demo, 1.6, z), CYAN, 5, 0.55)
+		glow(demo + V(0, 5.6, 0), Color3.fromRGB(220, 240, 255), 6, 1.25)
+		glow(demo + V(0, 1.6, 0), CYAN, 5, 0.55)
 		return at * CFrame.new(0, 0.06, 0)
 	end
 	-- a spot on a beach: bearing in degrees from the door side, studs out, studs up
@@ -136,14 +138,15 @@ function TurretBay.build(ship: Ship)
 
 	-- ===== 1: the MG-02, twin plasma machine gun. Sweeps, stops on a trooper, shoots =====
 	do
-		local Z = Plan.rows[2]
-		ship.collar(CFrame.new(Plan.display, 0, Z), 0.54)
-		label(Z, "TWIN PLASMA MG", "Sweeps its side and shoots troopers", true)
+		local index = 2
+		local mount = Plan.stations[index].stand
+		ship.collar(mount, 0.54)
+		label(index, "TWIN PLASMA MG", "Sweeps its side and shoots troopers")
 		local full = TurretLook.build("MG", 0.8) -- its feet stay off the next stand
 		full.model.Parent = room
-		local stand = O * CFrame.new(Plan.display, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0)
+		local stand = O * mount * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, math.pi / 2, 0)
 
-		local at = beach(Z)
+		local at = beach(index)
 		local small = TurretLook.build("MG", MINI)
 		for _, p in small.parts do
 			p:ClearAllChildren()
@@ -199,14 +202,15 @@ function TurretBay.build(ship: Ship)
 
 	-- ===== 2: the MT-03 mortar. You mark a spot from above, the round comes down on it =====
 	do
-		local Z = Plan.rows[1]
-		ship.collar(CFrame.new(Plan.display, 0, Z), 0.54)
-		label(Z, "PLASMA MORTAR", "You pick where each round lands", true)
+		local index = 1
+		local mount = Plan.stations[index].stand
+		ship.collar(mount, 0.54)
+		label(index, "PLASMA MORTAR", "You pick where each round lands")
 		local full = TurretLook.build("Mortar", 0.8)
 		full.model.Parent = room
-		local stand = O * CFrame.new(Plan.display, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0)
+		local stand = O * mount * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, math.pi / 2, 0)
 
-		local at = beach(Z)
+		local at = beach(index)
 		local small = TurretLook.build("Mortar", MINI)
 		for _, p in small.parts do
 			p:ClearAllChildren()
@@ -257,15 +261,16 @@ function TurretBay.build(ship: Ship)
 
 	-- ===== 3: the FF-04 Breakwater. Bolts die on its dome, and who walks in burns =====
 	do
-		local Z = Plan.rows[3]
-		ship.collar(CFrame.new(Plan.display, 0, Z), 0.54)
-		label(Z, "FORCE FIELD", "Stops their fire, burns who walks in", true)
+		local index = 3
+		local mount = Plan.stations[index].stand
+		ship.collar(mount, 0.54)
+		label(index, "FORCE FIELD", "Stops their fire, burns who walks in")
 		local full = TurretLook.build("Shield", 0.8)
 		full.model.Parent = room
-		TurretLook.pose(full, O * CFrame.new(Plan.display, 0.7, Z) * CFrame.Angles(0, math.pi / 2, 0), 1, 0, 0, { 0, 0 })
+		TurretLook.pose(full, O * mount * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, math.pi / 2, 0), 1, 0, 0, { 0, 0 })
 		local arcs = Shield.arcs(full)
 
-		local at = beach(Z)
+		local at = beach(index)
 		local small = TurretLook.build("Shield", MINI)
 		for _, p in small.parts do
 			p:ClearAllChildren()
@@ -298,21 +303,26 @@ function TurretBay.build(ship: Ship)
 
 	-- ===== 4: the SAM Site. Follows an aircraft round and brings it down =====
 	do
-		local Z = Plan.rows[4]
-		ship.collar(CFrame.new(Plan.display, 0, Z), 0.54)
-		label(Z, "SAM SITE", "Brings down aircraft", false)
-		local base, cells = holo("Holo_SAM_Base", 1.2, Enum.Material.ForceField, CYAN, 0), holo("Holo_SAM_Box", 1.2, Enum.Material.ForceField, CYAN, 0)
-		local stand = CFrame.new(Plan.display, 0.7, Z)
-		put(base, stand * OUT)
+		local index = 4
+		local mount = Plan.stations[index].stand
+		ship.collar(mount, 0.54)
+		label(index, "SAM SITE", "Brings down aircraft")
+		local full = TurretLook.build("Sam", 0.8)
+		full.model.Parent = room
+		local stand = O * mount * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, math.pi / 2, 0)
 
-		local at = beach(Z)
-		local mBase, mCells = holo("Holo_SAM_Base", MINI * 0.8, Enum.Material.SmoothPlastic, FIGURE_CYAN, 0), holo("Holo_SAM_Box", MINI * 0.8, Enum.Material.SmoothPlastic, FIGURE_CYAN, 0)
-		put(mBase, at * OUT)
+		local at = beach(index)
+		local small = TurretLook.build("Sam", MINI)
+		for _, p in small.parts do
+			p:ClearAllChildren()
+			dress(p, Enum.Material.SmoothPlastic, FIGURE_CYAN, 0)
+		end
+		local facing = at * CFrame.Angles(0, math.pi / 2, 0)
 		local craft = holo("Holo_Dropship", MINI * 1.15, Enum.Material.SmoothPlastic, FIGURE_RED, 0)
 		local lock, trail, smoke = line(CYAN, 0.03, 0.4), { line(FLAME, 0.1, 0.1), line(FLAME, 0.1, 0.1) }, line(FLAME, 0.16, 0.55)
 		local boom, crash = burst(FLAME, 1.1), burst(FLAME, 1.4)
 		local ROUND, FIRE, FLY, DROP = 7.5, 3.6, 1.1, 1.1
-		local MOUNT = at * V(0, 0.42, 0)
+		local MOUNT = at * (TurretLook.SAM * MINI)
 		table.insert(ship.steps, function(t)
 			local r = t % ROUND
 			local side = if math.floor(t / ROUND) % 2 == 0 then 1 else -1
@@ -328,12 +338,16 @@ function TurretBay.build(ship: Ship)
 			put(craft, CFrame.lookAt(here, here + ahead) * CFrame.Angles(math.rad(-50 * down), math.pi, math.rad(-side * 14 + 150 * down * side)), show)
 			smoke(here, path(math.max(0, r - 0.35)) - V(0, 1.65 * math.max(0, down - 0.3) ^ 2, 0), if down > 0 and down < 1 then 1 else 0)
 			-- the box follows it, and goes back to rest once it is down
-			local rest = CFrame.lookAt(Vector3.zero, V(-1, 0.45, 0))
-			local to = CFrame.lookAt(Vector3.zero, here - MOUNT)
-			local track = rest:Lerp(to, Cine.smooth(0.6, 1.8, r) * (1 - Cine.smooth(hitAt + 0.5, hitAt + 1.6, r))) * CFrame.Angles(0, math.pi, 0)
-			local kick = if r > FIRE then math.exp(-(r - FIRE) * 6) else 0
-			put(mCells, CFrame.new(MOUNT) * track * CFrame.new(0, 0, -0.05 * kick))
-			put(cells, stand * CFrame.new(0, 3.1, 0) * track * CFrame.new(0, 0, -0.3 * kick))
+			local bearing, away = TurretRules.bearing(facing, here)
+			local track = Cine.smooth(0.6, 1.8, r) * (1 - Cine.smooth(hitAt + 0.5, hitAt + 1.6, r))
+			local yaw = bearing * track
+			local pitch = SamRules.IDLE + (math.clamp(math.deg(math.atan2(here.Y - MOUNT.Y, away)), SamRules.LOW, SamRules.HIGH) - SamRules.IDLE) * track
+			local function kick(i: number): number
+				local since = r - FIRE - (i - 1) * 0.16
+				return if since > 0 then math.exp(-since * 6) else 0
+			end
+			TurretLook.pose(small, O * facing, 1, yaw, pitch, { 0.1 * kick(1), 0.1 * kick(2), 0, 0 })
+			TurretLook.pose(full, stand, 1, yaw, pitch, { 0.4 * kick(1), 0.4 * kick(2), 0, 0 })
 			lock(MOUNT, here, if r > 1.6 and r < FIRE then (if t % 0.24 < 0.14 then 1 else 0) else 0)
 			for i, fire in trail do -- two missiles, a breath apart
 				local u = (r - FIRE - (i - 1) * 0.16) / (FLY - (i - 1) * 0.16)

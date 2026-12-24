@@ -92,6 +92,11 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9114431677, volume = 1.5, pitch = 0.7, delay = 0.05 }, -- Fire Burst 2, low: plasma going up
 		{ id = 9114034583, volume = 1, pitch = 1, delay = 0.45 }, -- Debris Rain 4
 	},
+	SamLock = { { id = 9117889191, volume = 0.8, pitch = 1.5 } }, -- the arms' lock, higher: it has something
+	SamFire = {
+		{ id = 9120730275, volume = 1.7, pitch = 1.15 }, -- Whoosh Impact 1: out of the tube
+		{ id = 9114428742, volume = 1.9, pitch = 1.3, delay = 0.05 }, -- Fireball Burning Whoosh By 1: and away
+	},
 	ShieldUp = {
 		{ id = 9114344096, volume = 1.6, pitch = 1.35 }, -- Energy Presence 6, quicker: the dome opens
 		{ id = 9117889191, volume = 1, pitch = 0.7 }, -- the arms lock

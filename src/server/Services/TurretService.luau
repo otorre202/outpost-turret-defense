@@ -4,7 +4,8 @@
 -- body; clients draw the rest (Outpost/Turret.client) from its attributes: Born (server time), Health, MaxHealth, Dead, and Target.
 -- Attributes too: Kind (TurretRules.KINDS), and on a mortar AimAt (where its tube points) and ReadyAt (server time).
 -- On a shield generator, Dome while its dome is up (Domes, EnemyFire).
--- Player attributes TurretWait, MortarWait and ShieldWait: 0 = you can call one, more = seconds until you can again, nil = not now (yours is standing, or it was the only one).
+-- On a SAM site, Rounds: the missiles in its tubes. Owner: the UserId of who called it (TurretSlots).
+-- Player attributes TurretWait, MortarWait, ShieldWait and SamWait: 0 = you can call one, more = seconds until you can again, nil = not now (yours is standing, or it was the only one).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -13,6 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local TurretRules = require(Shared:WaitForChild("Rules"):WaitForChild("TurretRules"))
 local MortarRules = require(Shared.Rules:WaitForChild("MortarRules"))
+local SamRules = require(Shared.Rules:WaitForChild("SamRules"))
 local ShieldRules = require(Shared.Rules:WaitForChild("ShieldRules"))
 local Timing = require(Shared.Rules:WaitForChild("Timing"))
 local TurretLook = require(Shared:WaitForChild("TurretLook"))
@@ -21,6 +23,8 @@ local Domes = require(Shared:WaitForChild("Domes"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 
 local TurretService = {}
+-- What a SAM site shoots at: Dropships. PhaseService hands it over, because Dropships needs RobotSpawner, and that needs this.
+TurretService.air = nil :: { course: () -> (((number) -> Vector3)?, number), blast: (Player, Vector3, number, number) -> () }?
 
 local BOLT_SPEED = 550
 local CRUSH = 5 -- studs: robots this close to the pod when it lands
@@ -79,6 +83,61 @@ local function clearShot(from: Vector3, robot: Model): boolean
 	return Workspace:Raycast(from, (chest(robot) - from) * 0.95, params) == nil
 end
 
+-- Unpaused seconds, whatever becomes of the turret meanwhile. False: the mission is over.
+local function inFlight(time: number): boolean
+	local mine = round
+	return (Timing.activeWait(time, function()
+		return round ~= mine
+	end, function()
+		return state:GetAttribute("Paused") == true
+	end))
+end
+
+-- The SAM site: one missile after another while a ship is in range.
+local function guard(t: Turret)
+	local rounds, load, lock, flying = SamRules.TUBES, 0, SamRules.LOCK, 0
+	while true do
+		local alive, dt = wait(t, 0.1)
+		if not alive then
+			return
+		end
+		load = if rounds < SamRules.TUBES then load + dt else 0
+		if load >= SamRules.RELOAD then
+			load -= SamRules.RELOAD
+			rounds += 1
+			t.model:SetAttribute("Rounds", rounds)
+		end
+		local from = t.at.Position + Vector3.new(0, TurretLook.SAM.Y, 0)
+		local air = TurretService.air
+		local course, health = nil, 0
+		if air then
+			course, health = air.course()
+		end
+		if not course or ((course(0) - from) * Vector3.new(1, 0, 1)).Magnitude > SamRules.RANGE then
+			lock = SamRules.LOCK
+			continue
+		end
+		lock -= dt
+		if lock > 0 or rounds == 0 or flying * SamRules.WORTH >= health then -- those on their way will do
+			continue
+		end
+		lock = SamRules.EVERY
+		local meet, time = SamRules.meet(from, course)
+		local at = meet - (meet - from).Unit * 6 -- on its near side
+		Net.fireAll("SamShot", t.model, rounds, at, time)
+		rounds -= 1
+		flying += 1
+		t.model:SetAttribute("Rounds", rounds)
+		task.spawn(function()
+			local landed = inFlight(time)
+			flying -= 1
+			if landed then
+				(air :: any).blast(t.owner, at, SamRules.WORTH, SamRules.SPLASH)
+			end
+		end)
+	end
+end
+
 local function watch(t: Turret)
 	if not wait(t, TurretRules.FALL) then
 		return
@@ -106,6 +165,10 @@ local function watch(t: Turret)
 				end
 			end
 		end
+		return
+	end
+	if t.kind == "Sam" then
+		guard(t)
 		return
 	end
 	local aim = Instance.new("ObjectValue")
@@ -168,13 +231,7 @@ function TurretService.fire(player: Player, model: Model, spot: Vector3)
 	end
 	local from, speed, time = MortarRules.solve(t.at.Position + Vector3.new(0, TurretLook.MORTAR.Y, 0), at)
 	Net.fireAll("MortarShot", model, from, speed, time)
-	local mine = round
-	local landed = Timing.activeWait(time, function() -- it lands even if the mortar is lost meanwhile
-		return round ~= mine
-	end, function()
-		return state:GetAttribute("Paused") == true
-	end)
-	if landed then
+	if inFlight(time) then -- it lands even if the mortar is lost meanwhile
 		for _, robot in robots() do
 			local damage = MortarRules.damage((chest(robot) - at).Magnitude)
 			if damage > 0 then
@@ -231,6 +288,8 @@ function TurretService.call(player: Player, at: CFrame, kind: string)
 	body.Parent = model
 	model.Name, model.PrimaryPart = "Turret", body
 	model:SetAttribute("Kind", kind)
+	model:SetAttribute("Owner", player.UserId)
+	model:SetAttribute("Rounds", if kind == "Sam" then SamRules.TUBES else nil)
 	model:SetAttribute("Born", Workspace:GetServerTimeNow())
 	model:SetAttribute("Health", health)
 	model:SetAttribute("MaxHealth", health)

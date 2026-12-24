@@ -11,6 +11,16 @@ return function(Shared: any)
 	end
 
 	return {
+		["suit armor absorbs once and passes through only excess damage"] = function(t)
+			local remaining, damage = RunRules.absorb(RunRules.SUIT_ARMOR, 9)
+			t.eq(remaining, 16)
+			t.eq(damage, 0)
+			remaining, damage = RunRules.absorb(remaining, 20)
+			t.eq(remaining, 0)
+			t.eq(damage, 4)
+			t.eq(select(2, RunRules.absorb(0, 15)), 15)
+			t.eq(select(2, RunRules.absorb(10, 10)), 0)
+		end,
 		["threat starts at 1, rises every 120 s and caps at 10"] = function(t)
 			t.eq(RunRules.threatAt(0), 1)
 			t.eq(RunRules.threatAt(119.9), 1)

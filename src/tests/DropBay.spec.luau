@@ -63,14 +63,33 @@ return function(_Shared: any)
 					if p.Name == "Stand" then
 						stands += 1
 						local at = ship:GetPivot():PointToObjectSpace(p.Position)
-						t.near(at.X, bay.display, 0.01)
-						t.ok(table.find(bay.rows, math.round(at.Z * 10) / 10) ~= nil, "Stand off display")
+						local aligned = false
+						for _, station in bay.stations do
+							if (at - station.stand.Position - Vector3.new(0,4,0)).Magnitude < 0.01 then aligned = true end
+						end
+						t.ok(aligned, "Stand off display")
+					elseif p.Name == "BayDeck" then
+						t.near(p.Size.X, 30, 0.01)
+					elseif p.Name == "PlatformRail" then
+						local at = ship:GetPivot():PointToObjectSpace(p.Position)
+						if math.abs(at.X) < 0.1 then
+							t.ok(at.Z < -15.5, "Rear guard blocks bridge entrances")
+						elseif p.Size.X < 1 then
+							t.ok(at.Z - p.Size.Z/2 > -11.5, "Side guard crosses bridge")
+						end
+					elseif p.Name == "BridgeRail" then
+						local axis = ship:GetPivot():VectorToObjectSpace(p.CFrame.LookVector)
+						t.near(math.abs(axis.Z), 0.659, 0.01)
 					elseif p.Name == "Stairs" then
 						t.near(p.Size.X, 8, 0.01)
 					end
 				end
 				t.eq(stands, 4)
-				t.ok(bay.display - bay.demo - 3.6 - 2.3 >= 5, "Workshop aisle")
+				for _, station in bay.stations do
+					t.ok(math.abs(station.demo.Z-8) >= 5.5, "Demo blocks aisle")
+					t.ok(math.abs(station.stand.Z-8) >= 5.5, "Display blocks aisle")
+					t.ok((station.stand.Position-station.demo).Magnitude > 6, "Demo overlaps display")
+				end
 				for _, d in ship:GetChildren() do
 					if d:HasTag("ShipSpot") then
 						spots += 1

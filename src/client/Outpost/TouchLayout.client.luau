@@ -52,7 +52,7 @@ local function layout()
 		button.AnchorPoint, button.Size, button.Position = Vector2.one / 2, UDim2.fromOffset(spot.size, spot.size), UDim2.fromOffset(spot.center.X, spot.center.Y)
 	end
 	-- the ammo count stays left of Fire's usual place
-	plate.AnchorPoint, plate.Position = Vector2.one, UDim2.fromOffset(home.Fire.center.X - home.Fire.size / 2 - 12, home.Fire.center.Y + home.Fire.size / 2)
+	plate.AnchorPoint, plate.Position = Vector2.one, UDim2.fromOffset(home.Fire.center.X - home.Fire.size / 2 - 12, math.min(home.Fire.center.Y + home.Fire.size / 2, hud.AbsoluteSize.Y - 44))
 	local by = all.Jump.center - home.Jump.center
 	local at = usualJump + UDim2.fromOffset(by.X, by.Y)
 	if jump.Position ~= at then

@@ -33,6 +33,7 @@ TurretRules.KINDS = table.freeze({
 	MG = table.freeze({ name = "turret", wait = "TurretWait" }),
 	Mortar = table.freeze({ name = "mortar", wait = "MortarWait", health = 220, recall = 120 }), -- no upgrades yet
 	Shield = table.freeze({ name = "shield generator", wait = "ShieldWait", health = ShieldRules.HEALTH, once = true }),
+	Sam = table.freeze({ name = "SAM site", wait = "SamWait", health = 220, recall = 120 }),
 }) :: { [string]: { name: string, wait: string, health: number?, recall: number?, once: boolean? } }
 
 -- A damaged turret loses these many pieces by now (owner: they break before they fall apart). share: the health it has left.

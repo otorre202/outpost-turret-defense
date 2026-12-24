@@ -69,6 +69,7 @@ end
 
 -- ===== hitting it. Its hull is one box.
 local HULL_AT, HULL = V(0, 6.5, 0.3), V(11.5, 7, 28) -- its middle and half its size
+DropshipRules.HULL_AT = HULL_AT
 -- How far along from -> to something meets the hull, 0 to 1.
 function DropshipRules.struck(ship: CFrame, from: Vector3, to: Vector3): number?
 	local a = ship:PointToObjectSpace(from) - HULL_AT

@@ -1,9 +1,13 @@
 --!strict
 -- Coordinates relative to the imported Long Watch deck. Keep display art and walkable space together.
 local Bay = {
-	rows = { -1.7, 4.8, 11.3, 17.8 },
-	display = 54,
-	demo = 37.5,
+	-- Each stand faces local -X. Keep the centre of the gallery open.
+	stations = {
+		{ stand = CFrame.new(39.1,0,-0.65)*CFrame.Angles(0,math.rad(70),0), demo = Vector3.new(33.25,0,2.2) },
+		{ stand = CFrame.new(54,0,2.1)*CFrame.Angles(0,math.rad(16),0), demo = Vector3.new(47.55,0,2.1) },
+		{ stand = CFrame.new(54,0,13.9)*CFrame.Angles(0,math.rad(-16),0), demo = Vector3.new(47.55,0,13.9) },
+		{ stand = CFrame.new(39.1,0,16.65)*CFrame.Angles(0,math.rad(-70),0), demo = Vector3.new(33.25,0,13.8) },
+	},
 	extension = 8,
 	map = Vector3.new(-16, 0, 15),
 }
@@ -44,7 +48,7 @@ function Bay.apply(ship: Model)
 	end
 	local function edge(side: number, front: number): (Vector3, Vector3)
 		local cf = decks[side]
-		local tip = cf * V(side*front*1.76,0,2.45)
+		local tip = cf * V(-side*front*1.76,0,2.1)
 		local endPoint = V(tip.X,3.2,tip.Z)
 		local axis = cf.ZVector
 		return endPoint + axis*((side*5.6-tip.X)/axis.X), endPoint
@@ -140,11 +144,16 @@ function Bay.apply(ship: Model)
 		end
 	end
 	if stands[1] then
-		for i,z in Bay.rows do
+		for i,station in Bay.stations do
 			local p = stands[i] or stands[1]:Clone()
-			position(p,V(Bay.display,4,z))
+			p.CFrame = origin * station.stand * CFrame.new(0,4,0)
 			p.Size = V(5.6,8,5.6)
 			p.Parent = solids
+			local plinth = tableBase:Clone()
+			plinth.Name = "DemoBase"
+			plinth.Size = V(2.7,4.15,4.15)
+			position(plinth,station.demo+V(0,1.35,0))
+			plinth.Parent = solids
 		end
 	end
 	for _,p in pits:GetChildren() do

@@ -1,17 +1,20 @@
 --!strict
--- What you look through. Three things:
---  * The glass: helmet rim, scratches, prints and dust, and a streak of light. It lies under every other screen, so nothing
+-- What you look through. Four things:
+--  * The helmet round the glass. It is fixed to your head and the view is not, so it moves the most: against your turns, and with your steps.
+--  * The glass: scratches, prints and dust, and a streak of light. It lies under every other screen, so nothing
 --    the HUD says is behind a scratch. The marks are faint until you face a light, as on real glass.
---  * The HUD floats a little behind your head (the "Float" frames of OutpostHUD and GunnerHUD).
+--  * The HUD floats a little behind your head (the "Float" frames of the screens in FLOATS).
 --  * Depth of field. Light on purpose: everything in fighting range stays sharp, only the far distance softens. A study of
 --    32 shooter players found it cost no aim but gave ten of them eye strain, so it has a switch (LookBlur, as the marks have LookMarks).
--- Pictures: vault Assets/Visor v01, from the owner's CC0 sources.
+-- Pictures: vault Assets/Visor v01, from the owner's CC0 sources, and Assets/Visor v02 for the helmet.
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+
+local HudIcons = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("HudIcons"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -26,16 +29,20 @@ local function layer(name: string, id: number, size: number): ImageLabel
 	l.AnchorPoint, l.Position, l.Size, l.Parent = Vector2.one / 2, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(size, size), gui
 	return l
 end
-local wear, glare, rim = layer("Wear", 112288528009497, 1), layer("Glare", 106459512055396, 1.35), layer("Rim", 122797235024785, 1)
-rim.ImageTransparency = 0
+local wear, glare, shell = layer("Wear", 112288528009497, 1), layer("Glare", 106459512055396, 1.35), layer("Shell", 0, 1.035)
+shell.Image, shell.ImageTransparency = HudIcons.SHELL, 0
+local seal = require(script.Parent:WaitForChild("Helmet")).mount(gui)
+seal.Size = UDim2.new(1, 28, 1, 28) -- it moves: no gap at the edge
 
 local blur = Instance.new("DepthOfFieldEffect")
 blur.Name, blur.Enabled = "VisorFocus", false
 
 local INDOORS = 0.35 -- how lit the glass is by the ship's lamps
 local FLOAT = 7 -- pixels the HUD may lag
+local FLOATS = { "OutpostHUD", "GunnerHUD", "TurretHUD" }
 local light, focus, far, near, deep = 0, 60, 0, 0, 60
 local float, lastLook = Vector2.zero, Vector3.zAxis
+local strides, stepping = 0, 0
 local look, lookAt = 40, 0
 
 -- What is in the middle of the view, in studs. Asked ten times a second.
@@ -65,6 +72,7 @@ RunService:BindToRenderStep("Visor", Enum.RenderPriority.Camera.Value + 4, funct
 	local aboard, down = player:GetAttribute("Aboard") ~= false, player:GetAttribute("Downed") == true
 	local wearing = not player:GetAttribute("Dropping") and not player:GetAttribute("Mortar") and player.Character ~= nil -- those have their own cameras and focus
 	gui.Enabled = wearing
+	seal.Visible = wearing and not aboard and player:GetAttribute("LookMarks") ~= false
 	if blur.Parent ~= camera then
 		blur.Parent = camera
 	end
@@ -92,7 +100,17 @@ RunService:BindToRenderStep("Visor", Enum.RenderPriority.Camera.Value + 4, funct
 		lag = lag.Unit * FLOAT
 	end
 	float = float:Lerp(lag, 1 - math.exp(-12 * dt))
-	for _, name in { "OutpostHUD", "GunnerHUD" } do
+	local bob = Vector2.zero
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") and not GuiService.ReducedMotionEnabled then
+		local pace = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
+		strides += pace * dt * 0.42
+		stepping += (math.clamp(pace / 26, 0, 1) - stepping) * (1 - math.exp(-8 * dt))
+		bob = Vector2.new(math.sin(strides) * 2.5, math.abs(math.cos(strides)) * 4 + math.sin(os.clock() * 1.3) * 0.8) * stepping + Vector2.new(0, math.sin(os.clock() * 1.5) * 1.2)
+	end
+	shell.Position = UDim2.new(0.5, -float.X * 1.2 + bob.X, 0.5, -float.Y * 1.2 + bob.Y)
+	seal.Position = UDim2.fromOffset(bob.X - float.X * 1.2 - 14, bob.Y - float.Y * 1.2 - 14) -- its lit edge is part of it
+	for _, name in FLOATS do
 		local screen = playerGui:FindFirstChild(name)
 		local frame = screen and screen:FindFirstChild("Float", true)
 		if frame and frame:IsA("GuiObject") then

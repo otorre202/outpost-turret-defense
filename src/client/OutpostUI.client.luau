@@ -17,7 +17,8 @@ local resultRemote = remotes:WaitForChild("RunResult")
 local Progression = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Progression"))
 local Marker = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("Marker"))
 local TurretRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("TurretRules"))
-local PORTAL_HOLD = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("RunRules")).PORTAL_HOLD
+local RunRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("RunRules"))
+local PORTAL_HOLD = RunRules.PORTAL_HOLD
 local hitRemote = remotes:WaitForChild("HitConfirmed")
 local enemyRemote = remotes:WaitForChild("EnemyDamaged")
 local ammoRemote = remotes:WaitForChild("UpgradeAmmo")
@@ -118,7 +119,7 @@ buttonStyle(".QuietButton", "$Secondary", "$Text")
 local glass = buttonStyle(".GlassButton", "$SurfaceSunken", "$Text")
 H.rule(glass, "::UIStroke", {Transparency = 0.6}, 3)
 H.rule(glass, "::UIShadow", {Transparency = 1}, 3)
-H.rule(sheet, ".GlassButton", {BackgroundTransparency = 0.62}, 3)
+H.rule(sheet, ".GlassButton", {BackgroundTransparency = 0.3}, 3)
 H.rule(sheet, ".GlassButton:Hover", {BackgroundColor3 = "$Secondary", BackgroundTransparency = 0.3}, 4)
 local primary = buttonStyle(".PrimaryButton", "$Accent", "$OnAccent")
 H.rule(primary, "> .Hint", {TextColor3 = "$OnAccent", BackgroundColor3 = "$AccentStrong", BackgroundTransparency = 0}, 3)
@@ -127,7 +128,7 @@ local scrollRule = H.rule(sheet, ".Scroll", {BackgroundTransparency = 1, BorderS
 H.pad(scrollRule, "$PadSm")
 
 local updateHud, showNotice, toggleUpgrades, actionButton
-local hudRoot, salvageValue, threatValue, healthValue, phaseLabel
+local hudRoot, salvageValue, threatValue, phaseLabel
 local resultDialog
 local function num(attribute, fallback)
     local value = state:GetAttribute(attribute)
@@ -148,7 +149,14 @@ end
 local function compact(plate)
     local scale = H.new("UIScale", "Compact", plate)
     local camera = workspace.CurrentCamera
-    local function fit() scale.Scale = Marker.scale(camera.ViewportSize) end
+    local function fit()
+        local size = camera.ViewportSize
+        local scaleFactor = Marker.scale(size)
+        if plate.Name == "Mission" then
+            scaleFactor = math.min(scaleFactor, math.max(0.58, (size.X-312)/384))
+        end
+        scale.Scale = scaleFactor
+    end
     camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
     fit()
 end
@@ -188,7 +196,7 @@ section("Battle HUD", function()
     local me = H.new("Frame", "Soldier", float, "Plate", {Position = UDim2.fromOffset(16, 62), Size = UDim2.fromOffset(262, 70)})
     compact(me)
     spine(me)
-    me.Rotation = -2.5
+    me.Rotation = 0
     local face = H.new("ImageLabel", "Face", me, "Portrait", {Size = UDim2.fromOffset(54, 54), Position = UDim2.fromOffset(10, 8), Image = "rbxthumb://type=AvatarHeadShot&id=" .. math.max(1, player.UserId) .. "&w=150&h=150"})
     face.ScaleType = Enum.ScaleType.Crop
     local name = H.label(me, "Name", player.DisplayName, {tag = "Strong"})
@@ -198,36 +206,63 @@ section("Battle HUD", function()
     local xpTrack = H.new("Frame", "XP", me, "Groove", {Position = UDim2.fromOffset(74, 40), Size = UDim2.fromOffset(178, 4)})
     local xpFill = H.new("Frame", "Fill", xpTrack, "Lit", {Size = UDim2.fromScale(0, 1)})
 
-    -- ===== top centre: your health along the curve of the visor, and under it the threat, the clock and the portal =====
-    local mission = H.new("Frame", "Mission", float, "Layout", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 16), Size = UDim2.fromOffset(440, 74)})
+    -- A dark brow keeps the two independent suit readings legible against sky and surf.
+    local mission = H.new("Frame", "Mission", float, "Layout", {AnchorPoint = Vector2.new(0.5,0), Position = UDim2.new(0.5,0,0,10), Size = UDim2.fromOffset(384,84)})
     compact(mission)
-    local vitals = H.new("Frame", "Vitals", mission, "Layout", {Size = UDim2.fromScale(1, 1)})
-    local pieces = {}
-    for i = 1, 24 do
-        local at, tilt = Marker.arc(i, 24, 400, 13)
-        pieces[i] = H.new("Frame", "Piece" .. i, vitals, "Groove", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, at.X, 0, 6 + at.Y), Size = UDim2.fromOffset(14, 9), Rotation = tilt})
+    local function glass(parent, id, x, y, w, h, color, transparency)
+        local f = Instance.new("Frame")
+        f.Name, f.Position, f.Size = id, UDim2.fromOffset(x,y), UDim2.fromOffset(w,h)
+        f.BorderSizePixel, f.BackgroundColor3, f.BackgroundTransparency = 0, color, transparency or 0
+        f.Parent = parent
+        return f
     end
-    healthValue = H.label(vitals, "HealthValue", "100", {tag = "Number"})
-    healthValue.AnchorPoint, healthValue.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 13)
-    local function health(left, color, faint)
-        for i, piece in pieces do
-            local lit = math.clamp(left * #pieces - i + 1, 0, 1)
-            piece.BackgroundColor3 = C.Off:Lerp(color, if lit > 0 then 0.35 + 0.65 * lit else 0)
-            piece.BackgroundTransparency = if lit > 0 then faint else 0.6
+    local ink, ice, mint = Color3.fromRGB(5,18,30), Color3.fromRGB(96,215,255), Color3.fromRGB(129,242,184)
+    local vitals = glass(mission,"Vitals",0,0,384,54,ink,0.13)
+    local radius = Instance.new("UICorner")
+    radius.CornerRadius, radius.Parent = UDim.new(0,9), vitals
+    glass(vitals,"Brow",19,0,346,1,ice,0.24)
+    for _,side in {-1,1} do
+        local wing = glass(vitals,"Wing",if side < 0 then -4 else 385,4,3,45,ice,0.16)
+        wing.Rotation = side * 12
+    end
+    local function gauge(id, y, tint, divisions)
+        local title = H.label(vitals,id.."Label",string.upper(id),{tag="Strong"})
+        title.Position, title.TextColor3, title.TextSize = UDim2.fromOffset(12,y-6), tint, 15
+        local number = H.label(vitals,id.."Value","–",{tag="Number"})
+        number.TextSize = 20
+        number.AnchorPoint, number.Position = Vector2.new(1,0.5), UDim2.fromOffset(372,y+5)
+        local track = glass(vitals,id.."Track",79,y,240,11,Color3.fromRGB(41,63,78))
+        local bar = glass(track,"Fill",0,0,240,11,tint)
+        glass(bar,"Edge",0,0,0,2,Color3.new(1,1,1),0.47).Size = UDim2.new(1,0,0,2)
+        for i=1,divisions-1 do
+            glass(track,"Break",i*240/divisions-1,0,2,11,ink,0.12)
+        end
+        return function(value, maximum)
+            local fraction = math.clamp(value/math.max(1, maximum),0,1)
+            local color = if id=="Health" and fraction<=0.35 then C.Danger elseif id=="Armor" and value<=0 then C.Heat else tint
+            bar.Size, bar.BackgroundColor3 = UDim2.fromScale(fraction,1), color
+            number.Text, number.TextColor3, title.TextColor3 = tostring(math.ceil(value)), color, color
         end
     end
-    local line = H.new("Frame", "Line", mission, "Layout", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 38), AutomaticSize = Enum.AutomaticSize.XY})
+    local armor = gauge("Armor",10,ice,5)
+    local health = gauge("Health",33,mint,10)
+    local stripBack = glass(mission,"Readout",12,54,360,27,ink,0.23)
+    radius:Clone().Parent = stripBack
+    local line = H.new("Frame", "Line", mission, "Layout", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 55), AutomaticSize = Enum.AutomaticSize.XY})
     H.list(line, true, 14)
     threatValue = H.label(line, "Threat", "THREAT 1", {tag = "Caption", order = 1})
     local time = H.label(line, "Clock", "0:00", {tag = "Strong", order = 2})
     phaseLabel = H.label(line, "Portal", "", {tag = "Caption", order = 3})
-    local threat = segments(mission, "ThreatBar", 10, {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 62), Size = UDim2.fromOffset(150, 3)})
+    threatValue.TextSize, phaseLabel.TextSize = 15,15
+    threatValue.TextColor3, phaseLabel.TextColor3 = C.Highlight, C.Text
+    local threat = segments(mission, "ThreatBar", 10, {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 79), Size = UDim2.fromOffset(180, 3)})
 
     -- ===== what you stand to lose (down there) or own (aboard), top right =====
-    local loot = H.new("Frame", "Haul", float, "Layout", {Rotation = 2.5, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 62), Size = UDim2.fromOffset(206, 70)})
+    local loot = H.new("Frame", "Haul", float, "Plate", {Rotation = 0, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 62), Size = UDim2.fromOffset(206, 70)})
     compact(loot)
     H.new("Frame", "Spine", loot, "Lit", {AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.new(0, 2, 0.8, 0)})
     local lootTitle = H.label(loot, "Title", "HAUL AT RISK", {tag = "Caption"})
+    loot.BackgroundTransparency = 0.27
     lootTitle.Position = UDim2.fromOffset(12, 8)
     local streak = H.label(loot, "Streak", "x1.0", {tag = "Caption"})
     streak.AnchorPoint, streak.Position = Vector2.new(1, 0), UDim2.new(1, -14, 0, 8)
@@ -255,31 +290,25 @@ section("Battle HUD", function()
     actionButton = button
     compact(button)
 
-    -- Your own health, from the character you are in right now.
-    local humanoid
-    local low = false
-    -- the gauge itself warns you: nothing jumps into the middle of the view
-    game:GetService("RunService").Heartbeat:Connect(function()
-        if low and humanoid then
-            local beat = 0.5 + 0.5 * math.sin(os.clock() * 9)
-            health(humanoid.Health / math.max(1, humanoid.MaxHealth), C.Danger:Lerp(C.Text, 0.6 * beat), 0.12)
-        end
-    end)
-    local function updateHealth()
-        local current = if humanoid then math.max(0, humanoid.Health) else 0
-        local maximum = if humanoid then math.max(1, humanoid.MaxHealth) else 100
-        local left = current / maximum
-        healthValue.Text = tostring(math.ceil(current))
-        low = left <= 0.35 and current > 0
-        health(left, if low then C.Danger else C.Friendly, 0.12)
+    H.setCore(Enum.CoreGuiType.Health, false)
+    local function updateArmor()
+        armor(pnum("SuitArmor",0), RunRules.SUIT_ARMOR)
     end
+    player:GetAttributeChangedSignal("SuitArmor"):Connect(updateArmor)
+    updateArmor()
+    local liveConnections = {}
     local function character(char)
-        humanoid = char:WaitForChild("Humanoid", 10)
-        if humanoid then humanoid.HealthChanged:Connect(updateHealth) end
-        updateHealth()
+        local h = char:WaitForChild("Humanoid",10)
+        if not h or player.Character ~= char then return end
+        for _,link in liveConnections do link:Disconnect() end
+        local function refresh()
+            health(math.max(0,h.Health),h.MaxHealth)
+        end
+        liveConnections = {h.HealthChanged:Connect(refresh),h:GetPropertyChangedSignal("MaxHealth"):Connect(refresh)}
+        refresh()
     end
     player.CharacterAdded:Connect(character)
-    if player.Character then task.spawn(character, player.Character) end
+    if player.Character then task.spawn(character,player.Character) end
 
     updateHud = function()
         local up, now = aboard(), phase()
@@ -290,18 +319,23 @@ section("Battle HUD", function()
         level.Text = "LV " .. rank
         xpFill.Size = UDim2.fromScale(math.clamp(pnum("XP", 0) / Progression.xpToNext(rank), 0, 1), 1)
 
+        local top = up or UserInputService.TouchEnabled
+        loot.AnchorPoint = Vector2.new(1,if top then 0 else 1)
+        loot.Position = if top then UDim2.new(1,-16,0,62) else UDim2.new(1,-26,1,-54*Marker.scale(workspace.CurrentCamera.ViewportSize))
         lootTitle.Text = if up then "BANKED" else "HAUL AT RISK"
         salvageValue.Text = tostring(math.floor(if up then pnum("Points", 0) else pnum("Haul", 0)))
         xeniteValue.Text = tostring(if up then pnum("Xenite", 0) else pnum("RunXenite", 0))
+        streak.Visible = not up and pnum("Streak",1) > 1
         streak.Text = string.format("STREAK x%.1f", pnum("Streak", 1))
 
         mission.Visible = not dropping and (not up or now ~= "Ship")
         vitals.Visible, me.Visible = not up, up
+        stripBack.Visible = not up
         local danger = num("Threat", 1)
         threatValue.Text = "THREAT " .. danger
         time.Text = clock(num("RunTime", 0))
         threat(danger / 10, C.Heat:Lerp(C.Danger, danger / 10))
-        phaseLabel.Text = if up then "YOUR PARTNER IS STILL DOWN THERE"
+        phaseLabel.Text = if up then "PARTNER DEPLOYED"
             elseif now == "Extracting" then string.format("HOLD THE PORTAL  %d / %d", num("PortalCharge", 0), PORTAL_HOLD)
             elseif wait > 0 and state:GetAttribute("Drill") then "TRAINING"
             elseif wait > 0 then "PORTAL IN " .. clock(wait)
@@ -473,6 +507,10 @@ section("Point Feedback", function()
     H.keepClearOfTouch(feed, function(over) feed.Visible = not over end)
     pointsRemote.OnClientEvent:Connect(function(amount, kind)
         if type(amount) ~= "number" or amount <= 0 then return end
+        local s = Marker.scale(workspace.CurrentCamera.ViewportSize)
+        local low = not aboard() and not UserInputService.TouchEnabled -- over the haul, wherever that is
+        feed.AnchorPoint = Vector2.new(1, if low then 1 else 0)
+        feed.Position = if low then UDim2.new(1, -26, 1, -132 * s) else UDim2.new(1, 0, 0, 62 + 70 * s)
         serial += 1
         local caption = if kind == "Kill" then "KILL BONUS" elseif kind == "Dropship" then "DROPSHIP DOWN" elseif kind == "Training" then "TRAINING POINTS" else "HIT"
         local card = H.new("Frame", "Point", feed, "Layout", {Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY, LayoutOrder = -serial})
@@ -618,10 +656,10 @@ section("Comms", function()
     local label = H.label(body, "Message", "", {tag = "Word", order = 2, wrap = 300})
     local function place()
         -- bottom left with a mouse or gamepad; on touch the thumbstick is there, so top centre, below the other plates
-        if H.inputMode() == "Touch" then
+        if H.inputMode() == "Touch" or workspace.CurrentCamera.ViewportSize.Y < 450 then
             plate.AnchorPoint, plate.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 68 + 70 * Marker.scale(workspace.CurrentCamera.ViewportSize))
         else
-            local tracker = if aboard() then 0 else 34 + 116 * Marker.scale(workspace.CurrentCamera.ViewportSize) -- above it (Outpost/Tracker)
+            local tracker = if aboard() then 0 else 190 * Marker.scale(workspace.CurrentCamera.ViewportSize) -- above it (Outpost/Tracker)
             plate.AnchorPoint, plate.Position = Vector2.new(0, 1), UDim2.new(0, 28, 1, -24 - tracker)
         end
     end

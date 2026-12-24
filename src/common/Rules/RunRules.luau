@@ -6,6 +6,14 @@ local Progression = require(script.Parent.Parent.Config:WaitForChild("Progressio
 
 local RunRules = {}
 
+RunRules.SUIT_ARMOR = 25
+function RunRules.absorb(armor: number, incoming: number): (number, number)
+	local available = math.clamp(armor, 0, RunRules.SUIT_ARMOR)
+	local hit = math.max(0, incoming)
+	local blocked = math.min(available, hit)
+	return available - blocked, hit - blocked
+end
+
 RunRules.THREAT_STEP = 120 -- seconds per threat level
 RunRules.THREAT_MAX = 10
 RunRules.PORTAL_UNLOCK = 180 -- either player may call the portal from minute 3

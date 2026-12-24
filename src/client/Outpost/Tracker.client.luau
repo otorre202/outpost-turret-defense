@@ -158,7 +158,7 @@ RunService.RenderStepped:Connect(function()
 	for _, ship in if air then air:GetChildren() else {} do
 		local field, born = ship:GetAttribute("Field"), ship:GetAttribute("Born")
 		if typeof(field) == "Vector3" and typeof(born) == "number" and not ship:GetAttribute("Down") then
-			local place = field + DropshipRules.at(Workspace:GetServerTimeNow() - born).Position
+			local place = field + DropshipRules.at(Workspace:GetServerTimeNow() - born, DropshipRules.tour(field, ship:GetAttribute("Circles"))).Position
 			dot((Marker.track(look, place - here, RANGE)), RED, 17, "arrow", if os.clock() % 0.5 < 0.25 then 0 else 0.4, true)
 		end
 	end

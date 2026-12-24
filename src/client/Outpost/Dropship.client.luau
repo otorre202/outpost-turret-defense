@@ -1,6 +1,6 @@
 --!strict
 -- Draws the enemy's dropship for every model in Workspace.EnemyAir (server/Dropships): the flight from DropshipRules, ramps, lift
--- engines, the dust under it, its light and its noise. Shot down: an engine comes off, it rolls over and falls, and breaks up.
+-- engines, the dust under it, its light and its noise; its roof guns, their red line and the dust where they hit. Shot down: an engine comes off, it rolls over and falls, and breaks up.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -11,6 +11,7 @@ local blast = require(script.Parent:WaitForChild("Blast"))
 local Debris = require(script.Parent:WaitForChild("Debris"))
 local jolt = require(script.Parent:WaitForChild("Jolt"))
 local Burning = require(script.Parent:WaitForChild("Burning"))
+local Domes = require(ReplicatedStorage.Shared:WaitForChild("Domes"))
 local kit = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("Dropship")
 local state = ReplicatedStorage:WaitForChild("GameState")
 
@@ -20,7 +21,10 @@ local PUFF = "rbxasset://textures/particles/smoke_main.dds"
 local WASH_FROM = 34 -- studs up: lower than this it stirs the ground
 local WRECK, BURNS = 20, 15 -- seconds its pieces lie there, and the fire among them
 local ENGINE = Vector3.new(10.9, 6.4, 10.4) -- the one that goes first; it rolls over to that side
+local RED = Color3.fromRGB(255, 46, 30)
 local HULL = { Bay = true, Cockpit = true, Aft = true } -- what a bolt stops at
+
+local flashes: { [Instance]: () -> () } = {} -- a ship -> the flash of its gun
 
 -- Where every piece hangs, from the export (Dropship_v01).
 local HANG: { { any } } = { { "Bay", CFrame.identity }, { "Cockpit", CFrame.identity }, { "Aft", CFrame.identity }, { "Glass", CFrame.identity } }
@@ -42,7 +46,7 @@ local function fly(folder: Instance)
 	if typeof(field) ~= "Vector3" or typeof(born) ~= "number" then
 		return
 	end
-	local ground = CFrame.new(field)
+	local ground, tour = CFrame.new(field), Rules.tour(field, folder:GetAttribute("Circles"))
 	local model = Instance.new("Model")
 	model.Name = "DropshipLook"
 	local parts, hangs, ramps, guns = {} :: { BasePart }, {} :: { CFrame }, {} :: { { any } }, {} :: { { any } }
@@ -71,8 +75,8 @@ local function fly(folder: Instance)
 	for _, side in { CFrame.identity, HALF } do
 		table.insert(ramps, { add("Ramp", CFrame.identity), side * CFrame.new(-Rules.HINGE.X, Rules.HINGE.Y, 0), (kit :: any).Ramp.PivotOffset:Inverse() })
 	end
-	for i, z in { -9.3, 9.3 } do
-		table.insert(guns, { add("Gun", CFrame.identity), CFrame.new(0, 12.95, z), (kit :: any).Gun.PivotOffset:Inverse(), i })
+	for i in Rules.GUNS do
+		table.insert(guns, { add("Gun", CFrame.identity), (kit :: any).Gun.PivotOffset:Inverse(), if i == 1 then 0 else math.pi, 0 }) -- parts, how they hang, turn, tilt
 	end
 
 	-- its lamp, the red light in the bay, and dust that runs out from under it
@@ -86,6 +90,19 @@ local function fly(folder: Instance)
 	local inside = Instance.new("PointLight")
 	inside.Range, inside.Brightness, inside.Color = 18, 1.6, Color3.fromRGB(255, 58, 40)
 	inside.Parent = heart
+	local muzzle, there, line = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("Beam") -- of the gun that fires; OutpostSound's bolts start there
+	muzzle.Name, muzzle.Parent, there.Parent = "Muzzle", heart, heart
+	line.Attachment0, line.Attachment1, line.FaceCamera, line.Width0, line.Width1, line.LightEmission, line.LightInfluence = muzzle, there, true, 0.16, 0.3, 1, 0
+	line.Color, line.Enabled, line.Parent = ColorSequence.new(RED), false, heart
+	local shine = Instance.new("PointLight")
+	shine.Color, shine.Range, shine.Brightness, shine.Parent = RED, 26, 0, muzzle
+	local spark = Instance.new("ParticleEmitter")
+	spark.Texture, spark.Rate, spark.Lifetime, spark.Speed, spark.LightEmission, spark.LightInfluence = "rbxasset://textures/particles/sparkles_main.dds", 0, NumberRange.new(0.05, 0.11), NumberRange.new(0, 6), 1, 0
+	spark.Size, spark.Color, spark.Rotation, spark.Parent = NumberSequence.new(4.5, 1), ColorSequence.new(Color3.fromRGB(255, 190, 150), RED), NumberRange.new(0, 360), muzzle
+	flashes[folder] = function()
+		shine.Brightness = 9
+		spark:Emit(3)
+	end
 	local floor = Instance.new("Part")
 	floor.Name, floor.Size, floor.Transparency, floor.CastShadow, floor.CFrame = "Wash", Vector3.new(26, 1, 40), 1, false, ground + Vector3.new(0, 1, 0)
 	still(floor)
@@ -163,6 +180,9 @@ local function fly(folder: Instance)
 	end
 
 	local t = Workspace:GetServerTimeNow() - born
+	folder:GetAttributeChangedSignal("Fires"):Connect(function()
+		SoundRecipes.play("DropshipAim", heart)
+	end)
 	folder:GetAttributeChangedSignal("Born"):Connect(function() -- a pause is over
 		born = folder:GetAttribute("Born") :: number
 	end)
@@ -181,7 +201,7 @@ local function fly(folder: Instance)
 			model:Destroy()
 			return
 		end
-		local ship = ground * (if down then Rules.falling(down, math.max(t - down, 0), fall, spot - field) else Rules.at(t))
+		local ship = ground * (if down then Rules.falling(down, math.max(t - down, 0), fall, spot - field, tour) else Rules.at(t, tour))
 		local up = ship.Position.Y - field.Y
 		if up < 3 and not down then
 			ship *= CFrame.new(0, 0.18 * math.sin(t * 2.1), 0) * turn(math.rad(0.5 * math.sin(t * 1.3)), 0, math.rad(0.7 * math.sin(t * 1.7)))
@@ -195,21 +215,42 @@ local function fly(folder: Instance)
 				places[i] = ship * r[2] * turn(0, 0, ramp) * r[3]
 			end
 		end
-		for _, g in guns do -- they look about
-			for _, i in g[1] do
-				places[i] = ship * g[2] * turn(0, (if g[4] == 1 then 0 else math.pi) + 0.7 * math.sin(t * 0.5 + g[4] * 2), 0) * g[3]
+		local fires, aim = folder:GetAttribute("Fires") :: number?, folder:GetAttribute("Aim") :: Vector3?
+		local early = if fires and aim and not down then t - fires else 99 -- seconds since the first bolt of a burst
+		local at = if early < Rules.BURST * Rules.BEAT + 0.2 and aim then Rules.row(ship.Position, aim, 1 + math.max(early, 0) / Rules.BEAT) else nil
+		local over = tour and t > Rules.LEAVES + Rules.JOIN / 2 -- the beachhead is off its side
+		for i, g in guns do
+			local yaw, tilt = 0, 0
+			if at and folder:GetAttribute("Gun") == i then
+				yaw, tilt = Rules.aim(ship, i, at)
+			elseif over and tour then
+				yaw, tilt = -tour.side * math.pi / 2 + 0.35 * math.sin(t * 0.7 + i * 2), -0.1
+			else -- they look about
+				yaw = (if i == 1 then 0 else math.pi) + 0.7 * math.sin(t * 0.5 + i * 2)
+			end
+			local swift = 1 - math.exp(-9 * dt)
+			g[3] += ((yaw - g[3] + math.pi) % (2 * math.pi) - math.pi) * swift
+			g[4] += (math.max(tilt, -Rules.DIP) - g[4]) * swift
+			for _, k in g[1] do
+				places[k] = Rules.gun(ship, i, g[3], g[4]) * g[2]
 			end
 		end
 		Workspace:BulkMoveTo(parts, places, Enum.BulkMoveMode.FireCFrameChanged)
 		heart.CFrame = ship * CFrame.new(0, 5, 0)
 		burn.CFrame = CFrame.new(ship * ENGINE)
+		shine.Brightness *= math.exp(-28 * dt)
+		line.Enabled = at ~= nil and early < 0
+		if at then
+			local i = folder:GetAttribute("Gun") :: number
+			muzzle.WorldPosition, there.WorldPosition = Rules.muzzle(ship, i, guns[i][3], guns[i][4]), at
+		end
 		local health = folder:GetAttribute("Health") :: number? or 1
 		smoke.Rate, flame.Rate = if down then 46 elseif health < 1 then 20 else 0, if down then 40 elseif health < 0.6 then 14 else 0
 		if down and not lost then
 			lost = true
 			for _, piece in pieces do -- the engine that was hit goes its own way
 				if (parts[piece[1]].Position - ship * ENGINE).Magnitude < 1.5 then
-					throw(piece, ship.Position, Rules.speed(down) * 0.6, 22, 9)
+					throw(piece, ship.Position, Rules.speed(down, tour) * 0.6, 22, 9)
 				end
 			end
 			blast(ship * ENGINE, 12, false, true)
@@ -228,12 +269,48 @@ local function fly(folder: Instance)
 		once("open", "DropshipRamp", Rules.LANDED - 1.2, t)
 		once("shut", "DropshipRamp", Rules.LEAVES - 1.2, t)
 		once("away", "DropshipPass", Rules.LEAVES + 0.5, t)
+		if tour then
+			once("gone", "DropshipPass", Rules.total(tour) - Rules.EXIT, t)
+		end
 	end)
 	folder.Destroying:Once(function()
 		step:Disconnect()
+		flashes[folder] = nil
 		SoundRecipes.fade(drive, 0.6)
 	end)
 end
+
+-- Dirt thrown up where its bolts land. One emitter for all of them: they come one at a time.
+local dirt = Instance.new("Part")
+dirt.Name, dirt.Size, dirt.Transparency, dirt.CastShadow = "Dirt", Vector3.new(1.5, 0.2, 1.5), 1, false
+still(dirt)
+dirt.Parent = Workspace
+local puff = Instance.new("ParticleEmitter")
+puff.Texture, puff.Rate, puff.Lifetime, puff.Speed, puff.SpreadAngle, puff.Acceleration, puff.Drag = PUFF, 0, NumberRange.new(0.5, 1.1), NumberRange.new(9, 20), Vector2.new(22, 22), Vector3.new(0, -26, 0), 1.5
+puff.Size, puff.Rotation, puff.RotSpeed = NumberSequence.new(1.3, 5), NumberRange.new(0, 360), NumberRange.new(-60, 60)
+puff.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(0.4, 0.62), NumberSequenceKeypoint.new(1, 1) })
+puff.Color, puff.LightInfluence, puff.Parent = ColorSequence.new(Color3.fromRGB(112, 92, 78)), 0.12, dirt -- hardly lit: at dusk it would be black, and pink beside the bolts
+local grit = Instance.new("ParticleEmitter") -- and hot sparks in it
+grit.Texture, grit.Rate, grit.Lifetime, grit.Speed, grit.SpreadAngle, grit.Acceleration = "rbxasset://textures/particles/sparkles_main.dds", 0, NumberRange.new(0.2, 0.45), NumberRange.new(16, 38), Vector2.new(48, 48), Vector3.new(0, -70, 0)
+grit.Size, grit.Squash, grit.Orientation = NumberSequence.new(0.8, 0), NumberSequence.new(1.8), Enum.ParticleOrientation.VelocityParallel
+grit.Color, grit.LightEmission, grit.LightInfluence, grit.Parent = ColorSequence.new(Color3.fromRGB(255, 200, 160), RED), 1, 0, dirt
+ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TracerShot").OnClientEvent:Connect(function(shooter: any, from: Vector3, velocity: Vector3)
+	local flash = if typeof(shooter) == "Instance" then flashes[shooter] else nil
+	if not flash then
+		return
+	end
+	flash()
+	local params = RaycastParams.new()
+	params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, { shooter.Parent }
+	local hit = Workspace:Raycast(from, velocity.Unit * Rules.REACH, params)
+	if hit and not Domes.stop(from, hit.Position) and hit.Instance:IsA("Terrain") then
+		task.delay(hit.Distance / velocity.Magnitude, function()
+			dirt.CFrame = CFrame.new(hit.Position, hit.Position + hit.Normal) * turn(-math.pi / 2, 0, 0)
+			puff:Emit(6)
+			grit:Emit(7)
+		end)
+	end
+end)
 
 local function watch(air: Instance)
 	for _, folder in air:GetChildren() do

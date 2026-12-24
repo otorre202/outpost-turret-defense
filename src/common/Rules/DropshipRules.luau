@@ -1,5 +1,5 @@
 --!strict
--- The enemy dropship's visit: in from the sea, down over a lane's landing field, ramps out, a squad off, up and away.
+-- The enemy dropship's visit: in from the sea, down over a lane's landing field, ramps out, a squad off, round the beachhead, away.
 -- Pure: everything follows from seconds since it was called, so the server and every client draw the same flight.
 -- Places are studs from the field's middle, on the ground; the ship's own front is -Z and its origin is its keel.
 local DropshipRules = {}
@@ -22,6 +22,18 @@ local V = Vector3.new
 local COME = { V(-620, 190, -60), V(-260, 145, -30), V(-70, HIGH + 6, -4), V(0, HIGH, 0) }
 local GO = { V(0, DropshipRules.HOVER, 0), V(0, 62, 10), V(-120, 115, -120), V(-700, 235, -420) }
 
+-- From threat CIRCLES on, with its squad off, it goes round the beachhead before it leaves, and fires from its two roof guns.
+-- It leans in to do that, so close under it you are safe: a gun can't point below its own deck.
+DropshipRules.CIRCLES = 2
+DropshipRules.JOIN, DropshipRules.ROUND, DropshipRules.EXIT = 7, 26, 10 -- seconds: up to its circle, round it, and away
+DropshipRules.HOLD = V(0, 0, -20) -- the middle of it, in the world
+DropshipRules.WIDE, DropshipRules.UP, DropshipRules.LEAN = 105, 40, 26 -- studs out, studs up, degrees
+export type Tour = { side: number, mid: Vector3 } -- side: 1 turning right, -1 left; mid: HOLD, seen from the field
+
+local FLAT = V(1, 0, 1)
+local LAG = 1.6 -- seconds straight up before it moves off
+local FAR = V(-640, 190, 0) -- from where it breaks off
+
 local function smooth(a: number, b: number, x: number): number
 	local u = math.clamp((x - a) / (b - a), 0, 1)
 	return u * u * (3 - 2 * u)
@@ -35,8 +47,65 @@ local function heading(t: number): number
 	return -90 - 90 * smooth(0.45, 1.05, t / DropshipRules.IN) - 114 * smooth(0.12, 0.7, (t - DropshipRules.LEAVES) / DropshipRules.OUT)
 end
 
-function DropshipRules.at(t: number): CFrame
-	t = math.clamp(t, 0, DropshipRules.TOTAL)
+-- The round it makes from this field, or nil: it goes straight home.
+function DropshipRules.tour(field: Vector3, circles: any): Tour?
+	if circles ~= true then
+		return nil
+	end
+	return { side = if field.X < DropshipRules.HOLD.X - 40 then -1 else 1, mid = (DropshipRules.HOLD - field) * FLAT }
+end
+
+function DropshipRules.total(tour: Tour?): number
+	return if tour then DropshipRules.LEAVES + DropshipRules.JOIN + DropshipRules.ROUND + DropshipRules.EXIT else DropshipRules.TOTAL
+end
+
+-- When it can fire: from, to.
+function DropshipRules.circling(): (number, number)
+	local from = DropshipRules.LEAVES + DropshipRules.JOIN
+	return from, from + DropshipRules.ROUND
+end
+
+-- It joins the circle going south and breaks off going west, out to sea: a turn and a quarter to the right, or three quarters to the left.
+local function sweep(tour: Tour): number
+	return if tour.side == 1 then 2.5 * math.pi else 1.5 * math.pi
+end
+local function round(tour: Tour, u: number): Vector3
+	local a = u * sweep(tour)
+	return tour.mid + V(tour.side * DropshipRules.WIDE * math.cos(a), DropshipRules.UP, DropshipRules.WIDE * math.sin(a))
+end
+local function touring(t: number, tour: Tour): Vector3
+	local a = t - DropshipRules.LEAVES
+	local pace = DropshipRules.WIDE * sweep(tour) / DropshipRules.ROUND -- studs a second
+	if a <= 0 then
+		return V(0, DropshipRules.HOVER, 0)
+	elseif a < DropshipRules.JOIN then
+		local time = DropshipRules.JOIN - LAG
+		local s = math.max(a - LAG, 0) / time
+		local place = round(tour, 0) * (s * s * (3 - 2 * s)) + V(0, 0, pace * time) * (s * s * s - s * s)
+		return V(place.X, DropshipRules.HOVER + (DropshipRules.UP - DropshipRules.HOVER) * smooth(0, 0.62, a / DropshipRules.JOIN), place.Z)
+	end
+	a -= DropshipRules.JOIN
+	if a < DropshipRules.ROUND then
+		return round(tour, a / DropshipRules.ROUND)
+	end
+	a -= DropshipRules.ROUND
+	local s, on = a / DropshipRules.EXIT, V(-pace, 0, 0)
+	local gone = (FAR - on * DropshipRules.EXIT) * s ^ 2.4
+	return round(tour, 1) + on * a + V(gone.X, FAR.Y * s ^ 1.5, 0)
+end
+local function toured(t: number, tour: Tour): CFrame
+	local join, go = (t - DropshipRules.LEAVES) / DropshipRules.JOIN, (t - DropshipRules.LEAVES - DropshipRules.JOIN - DropshipRules.ROUND) / DropshipRules.EXIT
+	local way = (touring(t + 0.1, tour) - touring(t - 0.1, tour)) * FLAT / 0.2 + V(0, 0, 8 * (1 - smooth(0, 1, join))) -- slow, it still faces south
+	local lean = -tour.side * DropshipRules.LEAN * smooth(0.4, 1, join) * (1 - smooth(0, 0.35, go))
+	local nose = -6 * smooth(0.1, 0.35, join) * (1 - smooth(0.6, 1, join)) - 9 * smooth(0.05, 0.4, go)
+	return CFrame.lookAlong(touring(t, tour), way) * CFrame.Angles(math.rad(nose), 0, math.rad(lean))
+end
+
+function DropshipRules.at(t: number, tour: Tour?): CFrame
+	t = math.clamp(t, 0, DropshipRules.total(tour))
+	if tour and t > DropshipRules.LEAVES then
+		return toured(t, tour)
+	end
 	local come, go = t / DropshipRules.IN, (t - DropshipRules.LEAVES) / DropshipRules.OUT
 	local place: Vector3
 	if come < 1 then
@@ -65,6 +134,40 @@ end
 -- What it takes, in RL-04 rounds: two, one of which may just miss; later three. Upgrades don't count, or one round would do.
 function DropshipRules.health(threat: number): number
 	return if threat >= 5 then 2.8 else 1.8
+end
+
+-- ===== its roof guns. One at a time picks somebody, shows a red line, then walks a row of bolts over the place where they stood.
+DropshipRules.GUNS = { V(0, 12.95, -9.3), V(0, 12.95, 9.3) } -- where they turn
+DropshipRules.WARN = 1 -- seconds the line shows
+DropshipRules.BURST, DropshipRules.BEAT = 8, 0.12 -- bolts, and seconds from one to the next
+DropshipRules.REST = 3.6 -- seconds from one burst's warning to the next one's
+DropshipRules.DAMAGE = 6 -- a bolt
+DropshipRules.REACH = 240 -- studs a bolt flies
+DropshipRules.DIP = math.rad(9) -- how far below its deck a gun can point
+DropshipRules.SHORT, DropshipRules.LONG = -14, 5 -- studs: the row starts this side of you and ends that far past you
+local MUZZLE = V(0, 1.5, -5.8)
+
+-- How gun i must turn and tilt for a place, in radians, and whether it can: not into its own deck, and only over the ship's sides.
+function DropshipRules.aim(ship: CFrame, i: number, at: Vector3): (number, number, boolean)
+	local p = (ship * CFrame.new(DropshipRules.GUNS[i])):PointToObjectSpace(at) - V(0, MUZZLE.Y, 0)
+	local away = math.sqrt(p.X * p.X + p.Z * p.Z)
+	local tilt = math.atan2(p.Y, away)
+	return math.atan2(-p.X, -p.Z), tilt, tilt >= -DropshipRules.DIP and math.abs(p.X) >= 0.4 * away
+end
+
+function DropshipRules.gun(ship: CFrame, i: number, yaw: number, tilt: number): CFrame
+	return ship * CFrame.new(DropshipRules.GUNS[i]) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(tilt, 0, 0)
+end
+
+function DropshipRules.muzzle(ship: CFrame, i: number, yaw: number, tilt: number): Vector3
+	return DropshipRules.gun(ship, i, yaw, tilt) * MUZZLE
+end
+
+-- Where bolt k of a burst at `spot` goes: along the line from the ship to there.
+function DropshipRules.row(ship: Vector3, spot: Vector3, k: number): Vector3
+	local way = (spot - ship) * FLAT
+	local u = (math.clamp(k, 1, DropshipRules.BURST) - 1) / (DropshipRules.BURST - 1)
+	return spot + (if way.Magnitude > 0.1 then way.Unit else V(0, 0, 1)) * (DropshipRules.SHORT + (DropshipRules.LONG - DropshipRules.SHORT) * u)
 end
 
 -- ===== hitting it. Its hull is one box.
@@ -99,8 +202,8 @@ end
 local GRAVITY = 50
 
 -- How it moved then, studs a second.
-function DropshipRules.speed(t: number): Vector3
-	return (DropshipRules.at(t + 0.05).Position - DropshipRules.at(t - 0.05).Position) / 0.1
+function DropshipRules.speed(t: number, tour: Tour?): Vector3
+	return (DropshipRules.at(t + 0.05, tour).Position - DropshipRules.at(t - 0.05, tour).Position) / 0.1
 end
 
 -- Seconds until it hits, from this high.
@@ -109,8 +212,8 @@ function DropshipRules.fall(high: number): number
 end
 
 -- Where it is `u` seconds after that hit, on its way down to `spot`, which it reaches after `fall` seconds.
-function DropshipRules.falling(t: number, u: number, fall: number, spot: Vector3): CFrame
-	local at, speed = DropshipRules.at(t), DropshipRules.speed(t)
+function DropshipRules.falling(t: number, u: number, fall: number, spot: Vector3, tour: Tour?): CFrame
+	local at, speed = DropshipRules.at(t, tour), DropshipRules.speed(t, tour)
 	local s = math.clamp(u / fall, 0, 1)
 	local place = at.Position + speed * (s * fall) + (spot - at.Position - speed * fall) * s * s
 	place = V(place.X, math.max(place.Y, spot.Y), place.Z)

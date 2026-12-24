@@ -1,5 +1,5 @@
 --!strict
--- The troopers' bolts: real ones with a flight time, so you can sidestep them or put something in between.
+-- The troopers' bolts, and the dropship's: real ones with a flight time, so you can sidestep them or put something in between.
 -- A shield dome stops them on the way in. They hit players by what they touch; a turret has no solid body for rays, so for those it is how near they pass.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -47,10 +47,11 @@ function EnemyFire.clear(from: Vector3, to: Vector3): boolean
 	return Workspace:Raycast(from, (to - from) * 0.95, see) == nil
 end
 
-function EnemyFire.shoot(shooter: Model, from: Vector3, dir: Vector3, prey: Model, damage: number, hit: Hit)
+-- reach: studs it flies, if not a trooper's.
+function EnemyFire.shoot(shooter: Model, from: Vector3, dir: Vector3, prey: Model, damage: number, hit: Hit, reach: number?)
 	local velocity = dir.Unit * TrooperRules.BOLT
 	Net.fireAll("TracerShot", shooter, from, velocity, 0)
-	bolts[{ from = from, at = from, velocity = velocity, left = TrooperRules.RANGE * 1.6 / TrooperRules.BOLT, prey = prey, damage = damage, hit = hit }] = true
+	bolts[{ from = from, at = from, velocity = velocity, left = (reach or TrooperRules.RANGE * 1.6) / TrooperRules.BOLT, prey = prey, damage = damage, hit = hit }] = true
 end
 
 local function step(b: Bolt, dt: number): boolean -- true: it is over

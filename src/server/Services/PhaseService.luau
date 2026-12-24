@@ -522,7 +522,7 @@ end
 function PhaseService:Start()
 	state = ReplicatedStorage:WaitForChild("GameState") :: Folder
 	RobotSpawner.init()
-	Dropships.onLost = onShipLost
+	Dropships.onLost, Dropships.hooks = onShipLost, hooks
 	Tanks.init(hooks)
 	Tanks.onLost = onTankLost
 	TurretService.air = Dropships

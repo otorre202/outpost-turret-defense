@@ -55,5 +55,28 @@ return function(Shared: any)
 			t.near(Rules.away(hull, hull * Vector3.new(5.3 + 4, 2, 0)), 4, 1e-2)
 			t.near(Rules.away(hull, hull * Vector3.new(0, 7.2 + 3, 0.7)), 3, 1e-2)
 		end,
+		["drawn from places that come in steps, it still rolls along evenly"] = function(t)
+			local at, speed, want = Vector3.zero, Vector3.zero, Vector3.zero
+			local clock, sent, k = 0, 0, 0
+			local least, most = math.huge, 0
+			while clock < 5 do
+				clock += 1 / 60
+				while sent <= clock do -- as the server's ticks fall: every third or fourth frame
+					want, k = Vector3.new(Rules.SPEED * sent, 0, 0), k + 1
+					sent += if k % 2 == 0 then 0.05 else 0.067
+				end
+				at, speed = Rules.follow(at, speed, want, 1 / 60)
+				if clock > 2.5 then
+					least, most = math.min(least, speed.X), math.max(most, speed.X)
+				end
+			end
+			t.ok(least > Rules.SPEED * 0.9 and most < Rules.SPEED * 1.1, `{least} to {most}`)
+			t.ok(Rules.SPEED * clock - at.X < 3.2, "and not far behind")
+			for _ = 1, 120 do
+				at, speed = Rules.follow(at, speed, want, 1 / 60)
+				t.ok(at.X < want.X + 0.01, "it doesn't roll past where it stops")
+			end
+			t.near(at.X, want.X, 0.01)
+		end,
 	}
 end

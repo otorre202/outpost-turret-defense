@@ -25,7 +25,8 @@ local BACK = 1.1 -- studs a gun slides back
 type Group = { parts: { BasePart }, rel: { CFrame }, at: CFrame, gone: boolean? } -- at: from the hull, the turret or a gun
 type Look = { model: Model, hull: Group, engine: Group, plates: { Group }, lifts: { Group }, turret: Group, guns: { [number]: Group }, pods: { Group } }
 type Tank = {
-	model: Model, body: BasePart, look: Look, at: CFrame, yaw: number, tilt: number, kicks: { [number]: number }, lean: number, speed: Vector3, lost: number, dead: boolean,
+	model: Model, body: BasePart, look: Look, at: CFrame, yaw: number, tilt: number, kicks: { [number]: number }, lean: number, move: Vector3, speed: Vector3, -- move: right now; speed: the same, slower
+	lost: number, dead: boolean,
 	heart: BasePart, lamp: PointLight, wash: ParticleEmitter, smoke: ParticleEmitter, flame: ParticleEmitter, lines: { Beam }, ends: { Attachment }, starts: { Attachment }, drive: SoundRecipes.Handle, charged: boolean,
 }
 local tanks: { [Instance]: Tank } = {}
@@ -135,7 +136,7 @@ local function add(model: Instance)
 		p.Looping = true
 	end
 	tanks[model] = {
-		model = model, body = body, look = look, at = body.CFrame * CFrame.new(-Rules.HULL.at), yaw = 0, tilt = 0, kicks = { [-1] = 0, [1] = 0 }, lean = 0, speed = Vector3.zero, lost = 0, dead = false,
+		model = model, body = body, look = look, at = body.CFrame * CFrame.new(-Rules.HULL.at), yaw = 0, tilt = 0, kicks = { [-1] = 0, [1] = 0 }, lean = 0, move = Vector3.zero, speed = Vector3.zero, lost = 0, dead = false,
 		heart = heart, lamp = lamp, wash = wash, smoke = smoke, flame = flame, lines = lines, starts = starts, ends = ends, drive = drive, charged = false,
 	}
 end
@@ -186,12 +187,11 @@ end
 
 local function draw(t: Tank, dt: number)
 	local want = t.body.CFrame * CFrame.new(-Rules.HULL.at)
-	local before = t.at.Position
-	t.at = t.at:Lerp(want, 1 - math.exp(-9 * dt))
-	local speed = (t.at.Position - before) / math.max(dt, 1 / 240)
-	local push = t.at:VectorToObjectSpace(speed - t.speed).Z / math.max(dt, 1 / 240) -- speeding up lifts its nose
-	t.speed = t.speed:Lerp(speed, 1 - math.exp(-6 * dt))
-	t.lean += (math.clamp(-push * 0.12, -4, 4) - t.lean) * (1 - math.exp(-3 * dt))
+	local place, move = Rules.follow(t.at.Position, t.move, want.Position, dt)
+	t.at, t.move = t.at.Rotation:Lerp(want.Rotation, 1 - math.exp(-7 * dt)) + place, move
+	t.speed = t.speed:Lerp(move, 1 - math.exp(-3 * dt))
+	local push = t.at:VectorToObjectSpace(move - t.speed).Z -- speeding up lifts its nose
+	t.lean += (math.clamp(-push * 0.9, -4, 4) - t.lean) * (1 - math.exp(-3 * dt))
 	local now = os.clock()
 	local hull = t.at * CFrame.new(0, 0.16 * math.sin(now * 2.3), 0) * turn(math.rad(t.lean + 0.5 * math.sin(now * 1.7)), 0, math.rad(0.7 * math.sin(now * 1.3)))
 

@@ -7,6 +7,7 @@ TankRules.FROM = 3 -- the threat level that brings the first one
 TankRules.AGAIN = 110 -- mission seconds from one to the next
 TankRules.SPEED, TankRules.PUSH = 12, 9 -- studs a second, and how fast it gets there
 TankRules.BACK = 34 -- at the end of the road it goes back this far, and comes again
+TankRules.FOLLOW = 10 -- how closely a client's tank follows the server's, a second
 TankRules.HOVER = 1.6 -- it only touches the ground when it is finished
 
 TankRules.RANGE = 125
@@ -73,6 +74,15 @@ end
 -- One step towards a speed, forwards or back.
 function TankRules.drive(speed: number, want: number, dt: number): number
 	return speed + math.clamp(want - speed, -TankRules.PUSH * dt, TankRules.PUSH * dt)
+end
+
+-- Where a client draws it, on the way to `want`. The server's places come in steps, twenty a second; this is a spring that never
+-- overshoots, so its speed runs through them evenly. Returns the place and its speed.
+function TankRules.follow(at: Vector3, speed: Vector3, want: Vector3, dt: number): (Vector3, Vector3)
+	local ease = math.exp(-TankRules.FOLLOW * dt)
+	local off = at - want
+	local push = (speed + off * TankRules.FOLLOW) * dt
+	return want + (off + push) * ease, (speed - push * TankRules.FOLLOW) * ease
 end
 
 -- ===== its guns

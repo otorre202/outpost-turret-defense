@@ -141,7 +141,7 @@ tracer.OnClientEvent:Connect(function(shooter, origin, velocity, gravity, id)
     if typeof(origin) ~= "Vector3" or typeof(velocity) ~= "Vector3" then return end
     local isPlayer = typeof(shooter) == "Instance" and shooter:IsA("Player")
     local body = if isPlayer then shooter.Character else shooter -- a turret's shot comes from the turret's Model, and starts at its muzzle already
-    local enemy = not isPlayer and body ~= nil and body.Parent ~= nil and body.Parent.Name == "ActiveRobots"
+    local enemy = not isPlayer and body ~= nil and body.Parent ~= nil and (body.Parent.Name == "ActiveRobots" or body.Parent.Name == "EnemyAir")
     local muzzle = if isPlayer then gunMuzzle(shooter, body) elseif enemy then body:FindFirstChild("Muzzle", true) else nil
     local shot = clips:FindFirstChild("TurretShot")
     local gun = if type(id) == "string" then Arsenal.GUNS[id] else nil

@@ -1,7 +1,8 @@
 --!strict
 -- The enemy's dropships. One at a time comes to a landing field (parts tagged LandingField) and drops its squad.
 -- Clients draw it (Outpost/Dropship.client) from a model in Workspace.EnemyAir: Field (where), Born (server time it was called; moves on
--- with every pause), Health (its share left). Shot down: Spot (where it will hit), Fall (seconds until it does), Down (when, seconds
+-- with every pause), Health (its share left), Circles (it goes round the beachhead before it leaves). A roof gun about to fire: Gun
+-- (which), Aim (where), Fires (when, seconds into its visit). Shot down: Spot (where it will hit), Fall (seconds until it does), Down (when, seconds
 -- into its visit). Here it is only a box to shoot at, a floor, and two ramps the troopers walk off.
 -- Only what bursts hurts it (Dropships.blast): the RL-04 and the SAM site. Whoever is still aboard goes down with it.
 local CollectionService = game:GetService("CollectionService")
@@ -14,15 +15,20 @@ local Net = require(Shared:WaitForChild("Net"))
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("DropshipRules"))
 local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
+local EnemyFire = require(script.Parent:WaitForChild("EnemyFire"))
 
 local Dropships = {}
 Dropships.onLost = nil :: ((by: Player) -> ())? -- PhaseService pays for it
+Dropships.hooks = nil :: { targets: () -> { Model }, hit: EnemyFire.Hit }? -- PhaseService: whom its guns hunt
 
 local DRIFT = 110 -- studs it can still cover on the way down
 local CLEAR = 34 -- never this close to a player
+local FEET = Vector3.new(0, 2.5, 0) -- from somebody's middle to the ground: the row of bolts runs along it
+local SOON = 0.25 -- seconds: a little over PhaseService's step, so no bolt waits for the next one
 
 type Ship = {
 	model: Model, at: CFrame, t: number, ticked: number, born: number, squad: number, off: number, floor: { BasePart },
+	tour: Rules.Tour?, gun: number, next: number, burst: { prey: Model, spot: Vector3, fires: number, shot: number }?, -- next: when it looks for somebody again
 	health: number, most: number, down: { by: Player, spot: Vector3, over: number, hit: boolean }?, -- over: when it hits the ground
 }
 export type Step = (from: Vector3, to: Vector3) -> () -- a trooper leaves: from the bay, down the ramp to here
@@ -68,12 +74,17 @@ function Dropships.call(squad: number, threat: number): string?
 		air.Name, air.Parent = "EnemyAir", Workspace
 	end
 	local model, now, health = Instance.new("Model"), Workspace:GetServerTimeNow(), Rules.health(threat)
+	local circles = threat >= Rules.CIRCLES
 	model.Name = "Dropship"
 	model:SetAttribute("Field", field.Position)
 	model:SetAttribute("Born", now)
+	model:SetAttribute("Circles", circles)
 	model:SetAttribute("Health", 1)
 	model.Parent = air
-	ship = { model = model, at = CFrame.new(field.Position), t = 0, ticked = now, born = now, squad = squad, off = 0, floor = {}, health = health, most = health }
+	ship = {
+		model = model, at = CFrame.new(field.Position), t = 0, ticked = now, born = now, squad = squad, off = 0, floor = {},
+		tour = Rules.tour(field.Position, circles), gun = 1, next = Rules.circling(), burst = nil, health = health, most = health,
+	}
 	return field:GetAttribute("Lane")
 end
 
@@ -81,7 +92,7 @@ end
 -- Where something on its way from -> to meets the hull.
 function Dropships.struck(from: Vector3, to: Vector3): Vector3?
 	local s = ship
-	local share = if s and not s.down then Rules.struck(s.at * Rules.at(clock(s)), from, to) else nil
+	local share = if s and not s.down then Rules.struck(s.at * Rules.at(clock(s), s.tour), from, to) else nil
 	return if share then from:Lerp(to, share) else nil
 end
 
@@ -93,20 +104,20 @@ function Dropships.course(): (((ahead: number) -> Vector3)?, number)
 		return nil, 0
 	end
 	return function(ahead)
-		return s.at * Rules.at(clock(s) + ahead) * Rules.HULL_AT
+		return s.at * Rules.at(clock(s) + ahead, s.tour) * Rules.HULL_AT
 	end, s.health
 end
 
 -- Where it comes down: on along its way, but not on top of anybody.
 local function spotFor(s: Ship, t: number): (Vector3, number)
-	local from = s.at * Rules.at(t).Position
+	local from = s.at * Rules.at(t, s.tour).Position
 	local params = RaycastParams.new()
 	params.FilterType, params.FilterDescendantsInstances, params.IgnoreWater = Enum.RaycastFilterType.Include, { Workspace.Terrain }, false
 	local function land(at: Vector3): Vector3
 		local hit = Workspace:Raycast(Vector3.new(at.X, 300, at.Z), Vector3.new(0, -400, 0), params)
 		return Vector3.new(at.X, if hit then hit.Position.Y else 0, at.Z)
 	end
-	local drift = Rules.speed(t) * Vector3.new(1, 0, 1) * Rules.fall(from.Y - s.at.Y) * 0.7
+	local drift = Rules.speed(t, s.tour) * Vector3.new(1, 0, 1) * Rules.fall(from.Y - s.at.Y) * 0.7
 	local at = from + (if drift.Magnitude > DRIFT then drift.Unit * DRIFT else drift)
 	if from.Y - s.at.Y > 6 then -- on the ground it goes up where it stands
 		for _, player in Players:GetPlayers() do
@@ -128,7 +139,7 @@ function Dropships.blast(by: Player, at: Vector3, rounds: number, radius: number
 		return
 	end
 	local t = clock(s)
-	local share = Arsenal.burst(rounds, Rules.away(s.at * Rules.at(t), at), radius)
+	local share = Arsenal.burst(rounds, Rules.away(s.at * Rules.at(t, s.tour), at), radius)
 	if share <= 0 then
 		return
 	end
@@ -149,6 +160,62 @@ function Dropships.blast(by: Player, at: Vector3, rounds: number, radius: number
 	s.model:SetAttribute("Down", t) -- last: the clients wait for this one
 	if Dropships.onLost then
 		Dropships.onLost(by)
+	end
+end
+
+-- ===== its roof guns
+-- Somebody gun i can turn to and see: anyone of them, so it isn't always the same.
+local function prey(s: Ship, i: number): Model?
+	local hooks, found = Dropships.hooks, {}
+	local at = s.at * Rules.at(s.t + Rules.WARN, s.tour) -- it has moved on by the time it fires
+	for _, one in if hooks then hooks.targets() else {} do
+		local spot = EnemyFire.middle(one)
+		local yaw, tilt, can = Rules.aim(at, i, spot)
+		if can and EnemyFire.clear(Rules.muzzle(at, i, yaw, tilt), spot) then
+			table.insert(found, one)
+		end
+	end
+	return if #found > 0 then found[math.random(#found)] else nil
+end
+
+local function shoot(s: Ship, one: Model, spot: Vector3, i: number, k: number, t: number)
+	local hooks = Dropships.hooks
+	if ship ~= s or s.down or not hooks then
+		return
+	end
+	local at = s.at * Rules.at(t, s.tour)
+	local to = Rules.row(at.Position, spot, k) + Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 1.6
+	local yaw, tilt = Rules.aim(at, i, to)
+	local muzzle = Rules.muzzle(at, i, yaw, tilt)
+	EnemyFire.shoot(s.model, muzzle, to - muzzle, one, Rules.DAMAGE, hooks.hit, Rules.REACH)
+end
+
+local function guns(s: Ship)
+	local _, over = Rules.circling()
+	local burst = s.burst
+	if not burst and s.t >= s.next and s.t < over - Rules.WARN then
+		s.gun = 3 - s.gun
+		local one = prey(s, s.gun)
+		s.next = s.t + (if one then Rules.REST else 0.4)
+		if one then
+			local spot, fires = EnemyFire.middle(one) - FEET, s.t + Rules.WARN
+			burst = { prey = one, spot = spot, fires = fires, shot = 0 }
+			s.burst = burst
+			s.model:SetAttribute("Gun", s.gun)
+			s.model:SetAttribute("Aim", spot)
+			s.model:SetAttribute("Fires", fires) -- last: the clients wait for this one
+		end
+	end
+	while burst do
+		local due = burst.fires + burst.shot * Rules.BEAT
+		if due > s.t + SOON then
+			break
+		end
+		burst.shot += 1
+		task.delay(math.max(0, due - s.t), shoot, s, burst.prey, burst.spot, s.gun, burst.shot, due)
+		if burst.shot == Rules.BURST then
+			s.burst, burst = nil, nil
+		end
 	end
 end
 
@@ -195,7 +262,10 @@ function Dropships.tick(dt: number, step: Step)
 	if s.t >= Rules.LEAVES then
 		clearFloor(s)
 	end
-	if s.t >= Rules.TOTAL then
+	if s.tour then
+		guns(s)
+	end
+	if s.t >= Rules.total(s.tour) then
 		s.model:Destroy()
 		ship = nil
 	end

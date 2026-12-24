@@ -75,6 +75,7 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9114776906, volume = 1.4, pitch = 0.5, delay = 2.1 }, -- Hard Metal Clanking Impact 11: the turret comes down
 		{ id = 9114034583, volume = 1.4, pitch = 0.85, delay = 0.8 }, -- Debris Rain 4
 	},
+	DropshipAim = { { id = 9114344096, volume = 1.8, pitch = 2.4 } }, -- Energy Presence 6, very high: a roof gun has found somebody
 	DropshipHit = {
 		{ id = 9120730275, volume = 2.6, pitch = 0.75 }, -- Whoosh Impact 1: an engine goes
 		{ id = 9114428742, volume = 2.6, pitch = 0.6, delay = 0.15 }, -- Fireball Burning Whoosh By 1, slowed: down it comes

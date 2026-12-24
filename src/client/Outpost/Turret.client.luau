@@ -157,7 +157,7 @@ local function aircraft(from: Vector3): Vector3?
 	for _, ship in if air then air:GetChildren() else {} do
 		local field, born = ship:GetAttribute("Field"), ship:GetAttribute("Born")
 		if typeof(field) == "Vector3" and typeof(born) == "number" and not ship:GetAttribute("Down") then
-			local at = CFrame.new(field) * DropshipRules.at(Workspace:GetServerTimeNow() - born) * DropshipRules.HULL_AT
+			local at = CFrame.new(field) * DropshipRules.at(Workspace:GetServerTimeNow() - born, DropshipRules.tour(field, ship:GetAttribute("Circles"))) * DropshipRules.HULL_AT
 			if ((at - from) * Vector3.new(1, 0, 1)).Magnitude <= SamRules.RANGE then
 				return at
 			end

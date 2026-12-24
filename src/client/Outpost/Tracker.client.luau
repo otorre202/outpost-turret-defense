@@ -1,7 +1,7 @@
 --!strict
 -- The motion tracker on your visor: ahead is up, and the ticks round it turn like a compass. A pulse runs out from you; what it passes
--- lights up and fades until the next one. Red: troopers within RANGE, bigger for an elite. Red triangle: an enemy ship. Cyan: your
--- partner and your turrets. White diamond: the portal. Partner, ship and portal stay on the rim when they are further away.
+-- lights up and fades until the next one. Red: troopers within RANGE, bigger for an elite. Red triangle: an enemy ship; red diamond: a tank. Cyan: your
+-- partner and your turrets. White diamond: the portal. Partner, ship, tank and portal stay on the rim when they are further away.
 -- Beside it: how many are near, how close the nearest is, and which way you look (not on a phone).
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -140,6 +140,16 @@ RunService.RenderStepped:Connect(function()
 				close = math.min(close, (body.Position - here).Magnitude)
 				dot(at, RED, if body.Size.Y > 2.2 then 30 else 23, "dot", 0.45 * at.Magnitude ^ 3) -- fades in at the rim
 			end
+		end
+	end
+	local armor = Workspace:FindFirstChild("EnemyArmor")
+	for _, tank in if armor then armor:GetChildren() else {} do
+		local body = tank:FindFirstChild("Body")
+		if body and body:IsA("BasePart") and not tank:GetAttribute("Dead") then
+			local off = body.Position - here
+			count += 1
+			close = math.min(close, off.Magnitude)
+			dot((Marker.track(look, off, RANGE)), RED, 20, "diamond", if os.clock() % 0.8 < 0.4 then 0 else 0.35, true)
 		end
 	end
 	contacts.Text, contacts.TextColor3 = tostring(count), if count > 0 then RED else WHITE

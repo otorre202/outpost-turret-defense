@@ -29,11 +29,10 @@ Layout.FIELDS = { V(-120, 0, -146), V(12, 0, -152), V(126, 0, -146) }
 Layout.FIELD = V(34, 0, 44) -- half its width and length, an oval
 -- The ways their tanks take, wide enough to pass and turn: level and empty all along. Each goes through its lane's field.
 Layout.ROAD = 13 -- studs to each side
-Layout.ROADS = {
-	{ V(-146, 0, -250), V(-150, 0, -206), V(-120, 0, -146), V(-112, 0, -78), V(-68, 0, -32) },
-	{ V(52, 0, -254), V(6, 0, -212), V(12, 0, -152), V(-14, 0, -96), V(-6, 0, -64) },
-	{ V(124, 0, -250), V(122, 0, -212), V(126, 0, -146), V(110, 0, -76), V(66, 0, -30) },
-}
+Layout.ROADS = {}
+for i, road in (require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("TankRoads")) :: any) do
+	Layout.ROADS[i] = road.points
+end
 Layout.PORTALS = { V(-134, 0, -48), V(30, 0, -100), V(134, 0, -58), V(-96, 0, 32), V(104, 0, 30) }
 -- The ways between two lanes: { middle, studs wide and deep }. MapBuild lays Limestone on them, and only them: you see a stony trail,
 -- and troopers only take it when you are near (RobotSpawner), or every lane would empty into the Crash.

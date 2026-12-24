@@ -21,6 +21,7 @@ local TurretLook = require(Shared:WaitForChild("TurretLook"))
 local Domes = require(Shared:WaitForChild("Domes"))
 
 local DataService = require(script.Parent:WaitForChild("DataService"))
+local Tanks = require(script.Parent:WaitForChild("Tanks"))
 
 local TurretService = {}
 -- What a SAM site shoots at: Dropships. PhaseService hands it over, because Dropships needs RobotSpawner, and that needs this.
@@ -238,6 +239,7 @@ function TurretService.fire(player: Player, model: Model, spot: Vector3)
 				strike(player, robot, damage)
 			end
 		end
+		Tanks.shelled(player, at, MortarRules.damage(0), MortarRules.SPLASH)
 	end
 end
 

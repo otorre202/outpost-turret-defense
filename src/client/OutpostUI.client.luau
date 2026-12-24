@@ -512,7 +512,7 @@ section("Point Feedback", function()
         feed.AnchorPoint = Vector2.new(1, if low then 1 else 0)
         feed.Position = if low then UDim2.new(1, -26, 1, -132 * s) else UDim2.new(1, 0, 0, 62 + 70 * s)
         serial += 1
-        local caption = if kind == "Kill" then "KILL BONUS" elseif kind == "Dropship" then "DROPSHIP DOWN" elseif kind == "Training" then "TRAINING POINTS" else "HIT"
+        local caption = if kind == "Kill" then "KILL BONUS" elseif kind == "Dropship" then "DROPSHIP DOWN" elseif kind == "Tank" then "TANK DESTROYED" elseif kind == "Training" then "TRAINING POINTS" else "HIT"
         local card = H.new("Frame", "Point", feed, "Layout", {Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY, LayoutOrder = -serial})
         H.label(card, "Value", "+" .. tostring(math.floor(amount)) .. "  " .. caption, {tag = "Gold"})
         table.insert(active, card)

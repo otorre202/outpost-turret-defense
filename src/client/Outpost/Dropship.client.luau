@@ -10,13 +10,13 @@ local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local blast = require(script.Parent:WaitForChild("Blast"))
 local Debris = require(script.Parent:WaitForChild("Debris"))
 local jolt = require(script.Parent:WaitForChild("Jolt"))
+local Burning = require(script.Parent:WaitForChild("Burning"))
 local kit = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("Dropship")
 local state = ReplicatedStorage:WaitForChild("GameState")
 
 local turn = CFrame.Angles
 local HALF = turn(0, math.pi, 0)
 local PUFF = "rbxasset://textures/particles/smoke_main.dds"
-local FLAME = "rbxasset://textures/particles/fire_main.dds"
 local WASH_FROM = 34 -- studs up: lower than this it stirs the ground
 local WRECK, BURNS = 20, 15 -- seconds its pieces lie there, and the fire among them
 local ENGINE = Vector3.new(10.9, 6.4, 10.4) -- the one that goes first; it rolls over to that side
@@ -31,29 +31,6 @@ end
 for _, z in { 13, -13.2 } do
 	table.insert(HANG, { "Lift", CFrame.new(-6.6, 1.5, z) * turn(0, 0, math.rad(-32)) })
 	table.insert(HANG, { "Lift", HALF * CFrame.new(-6.6, 1.5, -z) * turn(0, 0, math.rad(-32)) })
-end
-
-local function emitter(parent: Instance, texture: string, props: { [string]: any }): ParticleEmitter
-	local e = Instance.new("ParticleEmitter")
-	e.Texture, e.Rate = texture, 0
-	for k, v in props do
-		(e :: any)[k] = v
-	end
-	e.Parent = parent
-	return e
-end
--- size: studs across the fire.
-local function burning(parent: Instance, size: number): (ParticleEmitter, ParticleEmitter)
-	return emitter(parent, FLAME, {
-		Lifetime = NumberRange.new(0.6, 1.2), Speed = NumberRange.new(size, size * 2), SpreadAngle = Vector2.new(18, 18), Rotation = NumberRange.new(-25, 25), RotSpeed = NumberRange.new(-30, 30),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size * 0.7), NumberSequenceKeypoint.new(0.3, size), NumberSequenceKeypoint.new(1, size * 0.2) }),
-		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(0.2, 0.15), NumberSequenceKeypoint.new(1, 1) }),
-		Color = ColorSequence.new(Color3.fromRGB(255, 190, 96), Color3.fromRGB(226, 74, 20)), LightEmission = 1, LightInfluence = 0, Brightness = 3,
-	}), emitter(parent, PUFF, {
-		Lifetime = NumberRange.new(1.8, 3.4), Speed = NumberRange.new(size, size * 1.8), SpreadAngle = Vector2.new(16, 16), Acceleration = Vector3.new(2, 3, 0), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-25, 25),
-		Size = NumberSequence.new(size * 0.8, size * 3), Color = ColorSequence.new(Color3.fromRGB(34, 32, 34)), LightInfluence = 0.8,
-		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(0.6, 0.6), NumberSequenceKeypoint.new(1, 1) }),
-	})
 end
 
 local function still(p: BasePart)
@@ -124,7 +101,7 @@ local function fly(folder: Instance)
 	burn.Name, burn.Size, burn.Transparency, burn.CastShadow = "Burn", Vector3.new(3, 1, 3), 1, false
 	still(burn)
 	burn.Parent = model
-	local flame, smoke = burning(burn, 5)
+	local flame, smoke = Burning.emitters(burn, 5)
 	model.Parent = folder -- so the flash of a hit finds it
 
 	local drive = SoundRecipes.play("DropshipDrive", heart, 1, 3)
@@ -181,17 +158,7 @@ local function fly(folder: Instance)
 			task.delay(0.25 * i + 0.2 * math.random(), blast, at + Vector3.new(math.random(-9, 9), 2, math.random(-9, 9)), 9, false, true)
 		end
 		for i = 1, 3 do
-			local fire = burn:Clone()
-			fire:ClearAllChildren()
-			fire.Size, fire.CFrame, fire.Parent = Vector3.new(7, 1, 7), CFrame.new(at + CFrame.Angles(0, i * 2.1, 0).LookVector * 7), Workspace
-			local f, s = burning(fire, if i == 1 then 9 else 6)
-			f.Rate, s.Rate = 14, 9
-			local glow = Instance.new("PointLight")
-			glow.Color, glow.Range, glow.Brightness, glow.Parent = Color3.fromRGB(255, 140, 60), 30, 3, fire
-			task.delay(BURNS + i, function()
-				f.Rate, s.Rate, glow.Enabled = 0, 0, false
-			end)
-			game:GetService("Debris"):AddItem(fire, BURNS + i + 4)
+			Burning.leave(at + CFrame.Angles(0, i * 2.1, 0).LookVector * 7, if i == 1 then 9 else 6, BURNS + i)
 		end
 	end
 

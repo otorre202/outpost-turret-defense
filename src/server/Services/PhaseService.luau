@@ -27,8 +27,10 @@ local LoadoutService = require(script.Parent:WaitForChild("LoadoutService"))
 local DownService = require(script.Parent:WaitForChild("DownService"))
 local TurretService = require(script.Parent:WaitForChild("TurretService"))
 local Dropships = require(script.Parent:WaitForChild("Dropships"))
+local Tanks = require(script.Parent:WaitForChild("Tanks"))
 local TrainingService = require(script.Parent:WaitForChild("TrainingService"))
 local DropshipRules = require(Shared.Rules:WaitForChild("DropshipRules"))
+local TankRules = require(Shared.Rules:WaitForChild("TankRules"))
 local TrainingRules = require(Shared.Rules:WaitForChild("TrainingRules"))
 local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
 local TurretSpot = require(Shared:WaitForChild("TurretSpot"))
@@ -102,6 +104,7 @@ local function endMission()
 	elapsed, charge, lastPortalClosed, drill = 0, 0, nil, nil
 	RobotSpawner.clear()
 	Dropships.clear()
+	Tanks.clear()
 	TurretService.clear()
 	state:SetAttribute("Drill", nil)
 	state:SetAttribute("Paused", false)
@@ -167,14 +170,25 @@ local function onKilled(killer: Player?, elite: boolean)
 	TrainingService.event(killer, "kill")
 end
 
-local function onShipLost(by: Player)
-	notifyAll("Enemy dropship shot down")
+-- kind: from GameConfig.KILL_REWARD.
+local function payFor(by: Player, kind: string)
 	local run = runs[by]
 	if run then
-		local worth = RunRules.addKill(run, GameConfig.KILL_REWARD.Dropship, threatNow(), false)
+		local worth = RunRules.addKill(run, (GameConfig.KILL_REWARD :: any)[kind], threatNow(), false)
 		showRun(by)
-		Net.fireClient(by, "PointsGained", worth, "Dropship")
+		Net.fireClient(by, "PointsGained", worth, kind)
 	end
+end
+
+local function onShipLost(by: Player)
+	notifyAll("Enemy dropship shot down")
+	payFor(by, "Dropship")
+end
+
+local function onTankLost(by: Player, at: Vector3)
+	notifyAll("Enemy tank destroyed")
+	payFor(by, "Tank")
+	RobotSpawner.blast(by, at, DropshipRules.CRUSH / 2, 16) -- its ammunition goes up
 end
 
 -- Somebody is up, or in a pod on the way down.
@@ -343,7 +357,7 @@ end
 
 -- ===== a mission =====
 local function runMission(id: number)
-	local nextSpawn, nextShip, threat = RunRules.FIRST_PUSH, DropshipRules.FIRST_AT, 1
+	local nextSpawn, nextShip, nextTank, threat = RunRules.FIRST_PUSH, DropshipRules.FIRST_AT, 0, 1
 	while mission == id do
 		local running, waited = Timing.activeWait(STEP, function()
 			return mission ~= id
@@ -389,6 +403,13 @@ local function runMission(id: number)
 			end
 		end
 		Dropships.tick(waited, add)
+		if players > 0 and not drill and elapsed >= nextTank and Tanks.count() < TankRules.most(threat) then
+			nextTank = elapsed + TankRules.AGAIN
+			local lane = Tanks.call(threat, GameConfig.coopScale(players).health)
+			if lane then
+				notifyAll(`Enemy tank on the road: {lane}`)
+			end
+		end
 		if players > 0 and elapsed >= nextSpawn then
 			nextSpawn = elapsed + d.every
 			if RobotSpawner.aliveCount() < d.cap then
@@ -502,6 +523,8 @@ function PhaseService:Start()
 	state = ReplicatedStorage:WaitForChild("GameState") :: Folder
 	RobotSpawner.init()
 	Dropships.onLost = onShipLost
+	Tanks.init(hooks)
+	Tanks.onLost = onTankLost
 	TurretService.air = Dropships
 	DownService.setup(fighting)
 	endMission()

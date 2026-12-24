@@ -63,6 +63,18 @@ local RECIPES: { [string]: { Layer } } = {
 	DropshipDrive = { { id = 9112879951, volume = 3, pitch = 2.3 } }, -- the space bed, high and hard: its lift engines (looped)
 	DropshipPass = { { id = 9114344096, volume = 3, pitch = 0.62 } }, -- Energy Presence 6, low: it goes over
 	DropshipRamp = { { id = 9118883081, volume = 0.7, pitch = 0.9 }, { id = 9114776906, volume = 0.7, pitch = 0.62, delay = 0.9 } }, -- air, then the ramps on their stops
+	TankDrive = { { id = 9112879951, volume = 1.5, pitch = 1.7 } }, -- the dropship's engines, smaller (looped)
+	TankCharge = { { id = 9114344096, volume = 2, pitch = 2 } }, -- Energy Presence 6, high: the guns fill up
+	TankFire = {
+		{ id = 9120730275, volume = 2.4, pitch = 0.62 }, -- Whoosh Impact 1, low
+		{ id = 9126233944, volume = 1.3, pitch = 1.1, delay = 0.02 }, -- Whoosh Slam: the crack of it
+	},
+	TankLost = {
+		{ id = 9126233944, volume = 2.8, pitch = 0.6 }, -- Whoosh Slam, low
+		{ id = 9114431677, volume = 2.4, pitch = 0.6, delay = 0.35 }, -- Fire Burst 2: the ammunition
+		{ id = 9114776906, volume = 1.4, pitch = 0.5, delay = 2.1 }, -- Hard Metal Clanking Impact 11: the turret comes down
+		{ id = 9114034583, volume = 1.4, pitch = 0.85, delay = 0.8 }, -- Debris Rain 4
+	},
 	DropshipHit = {
 		{ id = 9120730275, volume = 2.6, pitch = 0.75 }, -- Whoosh Impact 1: an engine goes
 		{ id = 9114428742, volume = 2.6, pitch = 0.6, delay = 0.15 }, -- Fireball Burning Whoosh By 1, slowed: down it comes

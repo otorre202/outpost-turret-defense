@@ -20,6 +20,7 @@ local Services = game:GetService("ServerScriptService"):WaitForChild("Server"):W
 local LoadoutService = require(Services:WaitForChild("LoadoutService"))
 local RobotSpawner = require(Services:WaitForChild("RobotSpawner"))
 local Dropships = require(Services:WaitForChild("Dropships"))
+local Tanks = require(Services:WaitForChild("Tanks"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local FireGun = remotes:WaitForChild("FireGun") :: RemoteEvent
 local ReloadGun = remotes:WaitForChild("ReloadGun") :: RemoteEvent
@@ -147,6 +148,7 @@ local function burst(player: Player, at: Vector3, damage: number, radius: number
 	Net.fireAll("Blast", at)
 	RobotSpawner.blast(player, at, damage, radius)
 	Dropships.blast(player, at, 1, radius)
+	Tanks.blast(player, at, radius)
 end
 
 FireGun.OnServerEvent:Connect(function(player: Player, direction: any, aiming: any)
@@ -199,6 +201,8 @@ FireGun.OnServerEvent:Connect(function(player: Player, direction: any, aiming: a
 					burst(player, result.Position, damage, gun.blast)
 				elseif target and target.Health > 0 then
 					hurt(player, target, damage)
+				else
+					Tanks.struck(player, result.Instance, damage)
 				end
 				return
 			end

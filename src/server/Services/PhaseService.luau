@@ -30,6 +30,8 @@ local Dropships = require(script.Parent:WaitForChild("Dropships"))
 local Guardians = require(script.Parent:WaitForChild("Guardians"))
 local Strikes = require(script.Parent:WaitForChild("Strikes"))
 local Tanks = require(script.Parent:WaitForChild("Tanks"))
+local Gadgets = require(script.Parent:WaitForChild("Gadgets"))
+local ClassRules = require(Shared.Rules:WaitForChild("ClassRules"))
 local Ferry = require(script.Parent:WaitForChild("Ferry"))
 local FerryRules = require(Shared.Rules:WaitForChild("FerryRules"))
 local TrainingService = require(script.Parent:WaitForChild("TrainingService"))
@@ -111,6 +113,7 @@ local function endMission()
 	TurretService.clear()
 	Strikes.clear()
 	Guardians.clear()
+	Gadgets.clear()
 	Ferry.clear()
 	state:SetAttribute("Drill", nil)
 	state:SetAttribute("Paused", false)
@@ -147,6 +150,7 @@ local function settle(player: Player, outcome: RunRules.Outcome, data: any?)
 	TurretService.disarm(player)
 	Guardians.disarm(player)
 	Strikes.disarm(player)
+	Gadgets.disarm(player)
 	if not payout then
 		return
 	end
@@ -174,6 +178,10 @@ local function onKilled(killer: Player?, elite: boolean)
 	local worth = RunRules.addKill(run, GameConfig.KILL_REWARD.Trooper, threatNow(), elite)
 	showRun(killer)
 	Net.fireClient(killer, "PointsGained", worth, "Kill")
+	local back = ClassRules.of(killer).armor
+	if back and fighting(killer) then
+		killer:SetAttribute("SuitArmor", math.min(RunRules.SUIT_ARMOR, (killer:GetAttribute("SuitArmor") or 0) + back))
+	end
 	TrainingService.event(killer, "kill")
 end
 
@@ -461,6 +469,7 @@ local function runMission(id: number)
 				notifyAll(`Enemy tank on the road: {lane}`)
 			end
 		end
+		Gadgets.tick(waited, squad())
 		if next(runs) == nil and #Ferry.riders() > 0 then -- the last one it waited for is out, or has left the game
 			Ferry.leaveIn(FerryRules.CLIMB)
 		end
@@ -484,6 +493,7 @@ local function onLanded(player: Player)
 	if not drill then
 		Guardians.arm(player)
 		Strikes.arm(player)
+		Gadgets.arm(player)
 	end
 	showRun(player)
 	LoadoutService.refill(player)
@@ -616,6 +626,12 @@ function PhaseService:Start()
 			else
 				Strikes.call(player, name)
 			end
+		end
+	end, 2)
+	Net.on("UseGadget", {}, function(player)
+		local char = fighting(player)
+		if char and not paused() and phase() ~= "Ship" and not player:GetAttribute("Reviving") then
+			Gadgets.use(player, char)
 		end
 	end, 2)
 	Net.on("FireMortar", { "Instance", "Vector3" }, function(player, model, spot)

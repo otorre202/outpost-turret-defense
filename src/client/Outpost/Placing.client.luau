@@ -172,7 +172,11 @@ function open(name: string, which: Model?)
 	if player:GetAttribute("Placing") then
 		return
 	elseif not TurretRules.KINDS[name] then -- nothing to place: it comes and picks its own fights
-		Net.fire("CallAir", name)
+		if name == "Gadget" then
+			Net.fire("UseGadget")
+		else
+			Net.fire("CallAir", name)
+		end
 		return
 	end
 	kind, moving = name, which

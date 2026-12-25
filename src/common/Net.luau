@@ -48,6 +48,8 @@ local REMOTES: { [string]: { unreliable: boolean? } } = {
 	Stance = {}, -- client -> server: "stand", "crouch" or "slide", for the others to see
 	TracerShot = {},
 	CapsuleDrop = {}, -- server -> all: (owner: Player?, kind, spot: CFrame, startTime)
+	PickClass = {}, -- client -> server: (a class from ClassRules.CLASSES), aboard
+	UseGadget = {}, -- client -> server: my class's gadget, now
 	RideDone = {}, -- client -> server: "I skipped the ride home"
 	DropDone = {}, -- client -> server: "I skipped or finished my drop"
 }

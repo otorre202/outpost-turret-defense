@@ -24,7 +24,7 @@ function ArmoryMenu.build(sheet: StyleSheet, aboard: () -> boolean): () -> ()
 	end
 	local shop = ShopFrame.new({
 		name = "Armory", order = 34, title = "ARMORY", items = ShopRules.GUNS :: any, apart = 3, watch = watch, aboard = aboard, sheet = sheet,
-		stations = { "WeaponsLocker", "Armory", "Gunsmith", "ArmoryBench" }, picture = 0.62,
+		stations = { "Armory", "Gunsmith", "ArmoryBench" }, picture = 0.62,
 		first = function()
 			return (player:GetAttribute("Primary") :: string?) or Arsenal.START.Primary
 		end,

@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Rules = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules")
 local RunRules = require(Rules:WaitForChild("RunRules"))
+local ClassRules = require(Rules:WaitForChild("ClassRules"))
 local MoveRules = require(Rules:WaitForChild("MoveRules"))
 
 local DownService = {}
@@ -60,7 +61,7 @@ end
 
 local function getUp(player: Player, d: Down)
 	local helper = d.helper
-	d.humanoid.Health = d.humanoid.MaxHealth * RunRules.REVIVE_HEALTH
+	d.humanoid.Health = d.humanoid.MaxHealth * (helper and ClassRules.of(helper).wakes or RunRules.REVIVE_HEALTH)
 	DownService.clear(player)
 	return helper
 end
@@ -107,7 +108,7 @@ function DownService.tick(dt: number, canHelp: (Player) -> boolean)
 		if helper and not (body and root and (body:GetPivot().Position - root.Position).Magnitude <= RunRules.REVIVE_RANGE + 3) then
 			setHelper(player, d, nil) -- hit, walked off or left
 		end
-		local now = RunRules.tickDown(d.clock, dt, d.helper ~= nil)
+		local now = RunRules.tickDown(d.clock, dt * (d.helper and ClassRules.of(d.helper).lifts or 1), d.helper ~= nil)
 		if now == "up" then
 			getUp(player, d)
 		elseif now == "out" or not canHelp(player) then

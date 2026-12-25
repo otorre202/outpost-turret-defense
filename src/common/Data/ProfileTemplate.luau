@@ -19,6 +19,7 @@ export type Data = {
 	CareerPower: number,
 	LegacyImported: boolean,
 	Weapons: { [string]: { [string]: number } }, -- gun (Arsenal) -> its levels by stat (GunRules); what is missing is 0
+	Class: string, -- one of ClassRules.CLASSES
 	Loadout: { [string]: string }, -- slot -> gun, as picked at the Gun Locker (Arsenal); what is missing: Arsenal.START
 	Turrets: { [string]: { [string]: number } }, -- workshop levels (TurretRules.SHOP)
 	Armor: { Durability: number, Current: number },
@@ -43,6 +44,7 @@ ProfileTemplate.TEMPLATE = table.freeze({
 	CareerPower = 0,
 	LegacyImported = false,
 	Weapons = table.freeze({}),
+	Class = "Raider",
 	Loadout = table.freeze({}),
 	Turrets = table.freeze({ LaserGun = table.freeze({ Damage = 0, Health = 0, Recall = 0 }), Guardian = table.freeze({ Damage = 0, Health = 0, Recall = 0 }) }),
 	Armor = table.freeze({ Durability = 0, Current = 0 }),

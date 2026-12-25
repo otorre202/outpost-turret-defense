@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
+local ClassRules = require(Shared:WaitForChild("Rules"):WaitForChild("ClassRules"))
 local MoveRules = require(Shared:WaitForChild("Rules"):WaitForChild("MoveRules"))
 local PadRules = require(Shared:WaitForChild("Rules"):WaitForChild("PadRules"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
@@ -128,7 +129,7 @@ RunService:BindToRenderStep("OutpostMovement", Enum.RenderPriority.Input.Value +
 			h:Move(move.dir)
 		end
 		local gun = Arsenal.GUNS[(player:GetAttribute("Gun") :: string?) or ""]
-		h.WalkSpeed = move.speed * (if gun and player:GetAttribute("Aboard") == false then gun.move else 1) -- a heavy gun slows you down
+		h.WalkSpeed = move.speed * (if player:GetAttribute("Stim") then ClassRules.GADGETS.Stim.legs :: number else 1) * (if gun and player:GetAttribute("Aboard") == false then gun.move else 1) -- a heavy gun slows you down
 	end
 	jumped = false
 	stance(move.stance)

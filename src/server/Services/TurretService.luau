@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local ClassRules = require(Shared:WaitForChild("Rules"):WaitForChild("ClassRules"))
 local TurretRules = require(Shared:WaitForChild("Rules"):WaitForChild("TurretRules"))
 local MortarRules = require(Shared.Rules:WaitForChild("MortarRules"))
 local SamRules = require(Shared.Rules:WaitForChild("SamRules"))
@@ -335,7 +336,8 @@ local function send(player: Player, at: CFrame, kind: string, was: Turret?)
 	local info = TurretRules.KINDS[kind]
 	local most = info.health or stat(player, "Health")
 	local health = if was then was.model:GetAttribute("Health") :: number else most
-	local left = if was then was.left else info.life
+	local life = if was then was.model:GetAttribute("Life") :: number else info.life * (ClassRules.of(player).power or 1)
+	local left = if was then was.left else life
 	local model, body = Instance.new("Model"), Instance.new("Part")
 	body.Name, body.Size, body.CFrame, body.Transparency = "Body", Vector3.new(4.2, 6.2, 4.2), at * CFrame.new(0, 3.1, 0), 1
 	body.Anchored, body.CanCollide, body.CanQuery, body.CanTouch = true, false, false, false
@@ -347,6 +349,7 @@ local function send(player: Player, at: CFrame, kind: string, was: Turret?)
 	model:SetAttribute("Born", Workspace:GetServerTimeNow() + (if was then TurretRules.PACK else 0))
 	model:SetAttribute("Health", health)
 	model:SetAttribute("MaxHealth", most)
+	model:SetAttribute("Life", life)
 	model:SetAttribute("Left", math.ceil(left))
 	model:AddTag("Turret")
 	local t: Turret = { kind = kind, model = model, body = body, at = at, owner = player, warned = -math.huge, standing = false, online = false, left = left, damage = stat(player, "Damage") }
@@ -377,6 +380,26 @@ function TurretService.move(model: Model, at: CFrame)
 	t.body:ClearAllChildren()
 	task.delay(TurretRules.PACK + 1, model.Destroy, model)
 	send(t.owner, at, t.kind, t)
+end
+
+-- Mends the nearest one that stands here, whoever's it is. health: a share of its full health; power: seconds. Returns where it stands.
+function TurretService.repair(from: Vector3, reach: number, health: number, power: number): Vector3?
+	local best: Turret? = nil
+	for _, t in turrets do
+		local away = (t.at.Position - from).Magnitude
+		if t.standing and away <= reach then
+			best, reach = t, away
+		end
+	end
+	if not best then
+		return nil
+	end
+	local model = best.model
+	local most = model:GetAttribute("MaxHealth") :: number
+	model:SetAttribute("Health", math.min(most, model:GetAttribute("Health") :: number + most * health))
+	best.left = math.min(model:GetAttribute("Life") :: number, best.left + power)
+	model:SetAttribute("Left", math.ceil(best.left))
+	return best.at.Position
 end
 
 -- What robots may attack.

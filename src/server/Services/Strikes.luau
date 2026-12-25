@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local ClassRules = require(Shared:WaitForChild("Rules"):WaitForChild("ClassRules"))
 local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("StrikeRules"))
 local Dropships = require(script.Parent:WaitForChild("Dropships"))
 local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
@@ -53,7 +54,7 @@ function Strikes.call(player: Player, name: string)
 	elseif player:GetAttribute(kind.wait) ~= 0 then
 		return
 	end
-	player:SetAttribute(kind.wait, kind.every)
+	player:SetAttribute(kind.wait, kind.every * (ClassRules.of(player).calls or 1))
 	runs[{ kind = kind, name = name, owner = player, t = -Rules.CALL, born = 0, model = nil, line = CFrame.identity, k = 0 }] = true
 	Net.fireAll("UINotice", `{kind.word} on its way. Stay out of its line.`)
 end

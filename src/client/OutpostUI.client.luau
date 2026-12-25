@@ -115,7 +115,7 @@ H.rule(sheet, ".Scrim", {BackgroundColor3 = "$Shadow", BackgroundTransparency = 
 local scrollRule = H.rule(sheet, ".Scroll", {BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarImageColor3 = "$Edge", ScrollBarThickness = 4})
 H.pad(scrollRule, "$PadSm")
 
-local updateHud, showNotice, toggleUpgrades, actionButton
+local updateHud, showNotice, toggleUpgrades, toggleClass, actionButton
 local hudRoot, salvageValue, threatValue, phaseLabel
 local resultDialog
 local function num(attribute, fallback)
@@ -246,6 +246,8 @@ section("Battle HUD", function()
     local upgradeButton = H.button(hudRoot, "OpenUpgrades", {text = "Upgrades", icon = "crosshairs", tag = "GlassButton", height = 44, key = Enum.KeyCode.M, gamepad = Enum.KeyCode.DPadUp, onPress = function() if toggleUpgrades then toggleUpgrades() end end})
     upgradeButton.AnchorPoint, upgradeButton.Position = Vector2.new(1, 0), UDim2.new(1, -16, 0, 142)
     compact(upgradeButton)
+    local classButton, _, classWord = H.button(hudRoot, "OpenClass", {text = "Class", icon = "person", tag = "GlassButton", height = 44, key = Enum.KeyCode.Q, gamepad = Enum.KeyCode.DPadLeft, onPress = function() if toggleClass then toggleClass() end end})
+    compact(classButton)
     -- Down there: call the ride home. Aboard, the way down is a drop pod.
     local button, _, actionWord = H.button(hudRoot, "Action", {text = "CALL PICKUP", icon = "play-large", tag = "PrimaryButton", height = 52, key = Enum.KeyCode.N, onPress = function() pickupRemote:FireServer() end})
     button:AddTag("HoloAction") -- in the fight it is light like the rest
@@ -299,6 +301,9 @@ section("Battle HUD", function()
         local off = loot.AbsoluteSize.Y + 14
         upgradeButton.AnchorPoint = loot.AnchorPoint
         upgradeButton.Position = loot.Position + UDim2.fromOffset(0, if touch then off else -off)
+        classButton.AnchorPoint = loot.AnchorPoint
+        classButton.Position = upgradeButton.Position + UDim2.fromOffset(0, if touch then 50 else -52)
+        classWord.Text = string.upper(player:GetAttribute("Class") or "Class")
         lootTitle.Text = if up then "BANKED" else "HAUL AT RISK"
         salvageValue.Text = tostring(math.floor(if up then pnum("Points", 0) else pnum("Haul", 0)))
         xeniteValue.Text = tostring(if up then pnum("Xenite", 0) else pnum("RunXenite", 0))
@@ -323,7 +328,7 @@ section("Battle HUD", function()
         actionWord.Text = if H.inputMode() == "Gamepad" then "CALL PICKUP: HOLD " .. string.upper(H.padWord(PadRules.SWAP)) else "CALL PICKUP"
         actionButton.Visible = not player:GetAttribute("Menu") and not dropping and not up and now == "OnPlanet" and wait == 0 and player:GetAttribute("Haul") ~= nil
         actionButton.AnchorPoint, actionButton.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 10 + mission.AbsoluteSize.Y + 8) -- under the mission plate, out of the gun's way
-        upgradeButton.Visible = up and not dropping -- bought aboard the ship
+        upgradeButton.Visible, classButton.Visible = up and not dropping, up and not dropping -- aboard the ship
         pauseButton.Visible = not dropping
         pauseWord.Text = if up then "Settings" else "Pause"
         pauseButton.Icon.Text = if up then "gear" else "pause-large"
@@ -333,7 +338,7 @@ section("Battle HUD", function()
     for _, key in ipairs({"Phase", "Drill", "Threat", "RunTime", "PickupWait", "PickupIn", "PickupLeaves"}) do
         state:GetAttributeChangedSignal(key):Connect(updateHud)
     end
-    for _, key in ipairs({"Points", "Xenite", "Streak", "Level", "XP", "Aboard", "Dropping", "Haul", "RunXenite", "Menu"}) do
+    for _, key in ipairs({"Points", "Xenite", "Streak", "Level", "XP", "Aboard", "Dropping", "Haul", "RunXenite", "Menu", "Class"}) do
         player:GetAttributeChangedSignal(key):Connect(updateHud)
     end
     mission:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateHud)
@@ -343,6 +348,10 @@ end)
 -- The two picture shops on the ship (Outpost/ShopFrame).
 section("Armory", function()
     toggleUpgrades = require(script.Parent:WaitForChild("Outpost"):WaitForChild("ArmoryMenu")).build(sheet, aboard)
+end)
+
+section("Classes", function()
+    toggleClass = require(script.Parent:WaitForChild("Outpost"):WaitForChild("ClassMenu")).build(sheet, aboard)
 end)
 
 section("Turret Workshop", function()

@@ -7,12 +7,16 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
 local HudIcons = require(Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
 local TurretRules = require(Shared:WaitForChild("Rules"):WaitForChild("TurretRules"))
+local ClassRules = require(Shared.Rules:WaitForChild("ClassRules"))
+local PadRules = require(Shared.Rules:WaitForChild("PadRules"))
+local ShopRules = require(Shared.Rules:WaitForChild("ShopRules"))
 local StrikeRules = require(Shared.Rules:WaitForChild("StrikeRules"))
 local SamRules = require(Shared.Rules:WaitForChild("SamRules"))
 local Marker = require(Shared.Rules:WaitForChild("Marker"))
@@ -35,8 +39,9 @@ local ORDER = {
 	{ kind = "Shield", word = "SHIELD", key = Enum.KeyCode.B, pad = Enum.KeyCode.DPadRight },
 	{ kind = "Sam", word = "SAM", key = Enum.KeyCode.H, pad = Enum.KeyCode.DPadDown },
 	{ kind = "Air", word = "GUARDIAN", key = Enum.KeyCode.J, pad = Enum.KeyCode.ButtonR3, wait = "AirWait" }, -- not a turret: it flies in by itself
-	{ kind = "Strafe", word = "STRAFE", key = Enum.KeyCode.K, pad = Enum.KeyCode.ButtonL1, wait = "StrafeWait" },
-	{ kind = "Bomb", word = "BOMBS", key = Enum.KeyCode.L, pad = Enum.KeyCode.ButtonR1, wait = "BombWait" },
+	{ kind = "Strafe", word = "STRAFE", key = Enum.KeyCode.K, pad = Enum.KeyCode.ButtonR1, wait = "StrafeWait" },
+	{ kind = "Bomb", word = "BOMBS", key = Enum.KeyCode.L, pad = Enum.KeyCode.ButtonR1, wait = "BombWait" }, -- the same button, held
+	{ kind = "Gadget", word = "", key = Enum.KeyCode.Q, pad = Enum.KeyCode.ButtonL1, wait = "GadgetWait" }, -- your class's own (ClassRules)
 } :: { { kind: string, word: string, key: Enum.KeyCode, pad: Enum.KeyCode, wait: string? } }
 
 TurretSlots.KEYS, TurretSlots.PADS = {} :: { [string]: Enum.KeyCode }, {} :: { [string]: Enum.KeyCode } -- for whoever tells you about them
@@ -83,11 +88,13 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 		local screen = (Workspace.CurrentCamera :: Camera).ViewportSize
 		local small = screen.Y < 500 -- a phone: pictures only, under the health
 		scale.Scale = if small then 0.57 else Marker.scale(screen)
-		local wide, x, y = #ORDER * (SIZE + GAP) + BETWEEN, 0, 0
+		local wide, x, y = #ORDER * (SIZE + GAP) + 2 * BETWEEN, 0, 0
 		for _, it in ORDER do -- on a phone the aircraft get a row of their own
 			local button = (row :: any)[it.kind]
 			if it.kind == "Air" then
 				x, y = if small then 0 else x + BETWEEN, if small then SIZE + GAP else 0
+			elseif it.kind == "Gadget" and not small then
+				x += BETWEEN
 			end
 			local out = if small then 0 else 1 - x / wide -- 1 at the edge of the screen, where the glass curves away
 			button.Position, button.Rotation = UDim2.fromOffset(x, y + 10 * out ^ 2), -2.2 * out
@@ -137,11 +144,31 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 		haze.Size, hatch.Size = UDim2.fromScale(1.7, 1.7), UDim2.fromScale(0.7, 0.7)
 		local rise = Instance.new("UIGradient")
 		rise.Rotation, rise.Parent = 90, charge
-		local picture = HudIcons.new(it.kind, button, PALE, 0)
-		picture.AnchorPoint, picture.Position, picture.Size, picture.ZIndex = Vector2.one / 2, UDim2.fromScale(0.5, 0.43), UDim2.fromScale(0.74, 0.67), 4
-		HudIcons.light(picture, it.kind, 0.3)
 		local word = text(button, "Word", BODY, 12, UDim2.new(0.5, 0, 1, -5), Vector2.new(0.5, 1))
 		word.Text = it.word
+		local picture: GuiObject
+		local ink: (color: Color3, clear: number) -> ()
+		if it.kind == "Gadget" then
+			local sign = H.icon("eye", 34, button, true) :: TextLabel
+			picture = sign
+			ink = function(color, clear)
+				sign.TextColor3, sign.TextTransparency = color, clear
+			end
+			local function mineNow()
+				local gadget = ShopRules.GADGETS[ClassRules.of(player).gadget]
+				sign.Text, word.Text = gadget.icon, gadget.word
+			end
+			player:GetAttributeChangedSignal("Class"):Connect(mineNow)
+			mineNow()
+		else
+			local drawing = HudIcons.new(it.kind, button, PALE, 0)
+			picture, drawing.Size = drawing, UDim2.fromScale(0.74, 0.67)
+			HudIcons.light(drawing, it.kind, 0.3)
+			ink = function(color, clear)
+				drawing.ImageColor3, drawing.ImageTransparency = color, clear
+			end
+		end
+		picture.AnchorPoint, picture.Position, picture.ZIndex = Vector2.one / 2, UDim2.fromScale(0.5, 0.43), 4
 		local number = text(button, "Wait", DISPLAY, 28, UDim2.fromScale(0.5, 0.45), Vector2.one / 2)
 		Holo.glow(number, AMBER, 0.4)
 		local hint = text(button, "Key", BODY, 13, UDim2.new(1, -5, 0, 5), Vector2.new(1, 0))
@@ -160,6 +187,20 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 			rounds[n] = r
 		end
 		H.shortcut(button, { key = it.key, gamepad = it.pad, hint = hint }, function()
+			local other = if it.kind == "Strafe" then "Bomb" elseif it.kind == "Bomb" then "Strafe" else nil
+			if other and H.inputMode() == "Gamepad" and not locked(other) then -- one button for both: a tap strafes, holding it bombs
+				local from, down = os.clock(), true
+				local up = UserInputService.InputEnded:Connect(function(input)
+					down = down and input.KeyCode ~= it.pad
+				end)
+				while down and os.clock() - from < PadRules.HOLD do
+					task.wait()
+				end
+				up:Disconnect()
+				if down ~= (it.kind == "Bomb") then
+					return
+				end
+			end
 			press(it.kind)
 		end)
 
@@ -181,10 +222,12 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 			local flare = if ready then math.max(0, 1 - (os.clock() - came) * 1.6) else 0 -- a wink when it is back
 			local color = if ready then CYAN elseif cooling then AMBER elseif standing then CYAN else MUTED
 			line.ImageColor3, line.ImageTransparency = color:Lerp(PALE, flare), if ready then 0 elseif standing then 0.35 else 0.55
-			picture.ImageColor3, picture.ImageTransparency = if standing then CYAN else PALE, if ready then 0 elseif standing then 0.15 else 0.72
+			ink(if standing then CYAN else PALE, if ready then 0 elseif standing then 0.15 else 0.72)
 			back.ImageColor3, back.ImageTransparency = color, if ready then 0.7 - 0.6 * flare elseif standing then 0.82 else 0.88
 			word.TextColor3 = if stowed then MUTED else PALE
-			local faded = if stowed then 0 else math.clamp(os.clock() - landed - NAMES, 0, 1) -- by then you know them: the drawing and its key are enough
+			local held = it.kind == "Bomb" and H.inputMode() == "Gamepad" and not stowed and not locked("Strafe") -- shares its button, so that has to stay readable
+			word.Text = if held then "HOLD" elseif it.kind == "Bomb" then it.word else word.Text
+			local faded = if stowed or held then 0 else math.clamp(os.clock() - landed - NAMES, 0, 1) -- by then you know them: the drawing and its key are enough
 			word.TextTransparency = math.max(faded, if ready or standing then 0 else 0.4)
 			word.TextStrokeTransparency = math.max(faded, 0.5)
 			hint.TextTransparency, hint.BackgroundTransparency = if ready then 0 else 0.5, if ready then 0.7 else 0.9
@@ -192,7 +235,7 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 			local last = typeof(power) == "number" and power <= 10
 			charge.Visible, number.Visible, hatch.Visible = cooling or typeof(power) == "number", cooling or last, gone
 			if charge.Visible then
-				local empty = if left then left / most else 1 - (power :: number) / TurretRules.KINDS[it.kind].life
+				local empty = if left then left / most else 1 - (power :: number) / (standing :: Instance):GetAttribute("Life") :: number
 				local at = math.clamp(empty, 0.002, 0.997)
 				charge.ImageColor3, charge.ImageTransparency = if cooling or last then AMBER else CYAN, if cooling then 0.1 else 0.45
 				rise.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(at, 1), NumberSequenceKeypoint.new(at + 0.002, 0), NumberSequenceKeypoint.new(1, 0) })

@@ -3,6 +3,7 @@
 -- Prices and numbers come from the rules of each thing, never from here. Pure. The screens are Outpost/WorkshopMenu and
 -- Outpost/ArmoryMenu.
 local AirRules = require(script.Parent:WaitForChild("AirRules"))
+local ClassRules = require(script.Parent:WaitForChild("ClassRules"))
 local StrikeRules = require(script.Parent:WaitForChild("StrikeRules"))
 local TurretRules = require(script.Parent:WaitForChild("TurretRules"))
 local Arsenal = require(script.Parent.Parent:WaitForChild("Config"):WaitForChild("Arsenal"))
@@ -50,8 +51,35 @@ function ShopRules.gunStat(id: string, stat: string, level: number): string
 	return string.format(ShopRules.GUN_STATS[stat].show, if stat == "Aim" then math.round((1 - v) * 100) else v)
 end
 
+-- The classes, by their name in ClassRules: its gun, its strength, its gadget.
+ShopRules.GADGETS = table.freeze({
+	Stim = { word = "BOOST SHOT", icon = "lightning-bolt" }, Repair = { word = "REPAIR", icon = "gear" },
+	Aid = { word = "AID STATION", icon = "heart-pulse" }, Sensor = { word = "SENSOR", icon = "eye" },
+}) :: { [string]: { word: string, icon: string } }
+ShopRules.CLASSES = table.freeze({
+	{ id = "Raider", title = "RAIDER", line = "First one in, last one down.", rows = {
+		{ icon = "crosshairs", word = "RIPTIDE RIFLE", line = "Reloads a quarter faster" },
+		{ icon = "shield-check", word = "TOUGH", line = `Every enemy you beat gives back {ClassRules.CLASSES.Raider.armor} armor` },
+		{ icon = "lightning-bolt", word = "BOOST SHOT", line = "Heals you, and you run faster" },
+	} },
+	{ id = "Engineer", title = "ENGINEER", line = "Turrets love you.", rows = {
+		{ icon = "crosshairs", word = "HEAVY PLASMA GUN", line = "Holds 12 more shots" },
+		{ icon = "clock", word = "LONG POWER", line = "Your turrets run half as long again" },
+		{ icon = "gear", word = "REPAIR", line = "Fixes a turret and charges it up" },
+	} },
+	{ id = "Corpsman", title = "CORPSMAN", line = "Keeps the squad on its feet.", rows = {
+		{ icon = "crosshairs", word = "UNDERTOW DRUM GUN", line = "Much steadier shots" },
+		{ icon = "person-wave", word = "LIFESAVER", line = "Gets friends up twice as fast" },
+		{ icon = "heart-pulse", word = "AID STATION", line = "Put it down: it heals everyone near it" },
+	} },
+	{ id = "Scout", title = "SCOUT", line = "Sees everything. Calls the sky.", rows = {
+		{ icon = "crosshairs", word = "SKIPPER PISTOL", line = "Hits a third harder" },
+		{ icon = "clock", word = "AIR CONTACT", line = "Guardian and air strikes come back sooner" },
+		{ icon = "eye", word = "SENSOR", line = "Shows enemies through walls" },
+	} },
+})
 function ShopRules.item(id: string): any
-	for _, list in { ShopRules.ITEMS, ShopRules.GUNS } :: { any } do
+	for _, list in { ShopRules.ITEMS, ShopRules.GUNS, ShopRules.CLASSES } :: { any } do
 		for _, item in list do
 			if item.id == id then
 				return item

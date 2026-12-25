@@ -272,6 +272,9 @@ function ShopFrame.new(o: Options)
 	function shop.facts(first: string, second: string)
 		facts[1].words.Text, facts[2].words.Text = first, second
 	end
+	function shop.noFacts() -- this station has rows of its own
+		facts[1].plate.Visible, facts[2].plate.Visible = false, false
+	end
 	-- The two are what it is good at and what it is bad at.
 	function shop.judge()
 		for i, look in { { "check", GREEN }, { "x", GOLD } } :: { any } do

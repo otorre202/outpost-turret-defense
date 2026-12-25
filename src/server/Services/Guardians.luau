@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local ClassRules = require(Shared:WaitForChild("Rules"):WaitForChild("ClassRules"))
 local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("AirRules"))
 local SamRules = require(Shared.Rules:WaitForChild("SamRules"))
 local TankRules = require(Shared.Rules:WaitForChild("TankRules"))
@@ -64,7 +65,7 @@ function Guardians.call(player: Player)
 	end
 	model:AddTag("Guardian")
 	crafts[{
-		model = model, body = body, health = health, damage = stat(player, "Damage"), wait = stat(player, "Recall"), down = nil, owner = player, side = side, t = 0, born = born, yaw = Rules.facing(0, side), aim = aim, prey = nil,
+		model = model, body = body, health = health, damage = stat(player, "Damage"), wait = stat(player, "Recall") * (ClassRules.of(player).calls or 1), down = nil, owner = player, side = side, t = 0, born = born, yaw = Rules.facing(0, side), aim = aim, prey = nil,
 		ready = 0, gun = 1, missiles = Rules.MISSILES, rest = 0,
 	}] = true
 	model.Parent = folder

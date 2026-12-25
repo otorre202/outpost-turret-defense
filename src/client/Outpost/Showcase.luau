@@ -8,6 +8,8 @@ local TurretLook = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild
 local TurretRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("TurretRules"))
 local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local GuardianLook = require(script.Parent:WaitForChild("GuardianLook"))
+local ClassRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("ClassRules"))
+local Dummy = require(script.Parent:WaitForChild("Dummy"))
 local GunProp = require(script.Parent:WaitForChild("GunProp"))
 
 local Showcase = {}
@@ -47,6 +49,29 @@ function Showcase.new(frame: ViewportFrame, id: string, still: boolean?): (t: nu
 			prop.place(CFrame.Angles(0, yaw, 0) * CFrame.new(0, 0, if small then 0.3 else 0.35))
 			camera.CFrame = CFrame.lookAt(V(0, 1.1, -away) * (if still then (if small then 0.68 else 0.8) else 1), Vector3.zero)
 		end
+	end
+	local class = ClassRules.CLASSES[id]
+	if class then -- a soldier with the gun they are good with
+		stage(7)
+		local soldier = Dummy.new(world, true) :: Dummy.Dummy
+		local gun = GunProp(class.gun, world)
+		local grip = V(0.92, 3.26, -1.56) -- his right hand; the gun lies across to the left one, a pistol points up
+		local ends = if class.gun == "P02" then grip + V(-0.5, 0.5, -0.6) else V(-0.68, 3.61, -1.94)
+		local function step(t: number)
+			local breath = math.sin(t * 1.7)
+			soldier.root.CFrame = CFrame.new(0, 3, 0)
+			Dummy.pose(soldier.joints, {
+				RightShoulder = V(22, 12, -16), RightElbow = V(82 + breath, 0, 0), LeftShoulder = V(62, -14, 24), LeftElbow = V(42 + breath, 0, 0),
+			}, 9 * math.sin(t * 0.6))
+			gun.place(CFrame.lookAt(grip, ends) + V(0, 0.015 * breath, 0))
+			look(t, V(0, if still then 3.7 else 2.8, 0), if still then 7.6 else 14, if still then 0.6 else 1.4, -14)
+		end
+		if still then
+			for i = 1, 5 do -- the first ones are drawn before their joints and meshes are ready, and a still picture is only drawn again when it changes
+				task.delay(0.4 * i, step, 1.2 + 0.01 * i)
+			end
+		end
+		return step
 	end
 	if TurretRules.KINDS[id] then
 		stage(10)

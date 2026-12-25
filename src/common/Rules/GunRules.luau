@@ -2,6 +2,7 @@
 -- What each gun does at the levels you bought for it. Every gun has its own three upgrades (Arsenal: lines, up), five levels each, for
 -- that gun alone (owner, 2026-12-24). Pure; the levels are player attributes: the gun's id and the stat, "RL04Reload" (DataService).
 local Arsenal = require(script.Parent.Parent:WaitForChild("Config"):WaitForChild("Arsenal"))
+local ClassRules = require(script.Parent:WaitForChild("ClassRules"))
 
 local GunRules = {}
 GunRules.MAX = 5
@@ -19,8 +20,10 @@ function GunRules.level(player: Instance, id: string, stat: string): number
 	return if type(n) == "number" then n else 0
 end
 
+-- In this player's hands: with their levels, and what their class makes of it.
 function GunRules.of(player: Instance, id: string, stat: string): number
-	return GunRules.value(id, stat, GunRules.level(player, id, stat))
+	local v = GunRules.value(id, stat, GunRules.level(player, id, stat)) * ClassRules.gun(player, id, stat)
+	return if stat == "Ammo" or stat == "Carry" then math.floor(v + 0.5) else v
 end
 
 -- The points one more level costs.
@@ -35,10 +38,10 @@ end
 
 local spreads: { [string]: Arsenal.Spread } = {}
 function GunRules.spread(player: Instance, id: string): Arsenal.Spread
-	local level = GunRules.level(player, id, "Aim")
-	local key = id .. level
+	local k = GunRules.of(player, id, "Aim")
+	local key = id .. k
 	if not spreads[key] then
-		local s, k = Arsenal.GUNS[id].spread, GunRules.value(id, "Aim", level)
+		local s = Arsenal.GUNS[id].spread
 		spreads[key] = { hip = s.hip * k, aim = s.aim * k, grow = s.grow * k, most = s.most * k }
 	end
 	return spreads[key]

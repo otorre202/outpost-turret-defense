@@ -294,9 +294,9 @@ local function add(folder: Instance)
 	floor.Parent = model
 	local wash = Instance.new("ParticleEmitter")
 	wash.Texture, wash.Rate, wash.Lifetime, wash.Speed = PUFF, 0, NumberRange.new(1.1, 2), NumberRange.new(20, 34)
-	wash.EmissionDirection, wash.SpreadAngle, wash.Drag, wash.Acceleration = Enum.NormalId.Right, Vector2.new(6, 180), 1.6, V(0, 3, 0)
-	wash.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 10) })
-	wash.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0.66), NumberSequenceKeypoint.new(1, 1) })
+	wash.EmissionDirection, wash.SpreadAngle, wash.Drag, wash.Acceleration = Enum.NormalId.Right, Vector2.new(6, 180), 1.6, V(0, 0.8, 0) -- it stays low: whoever climbs aboard has to see the craft
+	wash.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 6) })
+	wash.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0.8), NumberSequenceKeypoint.new(1, 1) })
 	wash.Color, wash.LightInfluence, wash.Rotation, wash.RotSpeed, wash.Parent = ColorSequence.new(Color3.fromRGB(150, 122, 100)), 1, NumberRange.new(0, 360), NumberRange.new(-40, 40), floor
 	local lamp = Instance.new("SpotLight")
 	lamp.Face, lamp.Color, lamp.Range, lamp.Angle, lamp.Brightness, lamp.Shadows, lamp.Parent = Enum.NormalId.Bottom, Color3.fromRGB(215, 238, 255), 45, 70, 0, not low, look.heart
@@ -351,7 +351,7 @@ local function add(folder: Instance)
 		local up = ship.Position.Y - spot.Y
 		local near = math.clamp(1 - up / WASH_FROM, 0, 1)
 		floor.CFrame = CFrame.new(ship.X, spot.Y + 0.6, ship.Z) * turn(0, 0, 0)
-		wash.Rate = (if low then 22 else 55) * near * (if w > 0 then 1.6 else 1)
+		wash.Rate = (if low then 10 else 22) * near * (if w > 0 then 1.6 else 1)
 		lamp.Brightness = 5 * near
 		jolt(0.12 * near + 0.03, ship.Position, 90)
 		once("over", "GuardianPass", Rules.COMES - Rules.FLIES * 0.62, t)

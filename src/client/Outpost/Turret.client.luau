@@ -25,7 +25,7 @@ local BLOW = 0.3 -- seconds after the hit: the pod bursts and the turret unfolds
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 
 type Turret = {
-	model: Model, look: TurretLook.Look, at: CFrame, born: number, last: number, yaw: number, pitch: number, kicks: { number }, locked: boolean, dead: number?, lost: number, loose: { { any } }, rest: { { any } }, arcs: ((boolean) -> ())?, dome: ((number, boolean, number) -> ())?,
+	model: Model, look: TurretLook.Look, at: CFrame, born: number, last: number, yaw: number, pitch: number, kicks: { number }, locked: boolean, dead: number?, packed: number?, beep: number, lost: number, loose: { { any } }, rest: { { any } }, arcs: ((boolean) -> ())?, dome: ((number, boolean, number) -> ())?,
 	rig: BasePart, sight: Beam, spot: { Beam }, spotLight: PointLight, muzzles: { Attachment }, flash: PointLight, dust: ParticleEmitter, sparks: ParticleEmitter, smoke: ParticleEmitter, fire: ParticleEmitter,
 }
 local turrets: { [Model]: Turret } = {}
@@ -104,7 +104,7 @@ local function add(model: Instance)
 
 	look.model.Parent = Workspace
 	turrets[model] = {
-		model = model, look = look, at = at, born = born, last = Workspace:GetServerTimeNow() - born, yaw = 0, pitch = 0, kicks = { 0, 0, 0, 0 }, locked = false, dead = nil, lost = 0, loose = loose, rest = rest,
+		model = model, look = look, at = at, born = born, last = Workspace:GetServerTimeNow() - born, yaw = 0, pitch = 0, kicks = { 0, 0, 0, 0 }, locked = false, dead = nil, packed = nil, beep = 0, lost = 0, loose = loose, rest = rest,
 		arcs = if kind == "Shield" then Shield.arcs(look) else nil, dome = if kind == "Shield" then Shield.dome(look.model, at.Position) else nil,
 		rig = rig, sight = sight, spot = spot, spotLight = spotLight, muzzles = muzzles, flash = flash,
 		dust = emitter(base, SMOKE, {
@@ -155,9 +155,9 @@ end
 local function aircraft(from: Vector3): Vector3?
 	local air = Workspace:FindFirstChild("EnemyAir")
 	for _, ship in if air then air:GetChildren() else {} do
-		local field, born = ship:GetAttribute("Field"), ship:GetAttribute("Born")
-		if typeof(field) == "Vector3" and typeof(born) == "number" and not ship:GetAttribute("Down") then
-			local at = CFrame.new(field) * DropshipRules.at(Workspace:GetServerTimeNow() - born, DropshipRules.tour(field, ship:GetAttribute("Circles"))) * DropshipRules.HULL_AT
+		local field, flight, born = DropshipRules.read(ship)
+		if field and not ship:GetAttribute("Down") then
+			local at = field * DropshipRules.at(Workspace:GetServerTimeNow() - born, flight) * DropshipRules.HULL_AT
 			if ((at - from) * Vector3.new(1, 0, 1)).Magnitude <= SamRules.RANGE then
 				return at
 			end
@@ -178,6 +178,21 @@ local function step(t: Turret, dt: number)
 		at, up = at + Vector3.new(0, DROP * left, 0), 0
 	else
 		up = math.clamp((now - open) / (TurretRules.RISE - BLOW - 0.1), 0, 1)
+	end
+	if t.packed or t.model:GetAttribute("Packed") then -- moved: it folds up and jumps back into the sky
+		local since = now - (t.packed or now)
+		if not t.packed then
+			t.packed = now
+			t.sparks:Emit(14)
+			SoundRecipes.play("TurretRise", t.at.Position)
+		end
+		up = 1 - smooth(since / 0.7)
+		if since >= 0.7 and t.last - t.packed < 0.7 then
+			t.dust:Emit(30)
+			SoundRecipes.play("TurretIncoming", t.at.Position)
+			jolt(0.4, t.at.Position)
+		end
+		at = t.at + Vector3.new(0, DROP * math.clamp((since - 0.7) / 0.9, 0, 1) ^ 2, 0)
 	end
 	if passed(hit - SEEN) then
 		SoundRecipes.play("TurretIncoming", t.at.Position)
@@ -227,14 +242,20 @@ local function step(t: Turret, dt: number)
 		end
 	end
 	local share = if typeof(health) == "number" then health / (t.model:GetAttribute("MaxHealth") or TurretRules.HEALTH) else 1
-	local broken = if t.dead or up < 1 then t.lost else TurretRules.broken(share)
+	local broken = if t.dead or t.packed or up < 1 then t.lost else TurretRules.broken(share)
 	while t.lost < math.min(broken, #t.loose) do -- armour goes before the turret does
 		t.lost += 1
 		tear(t, t.loose[t.lost], 13)
 		t.sparks:Emit(18)
 		SoundRecipes.play("TurretBreak", t.at.Position)
 	end
-	local online = now >= TurretRules.FALL + TurretRules.RISE and not t.dead
+	local online = now >= TurretRules.FALL + TurretRules.RISE and not t.dead and not t.packed
+	local power = t.model:GetAttribute("Left")
+	if online and typeof(power) == "number" and power <= TurretRules.WARN and power ~= t.beep then -- its last seconds
+		t.beep = power
+		t.flash.Color, t.flash.Range, t.flash.Brightness = HEAT, 24, 40
+		SoundRecipes.play("TurretWarn", t.at.Position)
+	end
 	if t.look.kind == "Mortar" then
 		-- points where it was told to: the server's AimAt, or a player's own while they are choosing (Mortar.client)
 		local spot = t.model:GetAttribute("AimAt")
@@ -295,7 +316,7 @@ local function step(t: Turret, dt: number)
 	local burning = t.dead ~= nil and now - t.dead < 2.6
 	t.smoke.Rate = if burning then 26 elseif not t.dead and share < 0.45 then 9 else 0
 	t.fire.Rate = if burning then 22 else 0
-	t.flash.Brightness *= math.exp(-dt * (if t.dead then 5 else 30))
+	t.flash.Brightness *= math.exp(-dt * (if t.dead or online and t.beep > 0 then 5 else 30))
 	for i in t.kicks do
 		t.kicks[i] *= math.exp(-dt * (if t.look.kind == "Mortar" then 6 elseif t.look.kind == "Sam" then 5 else 16))
 	end

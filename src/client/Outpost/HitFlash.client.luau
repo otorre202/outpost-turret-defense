@@ -4,7 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local FADE = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 
 ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("HitConfirmed").OnClientEvent:Connect(function(enemy: Instance?)
 	if not enemy then
@@ -13,13 +13,13 @@ ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("HitConfirmed").OnClientE
 	local flash = enemy:FindFirstChild("HitFlash") :: Highlight?
 	if not flash then
 		local new = Instance.new("Highlight")
-		new.Name, new.FillColor, new.OutlineColor = "HitFlash", Color3.fromRGB(255, 60, 40), Color3.fromRGB(255, 170, 150)
+		new.Name, new.FillColor, new.OutlineColor = "HitFlash", Color3.fromRGB(255, 30, 20), Color3.fromRGB(255, 120, 100)
 		new.DepthMode = Enum.HighlightDepthMode.Occluded
 		new.Parent = enemy -- goes when the enemy does
 		flash = new
 	end
 	assert(flash)
-	flash.Enabled, flash.FillTransparency, flash.OutlineTransparency = true, 0.2, 0.3
+	flash.Enabled, flash.FillTransparency, flash.OutlineTransparency = true, 0, 0
 	local fade = TweenService:Create(flash, FADE, { FillTransparency = 1, OutlineTransparency = 1 })
 	fade.Completed:Once(function(how)
 		if how == Enum.PlaybackState.Completed then -- not when the next hit took over

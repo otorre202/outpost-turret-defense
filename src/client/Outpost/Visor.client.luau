@@ -3,7 +3,8 @@
 --  * The helmet round the glass. It is fixed to your head and the view is not, so it moves the most: against your turns, and with your steps.
 --  * The glass: scratches, prints and dust, and a streak of light. It lies under every other screen, so nothing
 --    the HUD says is behind a scratch. The marks are faint until you face a light, as on real glass.
---  * The HUD floats a little behind your head (the "Float" frames of the screens in FLOATS).
+--  * The HUD floats a little behind your head (the "Float" frames of the screens in FLOATS). It comes on in turn when you
+--    put your feet down, and jumps when you are hit. Not with reduced motion.
 --  * Depth of field. Light on purpose: everything in fighting range stays sharp, only the far distance softens. A study of
 --    32 shooter players found it cost no aim but gave ten of them eye strain, so it has a switch (LookBlur, as the marks have LookMarks).
 -- Pictures: vault Assets/Visor v01, from the owner's CC0 sources, and Assets/Visor v02 for the helmet.
@@ -18,7 +19,6 @@ local HudIcons = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-local state = ReplicatedStorage:WaitForChild("GameState")
 
 local gui = Instance.new("ScreenGui")
 gui.Name, gui.ResetOnSpawn, gui.ScreenInsets, gui.DisplayOrder = "VisorGlass", false, Enum.ScreenInsets.None, -5
@@ -40,6 +40,15 @@ blur.Name, blur.Enabled = "VisorFocus", false
 local INDOORS = 0.35 -- how lit the glass is by the ship's lamps
 local FLOAT = 7 -- pixels the HUD may lag
 local FLOATS = { "OutpostHUD", "GunnerHUD", "TurretHUD" }
+local JUMP = 0.2 -- seconds the HUD is thrown off by a hit
+local landed, struck, worn = -math.huge, -math.huge, false
+ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Hurt").OnClientEvent:Connect(function()
+	struck = os.clock()
+end)
+-- A projector starting: on, off, on, off, on. since: seconds from its turn.
+local function lit(since: number): boolean
+	return since > 0 and not (since > 0.07 and since < 0.15) and not (since > 0.24 and since < 0.29)
+end
 local light, focus, far, near, deep = 0, 60, 0, 0, 60
 local float, lastLook = Vector2.zero, Vector3.zAxis
 local strides, stepping = 0, 0
@@ -71,8 +80,11 @@ RunService:BindToRenderStep("Visor", Enum.RenderPriority.Camera.Value + 4, funct
 	dt = math.min(dt, 0.1)
 	local aboard, down = player:GetAttribute("Aboard") ~= false, player:GetAttribute("Downed") == true
 	local wearing = not player:GetAttribute("Dropping") and not player:GetAttribute("Mortar") and player.Character ~= nil -- those have their own cameras and focus
-	gui.Enabled = wearing
-	seal.Visible = wearing and not aboard and player:GetAttribute("LookMarks") ~= false
+	if wearing and not worn and not aboard then
+		landed = os.clock()
+	end
+	worn, gui.Enabled = wearing, wearing
+	seal.Visible = wearing and player:GetAttribute("LookMarks") ~= false
 	if blur.Parent ~= camera then
 		blur.Parent = camera
 	end
@@ -110,11 +122,18 @@ RunService:BindToRenderStep("Visor", Enum.RenderPriority.Camera.Value + 4, funct
 	end
 	shell.Position = UDim2.new(0.5, -float.X * 1.2 + bob.X, 0.5, -float.Y * 1.2 + bob.Y)
 	seal.Position = UDim2.fromOffset(bob.X - float.X * 1.2 - 14, bob.Y - float.Y * 1.2 - 14) -- its lit edge is part of it
-	for _, name in FLOATS do
+	local calm, thrown = GuiService.ReducedMotionEnabled, Vector2.zero
+	local left = 1 - (os.clock() - struck) / JUMP
+	if left > 0 and not calm then
+		local n = math.floor(os.clock() * 40) -- a new place forty times a second
+		thrown = Vector2.new(math.noise(n * 0.7, 3), math.noise(n * 0.7, 9)) * 14 * left
+	end
+	for i, name in FLOATS do
 		local screen = playerGui:FindFirstChild(name)
 		local frame = screen and screen:FindFirstChild("Float", true)
 		if frame and frame:IsA("GuiObject") then
-			frame.Position = UDim2.fromOffset(float.X, float.Y)
+			frame.Position = UDim2.fromOffset(float.X + thrown.X, float.Y + thrown.Y)
+			frame.Visible = calm or lit(os.clock() - landed - 0.18 * (i - 1))
 		end
 	end
 
@@ -127,7 +146,7 @@ RunService:BindToRenderStep("Visor", Enum.RenderPriority.Camera.Value + 4, funct
 		lookAt, look = os.clock(), ahead(camera, 120)
 	end
 	local toFocus, toDeep, toFar, toNear = 0, 0, 0, 0
-	if state:GetAttribute("Paused") and not aboard then
+	if player:GetAttribute("Menu") and not aboard then
 		toFocus, toDeep, toFar = 0, 1, 0.8 -- behind a menu the world falls back
 	elseif down then
 		toFocus, toDeep, toFar = 5, 6, 0.55

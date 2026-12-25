@@ -12,12 +12,13 @@ local Net = require(Shared:WaitForChild("Net"))
 local Marker = require(Shared:WaitForChild("Rules"):WaitForChild("Marker"))
 local TrainingRules = require(Shared.Rules:WaitForChild("TrainingRules"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
+local Holo = require(script.Parent:WaitForChild("Holo"))
 
 local player = Players.LocalPlayer
 local CYAN = Color3.fromRGB(70, 225, 255)
 local REWARD = `{TrainingRules.XP} XP + {TrainingRules.POINTS} points`
 
-local hud = player:WaitForChild("PlayerGui"):WaitForChild("OutpostHUD") -- its style sheet comes first
+player:WaitForChild("PlayerGui"):WaitForChild("OutpostHUD") -- its style sheet comes first
 
 -- ===== the offer, on the first visit to the ship =====
 local gui = H.screen("TrainingOffer", 34, Enum.ScreenInsets.CoreUISafeInsets)
@@ -74,20 +75,21 @@ dialog = H.dialog(panel, {
 })
 
 -- ===== what to do now =====
--- keyboard, touch, gamepad
+-- keyboard, touch, gamepad: {Button} becomes what is printed on it
 local HOW: { [string]: { string } } = {
 	gun = { "Buy your first upgrade", "Follow the light to Weapon Upgrades" },
 	turret = { "Meet your turret", "Follow the light and open the Turret Workshop" },
-	deploy = { "Drop to the planet", "Press N to deploy", "Tap Deploy", "Press Deploy" },
-	shoot = { "Take out troopers", "Aim before you shoot. Watch the ammo ring" },
-	place = { "Call down a turret", "Press T, find a light blue spot, press F", "Tap Turret, find a light blue spot, tap Place", "Press Turret, find a light blue spot, press Place" },
+	deploy = { "Drop to the planet", "Follow the light and board a drop pod" },
+	shoot = { "Take out troopers", "Hold right mouse to aim. Hit the head for double damage", "Tap the eye to aim. Hit the head for double damage", "Hold {ButtonL2} to aim, {ButtonR2} to shoot. Hit the head for double damage" },
+	place = { "Call down a turret", "Press T, find a light blue spot, press F", "Tap Turret, find a light blue spot, tap Place", "Press D-pad left, find a light blue spot, press {ButtonR2}" },
 	hold = { "Hold off the attack", "Stay near your turret" },
-	portal = { "Call the portal home", "Press N", "Tap Call Portal", "Press Call Portal" },
-	extract = { "Get to the portal", "Stand inside until it has charged" },
+	portal = { "Call your ride home", "Press N", "Tap Call Pickup", "Hold {ButtonY}" },
+	extract = { "Get to the blue smoke", "Climb aboard as soon as the craft is down" },
 }
 local board = H.screen("TrainingHUD", 5, Enum.ScreenInsets.DeviceSafeInsets)
-local plate = H.new("Frame", "Objective", board, "Plate", { Size = UDim2.fromOffset(300, 74), Visible = false })
-H.new("Frame", "Spine", plate, "Lit", { Size = UDim2.new(0, 3, 1, 0) })
+local plate = H.new("Frame", "Objective", board, "Layout", { Size = UDim2.fromOffset(300, 74), Visible = false })
+Holo.plate(plate)
+local calls = player:WaitForChild("PlayerGui"):WaitForChild("TurretHUD"):WaitForChild("Float"):WaitForChild("Calls") :: GuiObject
 local scale = H.new("UIScale", "Compact", plate)
 local step = H.label(plate, "Step", "", { tag = "Caption" })
 step.Position = UDim2.fromOffset(14, 6)
@@ -118,22 +120,28 @@ local function update()
 			what.Text = words[1] .. (if info.count > 1 and left then `  {info.count - left} / {info.count}` else "")
 		end
 	end
-	local kind = UserInputService:GetLastInputType()
-	how.Text = (if kind == Enum.UserInputType.Touch then words[3] elseif kind.Name:find("^Gamepad") then words[4] else nil) or words[2]
+	local mode = H.inputMode()
+	how.Text = ((if mode == "Touch" then words[3] elseif mode == "Gamepad" then words[4] else nil) or words[2]):gsub("{(%w+)}", function(name)
+		return H.padWord((Enum.KeyCode :: any)[name])
+	end)
 	local camera = Workspace.CurrentCamera
 	scale.Scale = Marker.scale(camera.ViewportSize)
-	local me = hud:FindFirstChild("Soldier", true)
-	local under = if aboard and me and me:IsA("GuiObject") then me.AbsoluteSize.Y + 14 else 54 * scale.Scale -- below you, or below the Turret button
-	plate.Position = UDim2.fromOffset(16, 62 + under)
 end
+local function settle() -- under what you can call, and floating with it
+	plate.Position = UDim2.fromOffset(26, calls.AbsolutePosition.Y + calls.AbsoluteSize.Y - board.AbsolutePosition.Y + 26 * scale.Scale)
+end
+for _, name in { "AbsolutePosition", "AbsoluteSize" } do
+	calls:GetPropertyChangedSignal(name):Connect(settle)
+end
+settle()
 for _, name in { "Training", "TrainingLeft", "Aboard", "Dropping" } do
 	player:GetAttributeChangedSignal(name):Connect(update)
 end
-UserInputService.LastInputTypeChanged:Connect(update)
+H.onInputChanged(update)
 Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
 
 -- ===== the light on the deck =====
-local STATION = { gun = "Gunsmith", turret = "TurretWorkshop" }
+local STATION = { gun = "Gunsmith", turret = "TurretWorkshop", deploy = "DropPod" }
 local base = Instance.new("Part")
 base.Name, base.Anchored, base.CanCollide, base.CanQuery, base.CanTouch, base.Transparency, base.Size = "TrainingGuide", true, false, false, false, 1, Vector3.one * 0.1
 local a, b, strip = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("Beam")

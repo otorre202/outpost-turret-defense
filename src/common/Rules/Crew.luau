@@ -45,6 +45,18 @@ function Crew.weld(t: number): Pose
 	return pose
 end
 
+-- The armorer over a rifle on his counter: he holds it still with one hand and rubs along it with the other, then checks it.
+function Crew.clean(t: number): Pose
+	local pose = Crew.stand(t)
+	local r = t % 9
+	local on = math.clamp(math.min(r, 6.4 - r) / 0.7, 0, 1) -- 1 rubbing, 0 looking it over
+	local rub = wave(t, 0.9)
+	pose.Waist, pose.Neck = V(-10 - 4 * on, 4 * rub * on, 0), V(-14 + 6 * on, 10 * (1 - on) * wave(t, 0.2), 0)
+	pose.LeftShoulder, pose.LeftElbow = V(40, 0, 6), V(44, 0, 0)
+	pose.RightShoulder, pose.RightElbow = V(42 + 3 * rub * on, 0, -4 + 13 * rub * on), V(40 - 5 * rub * on + 26 * (1 - on), 0, 0)
+	return pose
+end
+
 -- The deck chief: waves you over to the pods. `calling` 0 to 1.
 function Crew.beckon(t: number, calling: number): Pose
 	local pose = Crew.stand(t)

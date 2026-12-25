@@ -14,7 +14,7 @@ HOW TO WORK
 
 PROJECT DIRECTION
 
-Outpost Turret Defense is a working title. The approved game is a mobile-friendly solo or two-player extraction shooter with turret defense. The current prototype may still use waves. The target loop is Long Watch ship, pod deployment, beachhead defense, rising threat, portal extraction and return to ship. Players risk mission earnings and keep permanent gear.
+Outpost Turret Defense is a working title. The approved game is an extraction shooter for one to four players on phone, PC and console with turret defense. The current prototype may still use waves. The target loop is Long Watch ship, pod deployment, beachhead defense, rising threat, pickup by our gunship and return to ship. Players risk mission earnings and keep permanent gear.
 
 Everyone wears a custom Tideline Corps suit. Use weathered industrial plasma technology, cyan friendly tech, orange heat and red for enemies or damage. The recessed-drum Plasma MG replaces the belt-fed design. Articulated gloves, distinct weapon handling and a test range are approved. First and third person are intended. Verify what is actually built before describing it as complete.
 

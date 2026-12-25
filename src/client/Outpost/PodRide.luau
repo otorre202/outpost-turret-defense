@@ -5,6 +5,7 @@ local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
 local FxTail = require(script.Parent:WaitForChild("FxTail"))
 local PlanetLayers = require(script.Parent:WaitForChild("PlanetLayers"))
 local Rules = game:GetService("ReplicatedStorage").Shared.Rules
+local BayPlan = require(Rules.BayPlan)
 local Cine = require(Rules.Cine)
 local DropActor = require(Rules.DropActor)
 local DropRide = require(Rules.DropRide)
@@ -22,15 +23,16 @@ export type Ride = {
 }
 
 -- nil if the ship isn't in the place: the drop then opens outside.
-local function PodRide(parent: Instance, side: DropRide.Side, low: boolean): Ride?
+local function PodRide(parent: Instance, index: number, low: boolean): Ride?
 	local ship = ShipLight.present(true)
-	local parked = ship and ship:FindFirstChild(if side == "left" then "Pod1" else "Pod2", true)
+	local parked = ship and ship:FindFirstChild("Pod" .. index, true)
 	if not (ship and ship:IsA("Model") and parked and parked:IsA("Model")) then
 		return nil
 	end
-	local O = ship:GetPivot()
+	local turn, x = BayPlan.pod(index)
+	local side: DropRide.Side = if x < 0 then "left" else "right"
+	local O = ship:GetPivot() * turn -- the after end is the forward one turned round, so the same film plays there
 	local fit = DropRide.frame(side, 0):ToObjectSpace(O:ToObjectSpace(parked:GetPivot())) -- the pivot isn't at the tip, and the hatch is turned to the bridge
-	local x = if side == "left" then -1 else 1
 	local hidden = {}
 	local launched = false
 	local marking = parked:FindFirstChild("Marking",true)
@@ -152,7 +154,7 @@ local function PodRide(parent: Instance, side: DropRide.Side, low: boolean): Rid
 		rig.CFrame = pod
 		if not launched then
 			launched = true
-			ship:SetAttribute("Launching", if x < 0 then 1 else 2)
+			ship:SetAttribute("Launching", index)
 		end
 		local travel = Cine.smooth(T.harness, T.release, s)
 		if ship:GetAttribute("JawTravel") ~= travel then

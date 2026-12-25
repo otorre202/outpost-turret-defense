@@ -9,13 +9,18 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local Rules = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules")
+local Fonts = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Fonts"))
 local Plan = require(Rules:WaitForChild("BayPlan"))
+local Arsenal = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Arsenal"))
+local GunRules = require(Rules:WaitForChild("GunRules"))
 local Dressing = require(script.Parent:WaitForChild("BayDressing"))
 local Crew = require(Rules:WaitForChild("Crew"))
 local DropActor = require(Rules:WaitForChild("DropActor"))
 local Loader = require(Rules:WaitForChild("Loader"))
+local Dummy = require(script.Parent:WaitForChild("Dummy"))
 local PlanetLayers = require(script.Parent:WaitForChild("PlanetLayers"))
 local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
+local ArmoryHall = require(script.Parent:WaitForChild("ArmoryHall"))
 local TurretBay = require(script.Parent:WaitForChild("TurretBay"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio")) :: any
@@ -27,6 +32,9 @@ local INK = Color3.fromRGB(6, 20, 28)
 local ship = Workspace:WaitForChild("LongWatch", 60) :: Model?
 if not ship or not ship:GetAttribute("OwnLight") then
 	return
+end
+while not ship:GetAttribute("BayDressed") do -- the server fits the two side rooms first (BayPlan)
+	task.wait()
 end
 local O = ship:GetPivot()
 local room = Instance.new("Model")
@@ -74,33 +82,19 @@ end
 -- ===== crew =====
 type Hand = { root: BasePart, joints: { [string]: Motor6D }, look: number }
 local function hand(vest: Color3, pack: boolean): Hand?
-	local soldier = StarterPlayer:WaitForChild("StarterCharacter", 10)
-	if not soldier then
+	local d = Dummy.new(room, pack)
+	if not d then
 		return nil
 	end
-	local model = soldier:Clone() :: Model
-	model.Name = "Crew"
-	local joints: { [string]: Motor6D } = {}
-	for _, d in model:GetDescendants() do
-		if d:IsA("Humanoid") or d:IsA("LuaSourceContainer") or (not pack and d:IsA("BasePart") and d.Name:find("Backpack")) then
-			d:Destroy()
-		elseif d:IsA("BasePart") then
-			d.CanCollide, d.CanQuery, d.CanTouch, d.Massless = false, false, false, true
-		elseif d:IsA("Motor6D") then
-			joints[d.Name] = d
-		end
-	end
+	d.model.Name = "Crew"
 	for _, name in { "Suit_UpperTorso", "Suit_LowerTorso" } do -- the vest says what the job is, as on a carrier deck
-		local part = model:FindFirstChild(name)
+		local part = d.model:FindFirstChild(name)
 		local paint = part and part:FindFirstChildOfClass("SurfaceAppearance")
 		if paint then
 			paint.Color = vest
 		end
 	end
-	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
-	root.Anchored, root.Transparency = true, 1
-	model.Parent = room
-	return { root = root, joints = joints, look = 0 }
+	return { root = d.root, joints = d.joints, look = 0 }
 end
 
 -- Puts him at `at` (floor level) in `pose`; `notice` 0 to 1 is how much his head follows you.
@@ -117,13 +111,7 @@ local function pose(h: Hand, at: CFrame, p: Crew.Pose, notice: number, dt: numbe
 	end
 	h.look += (want - h.look) * math.min(1, dt * 4)
 	h.root.CFrame = O * at * CFrame.new(0, DropActor.reach(p), 0)
-	for name, joint in h.joints do
-		local v = p[name] or Vector3.zero
-		if name == "Neck" then
-			v += V(0, h.look, 0)
-		end
-		joint.Transform = CFrame.Angles(math.rad(v.X), math.rad(v.Y), math.rad(v.Z))
-	end
+	Dummy.pose(h.joints, p, h.look)
 end
 
 local function crew()
@@ -173,7 +161,7 @@ local function crew()
 	end)
 end
 
--- ===== the loader: out of the storeroom with a box, back in with another, for ever (Rules/Loader) =====
+-- ===== the loader: out of the armory with a box, back in with another, for ever (Rules/Loader) =====
 local BOXES = { -- long, high, deep, against the crate on the deck; and its paint
 	{ V(0.46, 0.46, 0.46), Color3.fromRGB(58, 60, 42) },
 	{ V(0.38, 0.6, 0.48), Color3.fromRGB(58, 68, 80) },
@@ -182,7 +170,7 @@ local BOXES = { -- long, high, deep, against the crate on the deck; and its pain
 local CRATE = V(3.75, 1.95, 2.35)
 type Box = { parts: { { BasePart | CFrame } }, size: Vector3 }
 
--- A smaller brother of the crate that stands in the storeroom at `from`.
+-- A smaller brother of the crate that stands in the armory at `from`.
 local function smaller(from: CFrame, kind: number): Box
 	local scale = BOXES[kind][1] :: Vector3
 	local box: Box = { parts = {}, size = CRATE * scale }
@@ -206,36 +194,17 @@ end
 
 local function loader()
 	local man = hand(Color3.fromRGB(150, 160, 110), true)
-	local doors = (ship :: Model):FindFirstChild("Bay_Doors")
-	if not (man and doors) then
+	if not man then
 		return
 	end
 	local boxes = {}
 	for kind = 1, Loader.KINDS do
-		boxes[kind] = smaller(O * CFrame.new(-34.3, 0, 12.4) * CFrame.Angles(0, -math.pi / 2, 0), kind)
+		boxes[kind] = smaller(O * Plan.turned * CFrame.new(Plan.island) * CFrame.Angles(0, math.pi / 2, 0), kind)
 	end
-	local leaves: { { any } } = {}
-	for _, p in doors:GetChildren() do
-		local at = O:PointToObjectSpace((p :: BasePart).Position)
-		if p.Name:find("^Bay_Leaf") and at.X < 0 then
-			table.insert(leaves, { p, (p :: BasePart).CFrame, if at.Z > 8 then 1 else -1 })
-		end
-	end
-	local sound, thud = point(V(-28.5, 5, 8)), point(V(-24.6, 2, 22.8))
-	local was, moving, stood = 0, false, true
+	local thud, stood = point(Loader.SPOTS[1]), true
 	local FACE_IN = CFrame.Angles(0, math.pi / 2, 0)
 	table.insert(steps, function(t, dt)
 		local s = Loader.at(t)
-		if s.door ~= was then
-			for _, leaf in leaves do
-				leaf[1].CFrame = leaf[2] + O:VectorToWorldSpace(V(0, 0, leaf[3] * 3.15 * s.door))
-			end
-			if not moving then
-				SoundRecipes.play("ShipDoor", sound)
-			end
-		end
-		moving, was = s.door ~= was, s.door
-
 		local p = Crew.walk(t, s.along, s.pace, s.load)
 		local b = s.bend
 		p.Waist += V(-25 * b, 0, 0)
@@ -286,6 +255,7 @@ local function loader()
 		end
 		local standing = s.inHand == nil or s.held < 0.02
 		if standing and not stood then
+			thud.CFrame = O * CFrame.new(Loader.SPOTS[s.spot])
 			SoundRecipes.play("BoxDown", thud)
 		end
 		stood = standing
@@ -294,7 +264,7 @@ local function loader()
 end
 
 -- ===== screens =====
-local BODY = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold)
+local BODY = Fonts.body(Enum.FontWeight.Bold)
 local function box(parent: Instance, size: UDim2, at: UDim2, color: Color3, clear: number?): Frame
 	local f = Instance.new("Frame")
 	f.BorderSizePixel, f.Size, f.Position, f.BackgroundColor3, f.BackgroundTransparency, f.Parent = 0, size, at, color, clear or 0, parent
@@ -365,18 +335,22 @@ local function signal(title: string): Face
 		end
 	end
 end
--- your own gun's upgrades, on the weaponsmith's screen
+-- your big gun's upgrades, on the weaponsmith's screen
+local SHORT = { Damage = "DMG", FireRate = "RATE", Ammo = "AMMO", Reload = "LOAD", Carry = "PACK", Aim = "AIM" }
 local function weapon(parent: Frame): Draw
-	word(parent, "TC-16", UDim2.fromOffset(8, 5), 19, CYAN)
+	local title = word(parent, "", UDim2.fromOffset(8, 5), 19, CYAN)
 	local rows = {}
-	for i, r in { { "DMG", "DamageLevel" }, { "RATE", "FireRateLevel" }, { "AMMO", "AmmoLevel" }, { "LOAD", "ReloadLevel" } } do
-		word(parent, r[1], UDim2.fromOffset(8, 12 + 25 * i), 15, CYAN)
-		box(parent, UDim2.new(1, -66, 0, 8), UDim2.fromOffset(56, 16 + 25 * i), CYAN, 0.8)
-		rows[i] = { box(parent, UDim2.new(0, 0, 0, 8), UDim2.fromOffset(56, 16 + 25 * i), AMBER), r[2], parent } :: { any }
+	for i = 1, 3 do
+		local name = word(parent, "", UDim2.fromOffset(8, 9 + 32 * i), 16, CYAN)
+		box(parent, UDim2.new(1, -66, 0, 9), UDim2.fromOffset(56, 13 + 32 * i), CYAN, 0.8)
+		rows[i] = { name = name, bar = box(parent, UDim2.new(0, 0, 0, 9), UDim2.fromOffset(56, 13 + 32 * i), AMBER) }
 	end
 	return function()
-		for _, r in rows do
-			r[1].Size = UDim2.new(0, 6 + math.min(1, ((player:GetAttribute(r[2]) :: number?) or 0) / 10) * 84, 0, 8)
+		local id = (player:GetAttribute("Primary") :: string?) or Arsenal.START.Primary
+		title.Text = Arsenal.GUNS[id].label
+		for i, stat in Arsenal.GUNS[id].lines do
+			rows[i].name.Text = SHORT[stat]
+			rows[i].bar.Size = UDim2.new(0, 6 + GunRules.level(player, id, stat) / GunRules.MAX * 84, 0, 9)
 		end
 	end
 end
@@ -498,11 +472,13 @@ end
 -- ===== beacons, steam, dust, and the war outside =====
 local function machinery()
 	local beacons = {}
-	for _, s in { -1, 1 } do
-		local p = point(V(s * 9.4, 15.6, -13))
+	for index = 1, 4 do
+		local turn, s = Plan.pod(index)
+		local p = point(Vector3.zero)
+		p.CFrame = O * turn * CFrame.new(s * 9.4, 15.6, -13)
 		local l = Instance.new("SpotLight")
 		l.Color, l.Range, l.Angle, l.Brightness, l.Parent = AMBER, 24, 44, 1.3, p
-		table.insert(beacons, { p, s } :: { any })
+		table.insert(beacons, { p, s, p.CFrame } :: { any })
 	end
 	local vents = {}
 	for _, at in { V(-21, 15.5, 4), V(21, 15.5, 12), V(-12, 18, -4), V(14, 18, 20) } do
@@ -515,8 +491,8 @@ local function machinery()
 		e.Parent = p
 		table.insert(vents, e)
 	end
-	local air = point(V(0, 8, 4))
-	air.Size = V(44, 14, 44)
+	local air = point(V(0, 8, 8))
+	air.Size = V(44, 14, 60)
 	local dust = Instance.new("ParticleEmitter")
 	dust.Texture, dust.Rate, dust.Lifetime, dust.Speed, dust.SpreadAngle = "rbxasset://textures/particles/sparkles_main.dds", if ShipLight.lowQuality() then 3 else 10, NumberRange.new(7, 11), NumberRange.new(0.1, 0.5), Vector2.new(180, 180)
 	dust.Shape, dust.ShapeStyle, dust.Size, dust.LightInfluence, dust.LightEmission = Enum.ParticleEmitterShape.Box, Enum.ParticleEmitterShapeStyle.Volume, NumberSequence.new(0.07), 1, 0.3
@@ -543,7 +519,7 @@ local function machinery()
 	local nextVent, nextClank = 5, 9
 	table.insert(steps, function(t)
 		for _, b in beacons do
-			b[1].CFrame = O * CFrame.new(b[2] * 9.4, 15.6, -13) * CFrame.Angles(0, t * 2.6 * b[2], 0) * CFrame.Angles(math.rad(-22), 0, 0)
+			b[1].CFrame = b[3] * CFrame.Angles(0, t * 2.6 * b[2], 0) * CFrame.Angles(math.rad(-22), 0, 0)
 		end
 		if t > nextVent then
 			nextVent = t + rng:NextNumber(6, 12)
@@ -561,12 +537,12 @@ local function machinery()
 	end)
 end
 
--- ===== the mission wall at the back: your own record, on glass =====
+-- ===== the mission wall, by the armory door: your own record, on glass =====
 local function missionWall()
 	local glass = Instance.new("Part")
 	prop(glass)
 	glass.Material, glass.Color, glass.Transparency, glass.Size = Enum.Material.ForceField, CYAN, 0.15, V(15, 6.4, 0.1)
-	glass.CFrame, glass.Parent = O * CFrame.new(-14.5, 9.6, 29.6) * CFrame.Angles(math.rad(6), 0, 0), room
+	glass.CFrame, glass.Parent = O * CFrame.lookAlong(V(-25.6, 8.4, 22.5), V(1, -0.1, 0)), room
 	local gui = Instance.new("SurfaceGui")
 	gui.Face, gui.LightInfluence, gui.Brightness, gui.SizingMode, gui.PixelsPerStud, gui.Parent = Enum.NormalId.Front, 0, 1.6, Enum.SurfaceGuiSizingMode.PixelsPerStud, 50, glass
 	word(gui, "MISSION LOG", UDim2.fromOffset(28, 20), 44, CYAN)
@@ -597,17 +573,18 @@ local function missionWall()
 		end
 	end)
 	local lamp = Instance.new("PointLight")
-	lamp.Color, lamp.Range, lamp.Brightness, lamp.Parent = CYAN, 14, 1.4, point(V(-14.5, 7, 27.6))
+	lamp.Color, lamp.Range, lamp.Brightness, lamp.Parent = CYAN, 14, 1.4, point(V(-23.6, 7, 22.5))
 end
 
 -- ===== energy shields over the launch pits, runway lights to the pods, light shafts, mist =====
 local function energy()
 	local fields = {}
-	for _, s in { -1, 1 } do
+	for index = 1, 4 do
+		local turn, s = Plan.pod(index)
 		local field = Instance.new("Part")
 		prop(field)
 		field.Material, field.Color, field.Size = Enum.Material.ForceField, CYAN, V(11.4, 0.1, 13.4)
-		field.CFrame, field.Parent = O * CFrame.new(s * 12, -0.35, -16), room
+		field.CFrame, field.Parent = O * turn * CFrame.new(s * 12, -0.35, -16), room
 		table.insert(fields, field)
 	end
 	local runway = {}
@@ -616,7 +593,7 @@ local function energy()
 			local lamp = Instance.new("Part")
 			prop(lamp)
 			lamp.Material, lamp.Color, lamp.Size = Enum.Material.Neon, CYAN, V(0.16, 0.05, 1.1)
-			lamp.CFrame, lamp.Parent = O * CFrame.new(s * 3.95, 0.05, 24 - 2.3 * i), room
+			lamp.CFrame, lamp.Parent = O * CFrame.new(s * 3.95, 0.05, 17.4 - 1.68 * i), room
 			table.insert(runway, { lamp, i } :: { any })
 		end
 	end
@@ -630,18 +607,19 @@ local function energy()
 		shaft.Transparency = NumberSequence.new(clear, 1)
 		shaft.Parent = p
 	end
-	for _, z in { 24, 8, -8 } do -- nested, each faint, so the shaft has no edge
+	for _, z in { 8, -8 } do -- nested, each faint, so the shaft has no edge
 		for i = 1, 5 do
 			beam(V(0, 18, z), V(0, 3, z), 3 + i, 4 + 2.2 * i, Color3.fromRGB(190, 215, 255), 0.965)
 		end
 	end
-	for _, s in { -1, 1 } do
+	for index = 1, 4 do
+		local turn, s = Plan.pod(index)
 		for i = 1, 5 do
-			beam(V(s * 13, 25, -20), V(s * 12, 1, -16), 2 + i, 3 + 2 * i, CYAN, 0.955)
+			beam(turn * V(s * 13, 25, -20), turn * V(s * 12, 1, -16), 2 + i, 3 + 2 * i, CYAN, 0.955)
 		end
 	end
-	local floor = point(V(0, 0.5, 2))
-	floor.Size = V(46, 0.4, 50)
+	local floor = point(V(0, 0.5, 8))
+	floor.Size = V(46, 0.4, 62)
 	local mist = Instance.new("ParticleEmitter")
 	mist.Texture, mist.Rate, mist.Lifetime, mist.Speed, mist.EmissionDirection = "rbxasset://textures/particles/smoke_main.dds", if ShipLight.lowQuality() then 0 else 5, NumberRange.new(6, 9), NumberRange.new(0.1, 0.5), Enum.NormalId.Top
 	mist.Shape, mist.ShapeStyle, mist.Rotation, mist.RotSpeed = Enum.ParticleEmitterShape.Box, Enum.ParticleEmitterShapeStyle.Volume, NumberRange.new(0, 360), NumberRange.new(-6, 6)
@@ -714,7 +692,7 @@ local function drone()
 	local ray = Instance.new("Beam")
 	ray.Attachment0, ray.Attachment1, ray.FaceCamera, ray.LightEmission, ray.LightInfluence, ray.Width0, ray.Width1 = a, b, true, 1, 0, 0.2, 3.6
 	ray.Color, ray.Transparency, ray.Parent = ColorSequence.new(CYAN), NumberSequence.new(0.7, 1), eye
-	local STOPS = { { V(-7.5, 10.5, -9), V(-12, 6, -16) }, { V(-18, 8, 15), V(-24, 1, 18) }, { V(4, 11, 22), V(0, 2, 10) }, { V(18, 9, 9), V(23, 1, 16) }, { V(7.5, 11, -9), V(12, 6, -16) } }
+	local STOPS = { { V(-7.5, 10.5, -9), V(-12, 6, -16) }, { V(-18, 8, 15), V(-24, 1, 18) }, { V(-7.5, 10.5, 25), V(-12, 6, 32) }, { V(7.5, 11, 25), V(12, 6, 32) }, { V(18, 9, 9), V(23, 1, 16) }, { V(7.5, 11, -9), V(12, 6, -16) } }
 	local LEG = 8 -- seconds a stop: 3 to fly, the rest to scan
 	table.insert(steps, function(t)
 		local i = math.floor(t / LEG) % #STOPS + 1
@@ -751,17 +729,17 @@ local function wear()
 	end
 	local right, left, ahead = Vector3.xAxis, -Vector3.xAxis, -Vector3.zAxis
 	-- flat spots, measured on the walls: water runs down from the pipes above
-	decal(LEAK, wall(-28.05, 8.2, 26.6, right), 4.4, 4.6, 0.1)
+	decal(LEAK, wall(-28.05, 8.2, 42.6, right), 4.4, 4.6, 0.1)
 	decal(LEAK, wall(28.05, 8.2, 20.3, left), 3.6, 4.6, 0.2)
-	decal(LEAK, wall(-22.9, 6.8, 32.3, ahead), 2.6, 6.4, 0.05)
-	decal(LEAK, wall(23.1, 6.8, 32.3, ahead), 2.6, 6.4, 0.2)
-	decal(LEAK, wall(-11.2, 8.2, 31.15, ahead), 4, 4.2, 0.25)
-	decal(LEAK, wall(17.6, 8.2, 31.15, ahead), 4.4, 4.4, 0.1)
+	decal(LEAK, wall(-22.9, 6.8, 48.3, ahead), 2.6, 6.4, 0.05)
+	decal(LEAK, wall(23.1, 6.8, 48.3, ahead), 2.6, 6.4, 0.2)
+	decal(LEAK, wall(-11.2, 8.2, 47.15, ahead), 4, 4.2, 0.25)
+	decal(LEAK, wall(17.6, 8.2, 47.15, ahead), 4.4, 4.4, 0.1)
 	for _, s in { -1, 1 } do
 		decal(LEAK, wall(s * 28.64, 6.6, 6.5, -s * right), 1.7, 3.4, 0.35)
 	end
 	-- dust where nobody walks: along the walls and around the crates
-	for i, spot in { V(-24, 0, 24), V(24, 0, 25), V(-22, 0, 3), V(22, 0, 12), V(-12, 0, 28), V(13, 0, 28), V(-24, 0, -12), V(24, 0, -14) } do
+	for i, spot in { V(-24, 0, 24), V(24, 0, 25), V(-22, 0, 3), V(22, 0, 12), V(-12, 0, 44), V(13, 0, 44), V(-24, 0, -12), V(24, 0, -14) } do
 		decal(DUST, CFrame.new(spot + V(0, 0.05, 0)) * CFrame.Angles(0, i * 1.3, 0) * CFrame.Angles(math.pi / 2, 0, 0), 11, 9, 0)
 	end
 	for _, x in { -15, 0, 15 } do -- the window, pane by pane
@@ -770,7 +748,7 @@ local function wear()
 	for _, s in { -1, 1 } do
 		decal(FILM, wall(s * 27.1, 5.3, -23.6, -s * right), 7.4, 1.4, 0.35)
 	end
-	for _, z in { 24, 8, -8, -23.6 } do -- one soft flare that never quite goes out, so it doesn't blink
+	for _, z in { 39.6, 24, 8, -8, -23.6 } do -- one soft flare that never quite goes out, so it doesn't blink
 		local e = Instance.new("ParticleEmitter")
 		e.Texture, e.Rate, e.Lifetime, e.Speed, e.LockedToPart = GLARE, 2, NumberRange.new(2), NumberRange.new(0), true
 		e.Size, e.LightEmission, e.LightInfluence, e.ZOffset, e.Color = NumberSequence.new(9), 1, 0, 1.5, ColorSequence.new(Color3.fromRGB(225, 236, 255))
@@ -789,7 +767,13 @@ drone()
 display()
 hologram()
 loader()
-TurretBay.build({ room = room, origin = O, steps = steps, collar = collar, word = word :: any })
+local armorer = hand(Color3.fromRGB(188, 96, 52), false)
+ArmoryHall.build(room, O, steps, function(at, t, dt)
+	if armorer then
+		pose(armorer, at, Crew.clean(t), if t % 9 < 6.4 then 0.25 else 1, dt)
+	end
+end)
+TurretBay.build({ room = room, origin = O, steps = steps, collar = collar })
 machinery()
 Dressing.install(ship :: Model, room, steps, ShipLight.lowQuality())
 room.Parent = ship

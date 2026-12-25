@@ -18,12 +18,12 @@ export type Data = {
 	BestTime: number, -- longest run in seconds
 	CareerPower: number,
 	LegacyImported: boolean,
-	Weapons: { PlasmaMG: { Damage: number, FireRate: number, Ammo: number, Reload: number } },
-	Loadout: { [string]: string }, -- slot -> gun, as picked at the Gun Locker (Arsenal); empty: Arsenal.START
+	Weapons: { [string]: { [string]: number } }, -- gun (Arsenal) -> its levels by stat (GunRules); what is missing is 0
+	Loadout: { [string]: string }, -- slot -> gun, as picked at the Gun Locker (Arsenal); what is missing: Arsenal.START
 	Turrets: { [string]: { [string]: number } }, -- workshop levels (TurretRules.SHOP)
 	Armor: { Durability: number, Current: number },
-	Purchases: { [string]: boolean },
-	Touch: { [string]: { number } }, -- phone buttons they moved (TouchRules)
+	Purchases: { [string]: boolean }, -- bought for good: StrafeRun, BombRun, turrets by their name in TurretRules.KINDS, guns by theirs in Arsenal.GUNS
+	Touch: { [string]: { number } }, -- phone buttons they moved or resized (TouchRules)
 	Look: { Blur: boolean, Marks: boolean, Music: boolean }, -- depth of field, the wear on the visor, the score
 }
 
@@ -42,7 +42,7 @@ ProfileTemplate.TEMPLATE = table.freeze({
 	BestTime = 0,
 	CareerPower = 0,
 	LegacyImported = false,
-	Weapons = table.freeze({ PlasmaMG = table.freeze({ Damage = 0, FireRate = 0, Ammo = 0, Reload = 0 }) }),
+	Weapons = table.freeze({}),
 	Loadout = table.freeze({}),
 	Turrets = table.freeze({ LaserGun = table.freeze({ Damage = 0, Health = 0, Recall = 0 }), Guardian = table.freeze({ Damage = 0, Health = 0, Recall = 0 }) }),
 	Armor = table.freeze({ Durability = 0, Current = 0 }),
@@ -76,6 +76,23 @@ function ProfileTemplate.importLegacy(data: any, old: { Salvage: number?, Points
 	data.Points += m.Points
 	data.Score += m.Score
 	return true
+end
+
+-- Until 2026-12-24 four upgrades counted for all guns at once (Weapons.PlasmaMG). They are gone; what they cost comes back, once.
+function ProfileTemplate.refund(data: any): number
+	local old, back = data.Weapons.PlasmaMG, 0
+	if type(old) ~= "table" then
+		return 0
+	end
+	data.Weapons.PlasmaMG = nil
+	for stat, cost in { Damage = 100, FireRate = 100, Ammo = 80, Reload = 80 } do
+		for _ = 1, math.min(15, count(old[stat])) do
+			back += cost
+			cost = math.floor(cost * 1.6)
+		end
+	end
+	data.Points += back
+	return back
 end
 
 return ProfileTemplate

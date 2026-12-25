@@ -1,6 +1,7 @@
 --!strict
--- The enemy's dropships. One at a time comes to a landing field (parts tagged LandingField) and drops its squad.
--- Clients draw it (Outpost/Dropship.client) from a model in Workspace.EnemyAir: Field (where), Born (server time it was called; moves on
+-- The enemy's dropships: the only way their troopers get here (owner, 2026-12-24). One at a time for each landing field (parts tagged
+-- LandingField), it drops its squad and leaves.
+-- Clients draw it (Outpost/Dropship.client) from a model in Workspace.EnemyAir: Field (where, and which way home is), From and Mirror (which way it comes: DropshipRules.Flight), Born (server time it was called; moves on
 -- with every pause), Health (its share left), Circles (it goes round the beachhead before it leaves). A roof gun about to fire: Gun
 -- (which), Aim (where), Fires (when, seconds into its visit). Shot down: Spot (where it will hit), Fall (seconds until it does), Down (when, seconds
 -- into its visit). Here it is only a box to shoot at, a floor, and two ramps the troopers walk off.
@@ -27,13 +28,13 @@ local FEET = Vector3.new(0, 2.5, 0) -- from somebody's middle to the ground: the
 local SOON = 0.25 -- seconds: a little over PhaseService's step, so no bolt waits for the next one
 
 type Ship = {
-	model: Model, at: CFrame, t: number, ticked: number, born: number, squad: number, off: number, floor: { BasePart },
-	tour: Rules.Tour?, gun: number, next: number, burst: { prey: Model, spot: Vector3, fires: number, shot: number }?, -- next: when it looks for somebody again
+	model: Model, field: BasePart, at: CFrame, t: number, ticked: number, born: number, squad: number, off: number, floor: { BasePart },
+	flight: Rules.Flight, gun: number, next: number, burst: { prey: Model, spot: Vector3, fires: number, shot: number }?, -- next: when it looks for somebody again
 	health: number, most: number, down: { by: Player, spot: Vector3, over: number, hit: boolean }?, -- over: when it hits the ground
 }
 export type Step = (from: Vector3, to: Vector3) -> () -- a trooper leaves: from the bay, down the ramp to here
 
-local ship: Ship? = nil
+local ships: { Ship } = {}
 local lastField: BasePart? = nil
 local air: Folder
 
@@ -57,10 +58,36 @@ local function clearFloor(s: Ship)
 	table.clear(s.floor)
 end
 
--- Sends one with this many aboard. Returns the lane it is bound for, or nil if one is still here.
-function Dropships.call(squad: number, threat: number): string?
-	local fields = CollectionService:GetTagged("LandingField")
-	if ship or #fields == 0 then
+local function gone(s: Ship)
+	s.model:Destroy()
+	table.remove(ships, table.find(ships, s))
+end
+
+-- Troopers still up there, on their way down.
+function Dropships.aboard(): number
+	local n = 0
+	for _, s in ships do
+		n += if s.down then 0 else s.squad - s.off
+	end
+	return n
+end
+
+-- Sends one with this many aboard. circles: it stays a while and fires. Returns the lane it is bound for, or nil if every field is taken.
+-- At first they only land in front of you; from threat 2 on also at your side and your back (fields with the attribute Flank).
+function Dropships.call(squad: number, threat: number, circles: boolean): string?
+	local fields = {}
+	for _, f in CollectionService:GetTagged("LandingField") do
+		if threat > 1 or not f:GetAttribute("Flank") then
+			table.insert(fields, f)
+		end
+	end
+	for _, s in ships do
+		local taken = if s.t < Rules.LEAVES + 2 then table.find(fields, s.field) else nil
+		if taken then
+			table.remove(fields, taken)
+		end
+	end
+	if #fields == 0 then
 		return nil
 	end
 	local again = if #fields > 1 and lastField then table.find(fields, lastField) else nil -- never the same lane twice running
@@ -73,39 +100,52 @@ function Dropships.call(squad: number, threat: number): string?
 		air = Instance.new("Folder")
 		air.Name, air.Parent = "EnemyAir", Workspace
 	end
+	local from, mirror = Rules.WAYS[math.random(#Rules.WAYS)], math.random() < 0.5
 	local model, now, health = Instance.new("Model"), Workspace:GetServerTimeNow(), Rules.health(threat)
-	local circles = threat >= Rules.CIRCLES
 	model.Name = "Dropship"
-	model:SetAttribute("Field", field.Position)
+	model:SetAttribute("Field", field.CFrame)
+	model:SetAttribute("From", from)
+	model:SetAttribute("Mirror", mirror)
 	model:SetAttribute("Born", now)
 	model:SetAttribute("Circles", circles)
 	model:SetAttribute("Health", 1)
 	model.Parent = air
-	ship = {
-		model = model, at = CFrame.new(field.Position), t = 0, ticked = now, born = now, squad = squad, off = 0, floor = {},
-		tour = Rules.tour(field.Position, circles), gun = 1, next = Rules.circling(), burst = nil, health = health, most = health,
-	}
+	table.insert(ships, {
+		model = model, field = field, at = field.CFrame, t = 0, ticked = now, born = now, squad = squad, off = 0, floor = {},
+		flight = Rules.flight(field.CFrame, from, mirror, circles), gun = 1, next = Rules.circling(), burst = nil, health = health, most = health, down = nil,
+	})
 	return field:GetAttribute("Lane")
 end
 
 -- ===== shooting at it
--- Where something on its way from -> to meets the hull.
+-- Where something on its way from -> to meets the first hull.
 function Dropships.struck(from: Vector3, to: Vector3): Vector3?
-	local s = ship
-	local share = if s and not s.down then Rules.struck(s.at * Rules.at(clock(s), s.tour), from, to) else nil
-	return if share then from:Lerp(to, share) else nil
+	local first: number? = nil
+	for _, s in ships do
+		local share = if s.down then nil else Rules.struck(s.at * Rules.at(clock(s), s.flight), from, to)
+		if share and (first == nil or share < first) then
+			first = share
+		end
+	end
+	return if first then from:Lerp(to, first) else nil
 end
 
--- For the SAM site: where the middle of its hull will be, this many seconds from now, and the RL-04 rounds it can still take.
--- Nil: nothing up there to shoot at.
-function Dropships.course(): (((ahead: number) -> Vector3)?, number)
-	local s = ship
-	if not s or s.down then
-		return nil, 0
+-- For what shoots at them: where the middle of each hull will be, this many seconds from now, the RL-04 rounds it can still take, and
+-- which one it is. The nearest to `from` first.
+export type Course = { at: (ahead: number) -> Vector3, health: number, id: Model }
+function Dropships.courses(from: Vector3): { Course }
+	local list: { Course } = {}
+	for _, s in ships do
+		if not s.down then
+			table.insert(list, { health = s.health, id = s.model, at = function(ahead)
+				return s.at * Rules.at(clock(s) + ahead, s.flight) * Rules.HULL_AT
+			end })
+		end
 	end
-	return function(ahead)
-		return s.at * Rules.at(clock(s) + ahead, s.tour) * Rules.HULL_AT
-	end, s.health
+	table.sort(list, function(a, b)
+		return (a.at(0) - from).Magnitude < (b.at(0) - from).Magnitude
+	end)
+	return list
 end
 
 -- Where something shot down comes to the ground, and how long that takes: on along its way, but not on top of anybody.
@@ -131,14 +171,12 @@ function Dropships.landing(from: Vector3, speed: Vector3, high: number): (Vector
 	return spot, Rules.fall(from.Y - spot.Y)
 end
 
--- Something burst at `at`: the ship takes its share. rounds: how many of the RL-04's it is worth.
-function Dropships.blast(by: Player, at: Vector3, rounds: number, radius: number)
-	local s = ship
-	if not s or s.down then
+local function shake(s: Ship, by: Player, at: Vector3, rounds: number, radius: number)
+	if s.down then
 		return
 	end
 	local t = clock(s)
-	local share = Arsenal.burst(rounds, Rules.away(s.at * Rules.at(t, s.tour), at), radius)
+	local share = Arsenal.burst(rounds, Rules.away(s.at * Rules.at(t, s.flight), at), radius)
 	if share <= 0 then
 		return
 	end
@@ -151,8 +189,8 @@ function Dropships.blast(by: Player, at: Vector3, rounds: number, radius: number
 	if s.health > 0 then
 		return
 	end
-	local from = s.at * Rules.at(t, s.tour).Position
-	local spot, fall = Dropships.landing(from, Rules.speed(t, s.tour), from.Y - s.at.Y)
+	local from = s.at * Rules.at(t, s.flight).Position
+	local spot, fall = Dropships.landing(from, s.at:VectorToWorldSpace(Rules.speed(t, s.flight)), from.Y - s.at.Y)
 	s.down = { by = by, spot = spot, over = t + fall, hit = false }
 	clearFloor(s)
 	s.model:SetAttribute("Spot", spot)
@@ -162,12 +200,18 @@ function Dropships.blast(by: Player, at: Vector3, rounds: number, radius: number
 		Dropships.onLost(by)
 	end
 end
+-- Something burst at `at`: every ship near it takes its share. rounds: how many of the RL-04's it is worth.
+function Dropships.blast(by: Player, at: Vector3, rounds: number, radius: number)
+	for _, s in table.clone(ships) do
+		shake(s, by, at, rounds, radius)
+	end
+end
 
 -- ===== its roof guns
 -- Somebody gun i can turn to and see: anyone of them, so it isn't always the same.
 local function prey(s: Ship, i: number): Model?
 	local hooks, found = Dropships.hooks, {}
-	local at = s.at * Rules.at(s.t + Rules.WARN, s.tour) -- it has moved on by the time it fires
+	local at = s.at * Rules.at(s.t + Rules.WARN, s.flight) -- it has moved on by the time it fires
 	local list = if hooks then hooks.targets() else {}
 	for _, craft in if hooks then hooks.air() else {} do
 		table.insert(list, craft)
@@ -184,10 +228,10 @@ end
 
 local function shoot(s: Ship, one: Model, spot: Vector3, i: number, k: number, t: number)
 	local hooks = Dropships.hooks
-	if ship ~= s or s.down or not hooks then
+	if not table.find(ships, s) or s.down or not hooks then
 		return
 	end
-	local at = s.at * Rules.at(t, s.tour)
+	local at = s.at * Rules.at(t, s.flight)
 	local to = Rules.row(at.Position, spot, k) + Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 1.6
 	local yaw, tilt = Rules.aim(at, i, to)
 	local muzzle = Rules.muzzle(at, i, yaw, tilt)
@@ -226,12 +270,7 @@ local function guns(s: Ship)
 	end
 end
 
--- dt: unpaused seconds.
-function Dropships.tick(dt: number, step: Step)
-	local s = ship
-	if not s then
-		return
-	end
+local function fly(s: Ship, dt: number, step: Step)
 	s.t += dt
 	s.ticked = Workspace:GetServerTimeNow()
 	if math.abs(s.ticked - s.t - s.born) > 0.05 then -- there was a pause
@@ -244,8 +283,7 @@ function Dropships.tick(dt: number, step: Step)
 			down.hit = true
 			RobotSpawner.blast(down.by, down.spot, Rules.CRUSH, Rules.CRASH)
 		elseif s.t >= down.over + 2 then -- the clients keep the pieces
-			s.model:Destroy()
-			ship = nil
+			gone(s)
 		end
 		return
 	end
@@ -269,19 +307,24 @@ function Dropships.tick(dt: number, step: Step)
 	if s.t >= Rules.LEAVES then
 		clearFloor(s)
 	end
-	if s.tour then
+	if s.flight.tour then
 		guns(s)
 	end
-	if s.t >= Rules.total(s.tour) then
-		s.model:Destroy()
-		ship = nil
+	if s.t >= Rules.total(s.flight) then
+		gone(s)
+	end
+end
+
+-- dt: unpaused seconds.
+function Dropships.tick(dt: number, step: Step)
+	for _, s in table.clone(ships) do
+		fly(s, dt, step)
 	end
 end
 
 function Dropships.clear()
-	if ship then
-		ship.model:Destroy()
-		ship = nil
+	for _, s in table.clone(ships) do
+		gone(s)
 	end
 end
 

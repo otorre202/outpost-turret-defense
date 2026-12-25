@@ -4,22 +4,19 @@ return function(Shared: any)
 	local S = require(Shared.Rules.SpreadRules) :: any
 	local M = require(Shared.Rules.GunMotion) :: any
 	return {
-		["every slot starts with a gun of its own kind"] = function(t)
-			for _, slot in A.SLOTS do
-				t.eq(A.GUNS[A.START[slot]].slot, slot)
+		["you start with free guns, each in its own slot"] = function(t)
+			for slot, id in A.START do
+				t.eq(A.GUNS[id].slot, slot)
+				t.eq(A.GUNS[id].price, nil, "a free one")
 			end
 		end,
-		["a save can only put a known gun in its own slot"] = function(t)
-			t.eq(A.loadout({ Primary = "AR01" }).Primary, "AR01")
-			t.eq(A.loadout({ Primary = "RL04", Secondary = "nope", Launcher = 3 }).Primary, "TC16")
-			t.eq(A.loadout({ Primary = "RL04", Secondary = "nope", Launcher = 3 }).Secondary, "P02")
-			t.eq(A.loadout(nil).Launcher, "RL04")
-		end,
-		["the launcher always holds one round, the others scale with the upgrades"] = function(t)
-			t.eq(A.rounds("RL04", 60), 1)
-			t.eq(A.rounds("TC16", 60), 60)
-			t.eq(A.rounds("LMG03", 60), 90)
-			t.eq(A.rounds("P02", 40), 14)
+		["a save can only put a known gun you own in its own slot"] = function(t)
+			t.eq(A.loadout({ Primary = "TC16" }, { TC16 = true }).Primary, "TC16")
+			t.eq(A.loadout({ Primary = "TC16" }, {}).Primary, "AR01", "not bought")
+			t.eq(A.loadout({ Primary = "RL04", Secondary = "nope", Launcher = 3 }, { RL04 = true }).Primary, "AR01")
+			t.eq(A.loadout({ Primary = "RL04", Secondary = "nope", Launcher = 3 }, { RL04 = true }).Secondary, "P02")
+			t.eq(A.loadout(nil, nil).Launcher, nil, "there is no free launcher")
+			t.eq(A.loadout({ Launcher = "RL04" }, { RL04 = true }).Launcher, "RL04")
 		end,
 		["a burst hurts less further out, and nothing past its edge"] = function(t)
 			t.eq(A.burst(100, 0, 13), 100)

@@ -9,9 +9,200 @@ local Bay = {
 		{ stand = CFrame.new(39.1,0,16.65)*CFrame.Angles(0,math.rad(-70),0), demo = Vector3.new(33.25,0,13.8) },
 	},
 	extension = 8,
+	-- The armory lies behind the other door: the turret bay's room turned half round its aisle. Everything in it is laid out as if it were
+	-- the turret bay (door at X 29, going in along +X), and this turns that into the ship's own space.
+	turned = CFrame.new(0,0,8)*CFrame.Angles(0,math.pi,0)*CFrame.new(0,0,-8),
+	guns = { -- where each gun is on show: its place along the wall, and which wall
+		{ id = "TC16", x = 35.5, side = -1 }, { id = "AR01", x = 43, side = -1 }, { id = "LMG03", x = 50.5, side = -1 },
+		{ id = "P02", x = 35.5, side = 1 }, { id = "RL04", x = 43, side = 1 },
+	},
+	island = Vector3.new(40,0,8), counter = Vector3.new(50.6,0,8), shelf = Vector3.new(50.5,0,19.6), missiles = Vector3.new(50.5,0,16.3),
 	map = Vector3.new(-16, 0, 15),
+	-- The after end is the forward end turned half round the aisle between the two side rooms (owner, 2026-12-24: four pods). The room
+	-- grows by one section for it.
+	aft = CFrame.new(0,0,16)*CFrame.Angles(0,math.pi,0), section = 16,
+	arrivals = { -4, 4, -11, 11 }, -- where you wake up aboard: X, on one line across the middle
 }
 local V = Vector3.new
+
+-- Pod 1 to 4: which end of the bay it hangs in, and on which side as you walk up to it.
+function Bay.pod(index: number): (CFrame, number)
+	return if index > 2 then Bay.aft else CFrame.identity, if index % 2 == 1 then -1 else 1
+end
+
+-- The way a gun's display looks into the room, from the middle of its pedestal.
+function Bay.show(gun: { x: number, side: number }): CFrame
+	return CFrame.new(gun.x, 0, if gun.side < 0 then -3.3 else 19.3) * CFrame.Angles(0, if gun.side < 0 then 0 else math.pi, 0)
+end
+
+-- The armory, out of the finished turret bay: its walls, deck, lamps and what you bump into. The little storeroom that was there goes.
+local function armory(ship: Model, origin: CFrame)
+	local function at(p: BasePart): Vector3
+		return origin:PointToObjectSpace(p.Position)
+	end
+	local crates = {}
+	for _, p in ship:GetDescendants() do
+		if not p:IsA("BasePart") then continue end
+		local v, group = at(p), (p.Parent :: Instance).Name
+		if group == "Props" and v.X < -30 then
+			if math.abs(v.Z-12.2) < 1 then
+				table.insert(crates, p) -- the loader's: his boxes are smaller copies of it
+			else
+				p:Destroy()
+			end
+		elseif v.X < -30 and math.abs(v.Z-8) < 8 and (group == "Bay_Shell_Structure" or group == "RoomLights") or group == "OuterShell" and v.X < -38 then
+			p:Destroy()
+		end
+	end
+	for _, p in crates do
+		p.CFrame += origin:VectorToWorldSpace(Bay.turned * Bay.island - V(-34.3,0,12.4))
+	end
+	local turn = origin * Bay.turned * origin:Inverse()
+	for _, name in { "Bay_Shell_Structure", "Emissive_Trim", "RoomLights" } do
+		local group = ship:FindFirstChild(name)
+		for _, p in if group then group:GetChildren() else {} do
+			if p:IsA("BasePart") and at(p).X > 29.5 then
+				local q = p:Clone()
+				q.CFrame, q.Parent = turn * p.CFrame, group
+			end
+		end
+	end
+	for _, name in { "OuterShell", "Collision" } do -- plain boxes: across to the other side
+		local group = ship:FindFirstChild(name)
+		for _, p in if group then group:GetChildren() else {} do
+			if p:IsA("BasePart") and at(p).X > 29 and (name == "OuterShell" or p.Name:match("^Bay") or p.Name == "Lintel") then
+				local v, q = at(p), p:Clone()
+				q.CFrame, q.Parent = q.CFrame.Rotation + origin:PointToWorldSpace(V(-v.X,v.Y,v.Z)), group
+			end
+		end
+	end
+	local solids = ship:FindFirstChild("Collision") :: Instance
+	local wall: BasePart? = nil
+	for _, p in solids:GetChildren() do
+		if p.Name == "Wall" and p:IsA("BasePart") and at(p).X < 0 then
+			wall = p
+		end
+	end
+	if wall then -- open at the door, like the one across
+		local rest = wall:Clone()
+		for p, z in { [wall] = Vector2.new(-32,3.5), [rest] = Vector2.new(12.5,32) } do
+			p.Size = V(2,12,z.Y-z.X)
+			p.CFrame = origin * CFrame.new(-29.4,6,(z.X+z.Y)/2)
+		end
+		rest.Parent = solids
+	end
+	local function solid(name: string, cf: CFrame, size: Vector3)
+		local p = Instance.new("Part")
+		p.Name, p.Size, p.CFrame = name, size, origin * Bay.turned * cf * CFrame.new(0,size.Y/2,0)
+		p.Anchored, p.CanTouch, p.Transparency, p.CastShadow, p.Parent = true, false, 1, false, solids
+	end
+	for _, gun in Bay.guns do
+		solid("GunShow", Bay.show(gun) * CFrame.new(0,0,1.4), V(4.9,3.4,5.2))
+	end
+	solid("Island", CFrame.new(Bay.island), V(2.5,3,4))
+	solid("Counter", CFrame.new(Bay.counter), V(2.6,3.2,8.2))
+	solid("AmmoShelf", CFrame.new(Bay.shelf), V(6,6.2,1.6))
+	solid("Missiles", CFrame.new(Bay.missiles), V(4,2.2,4.6))
+	local station = ship:FindFirstChild("WeaponsLocker")
+	for name, spot in if station then { Armory = V(35,4.5,8), ArmoryBench = V(48.4,4.5,8) } else {} do -- its two ways into the shop
+		local s = station:Clone() :: BasePart
+		local prompt = s:FindFirstChildOfClass("ProximityPrompt")
+		if prompt then
+			prompt.ActionText = if name == "Armory" then "Open Armory" else "Upgrade Weapons"
+		end
+		s.Name, s.CFrame, s.Parent = name, origin * Bay.turned * CFrame.new(spot), ship
+	end
+end
+
+-- The after end: the last section moves back, and a turned copy of the forward end's pits, chutes and pods takes its place.
+local function after(ship: Model, origin: CFrame)
+	local turn, back = origin * Bay.aft * origin:Inverse(), origin:VectorToWorldSpace(V(0,0,Bay.section))
+	local function copy(p: BasePart, cf: CFrame)
+		local q = p:Clone()
+		q.CFrame, q.Parent = cf, p.Parent
+	end
+	local all = {}
+	for _, p in ship:GetDescendants() do
+		if p:IsA("BasePart") then table.insert(all, p) end
+	end
+	for _, p in all do
+		local at, group, name = origin:PointToObjectSpace(p.Position), (p.Parent :: Instance).Name, p.Name
+		local x = math.abs(at.X)
+		local shell = group == "Bay_Shell_Structure" or group == "Bay_Walls" or group == "Emissive_Trim"
+		if group == "Launch_Pits" then
+			if not name:match("^Deck_Number") then copy(p, turn * p.CFrame) end
+		elseif group == "Slide_Chute" then
+			copy(p, turn * p.CFrame)
+		elseif group == "Collision" then
+			if name:match("^TrenchFence") or name:match("^Platform") or name:match("^Stair") or name:match("^Bridge") or name == "Pod" then
+				copy(p, turn * p.CFrame)
+			elseif name == "Rib" and at.Z > 30 then
+				copy(p, p.CFrame + back)
+			elseif name == "Aft" then
+				p.CFrame += back
+			elseif p.Size.Z > 15 and math.abs(at.Z + p.Size.Z/2 - 32) < 0.2 then -- deck, ceiling, walls
+				p.Size += V(0,0,Bay.section)
+				p.CFrame += back/2
+			end
+		elseif group == "OuterShell" then
+			if name == "Dark" and at.Y < 0 and x < 30 then
+				if at.Z > 10 then -- the floor under the room: shorter, then the pits' own pieces
+					p.Size -= V(0,0,12)
+					p.CFrame -= origin:VectorToWorldSpace(V(0,0,6))
+				else
+					copy(p, turn * p.CFrame)
+				end
+			elseif p.Size.Z > 2 and at.Z + p.Size.Z/2 > 36 then
+				p.Size += V(0,0,Bay.section)
+				p.CFrame += back/2
+			elseif at.Z > 36 then
+				p.CFrame += back
+			end
+		elseif group == "Lights" and x < 30 then
+			if name == "AftLight" then
+				p:Destroy()
+			elseif at.Z < -14.5 or math.abs(x-6.5) < 0.1 then
+				copy(p, turn * p.CFrame)
+			end
+		elseif shell and x < 30 then
+			if at.Z > 30.5 then -- the end wall and the frame it hangs on
+				if name:match("^Rib_") or name:match("^Emissive_Trim_") then copy(p, p.CFrame) end
+				p.CFrame += back
+			elseif name:match("^Deck_") and at.Z > 24 and x > 4 and x < 20 then
+				p:Destroy() -- the pits
+			elseif group == "Emissive_Trim" then
+				local what = name:match("^Emissive_(%a+)")
+				if what == "Collar" or what == "Trench" or what == "Chute" or what == "Shaft" or (name:match("^Lamp") and at.Z < -20) then
+					copy(p, turn * p.CFrame)
+				end
+			elseif at.Z < -16.9 and at.Z > -30 and not name:match("^Stencil") then
+				copy(p, turn * p.CFrame)
+			end
+		end
+	end
+	for index = 3, 4 do
+		local pod = ship:FindFirstChild("Pod" .. index - 2, true)
+		if pod and pod:IsA("Model") then
+			local q = pod:Clone()
+			q.Name = "Pod" .. index
+			q:PivotTo(turn * pod:GetPivot())
+			q.Parent = pod.Parent
+		end
+		local first = ship:FindFirstChild("ShipSpot1")
+		if first then
+			local spot = first:Clone()
+			spot.Name = "ShipSpot" .. index
+			spot:SetAttribute("Index", index)
+			spot.Parent = ship
+		end
+	end
+	for index, x in Bay.arrivals do
+		local spot = ship:FindFirstChild("ShipSpot" .. index)
+		if spot and spot:IsA("BasePart") then
+			spot.CFrame = spot.CFrame.Rotation + origin:PointToWorldSpace(V(x,0.03,14))
+		end
+	end
+end
 
 function Bay.apply(ship: Model)
 	local solids = ship:FindFirstChild("Collision")
@@ -207,14 +398,16 @@ function Bay.apply(ship: Model)
 		for _,p in doors:GetChildren() do
 			if not p:IsA("BasePart") then continue end
 			local at = origin:PointToObjectSpace(p.Position)
-			if at.X < 24 then continue end
-			if p.Name:match("^Bay_Leaf") then
-				position(p,at + V(0,0,math.sign(at.Z-8)*1.3))
+			if math.abs(at.X) < 24 then continue end
+			if p.Name:match("^Bay_Leaf") then -- both stand open
+				position(p,V(at.X,at.Y,8+math.sign(at.Z-8)*6.05))
 			elseif p.Name:match("^Bay_Door") then
 				p.Size = V(p.Size.X*1.4,p.Size.Y,p.Size.Z)
 			end
 		end
 	end
+	armory(ship, origin)
+	after(ship, origin)
 	ship:SetAttribute("BayDressed",true)
 end
 return Bay

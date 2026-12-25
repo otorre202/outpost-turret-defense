@@ -26,6 +26,8 @@ Layout.GAPS = { 6, 122 } -- where the ridge lets them through; the beach goes ro
 Layout.LANES = { Beach = V(-112, 0, -96), Crash = V(-14, 0, -96), Gully = V(114, 0, -96) } -- a point in the middle of each
 -- Where the enemy's dropship sets down (55 studs long, 28 wide): level and empty, one to a lane, in sight of the way home.
 Layout.FIELDS = { V(-120, 0, -146), V(12, 0, -152), V(126, 0, -146) }
+-- And two at your side and your back, for later in a mission (owner, 2026-12-24): { where, degrees it faces to look home, name }.
+Layout.FLANKS = { { V(130, 0, 5), 266, "the Cliffs" }, { V(-118, 0, 60), 118, "the Shore" } }
 Layout.FIELD = V(34, 0, 44) -- half its width and length, an oval
 -- The ways their tanks take, wide enough to pass and turn: level and empty all along. Each goes through its lane's field.
 Layout.ROAD = 13 -- studs to each side

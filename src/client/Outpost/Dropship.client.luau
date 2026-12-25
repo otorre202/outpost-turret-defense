@@ -42,11 +42,11 @@ local function still(p: BasePart)
 end
 
 local function fly(folder: Instance)
-	local field, born = folder:GetAttribute("Field"), folder:GetAttribute("Born")
-	if typeof(field) ~= "Vector3" or typeof(born) ~= "number" then
+	local field, flight, born = Rules.read(folder)
+	if not field then
 		return
 	end
-	local ground, tour = CFrame.new(field), Rules.tour(field, folder:GetAttribute("Circles"))
+	local ground, tour = field, flight.tour
 	local model = Instance.new("Model")
 	model.Name = "DropshipLook"
 	local parts, hangs, ramps, guns = {} :: { BasePart }, {} :: { CFrame }, {} :: { { any } }, {} :: { { any } }
@@ -85,7 +85,7 @@ local function fly(folder: Instance)
 	still(heart)
 	heart.Parent = model
 	local lamp = Instance.new("SpotLight")
-	lamp.Face, lamp.Angle, lamp.Range, lamp.Brightness, lamp.Color, lamp.Shadows = Enum.NormalId.Bottom, 100, 60, 0, Color3.fromRGB(255, 196, 170), true
+	lamp.Face, lamp.Angle, lamp.Range, lamp.Brightness, lamp.Color, lamp.Shadows = Enum.NormalId.Bottom, 100, 60, 0, Color3.fromRGB(255, 196, 170), #(folder.Parent :: Instance):GetChildren() == 1 -- one of them throws shadows
 	lamp.Parent = heart
 	local inside = Instance.new("PointLight")
 	inside.Range, inside.Brightness, inside.Color = 18, 1.6, Color3.fromRGB(255, 58, 40)
@@ -198,7 +198,7 @@ local function fly(folder: Instance)
 			model:Destroy()
 			return
 		end
-		local ship = ground * (if down then Rules.falling(down, math.max(t - down, 0), fall, spot - field, tour) else Rules.at(t, tour))
+		local ship = ground * (if down then Rules.falling(down, math.max(t - down, 0), fall, field:PointToObjectSpace(spot), flight) else Rules.at(t, flight))
 		local up = ship.Position.Y - field.Y
 		if up < 3 and not down then
 			ship *= CFrame.new(0, 0.18 * math.sin(t * 2.1), 0) * turn(math.rad(0.5 * math.sin(t * 1.3)), 0, math.rad(0.7 * math.sin(t * 1.7)))
@@ -221,7 +221,7 @@ local function fly(folder: Instance)
 			if at and folder:GetAttribute("Gun") == i then
 				yaw, tilt = Rules.aim(ship, i, at)
 			elseif over and tour then
-				yaw, tilt = -tour.side * math.pi / 2 + 0.35 * math.sin(t * 0.7 + i * 2), -0.1
+				yaw, tilt = (if flight.mirror then 1 else -1) * tour.side * math.pi / 2 + 0.35 * math.sin(t * 0.7 + i * 2), -0.1
 			else -- they look about
 				yaw = (if i == 1 then 0 else math.pi) + 0.7 * math.sin(t * 0.5 + i * 2)
 			end
@@ -247,7 +247,7 @@ local function fly(folder: Instance)
 			lost = true
 			for _, piece in pieces do -- the engine that was hit goes its own way
 				if (parts[piece[1]].Position - ship * ENGINE).Magnitude < 1.5 then
-					throw(piece, ship.Position, Rules.speed(down, tour) * 0.6, 22, 9)
+					throw(piece, ship.Position, field:VectorToWorldSpace(Rules.speed(down, flight)) * 0.6, 22, 9)
 				end
 			end
 			blast(ship * ENGINE, 12, false, true)
@@ -267,7 +267,7 @@ local function fly(folder: Instance)
 		once("shut", "DropshipRamp", Rules.LEAVES - 1.2, t)
 		once("away", "DropshipPass", Rules.LEAVES + 0.5, t)
 		if tour then
-			once("gone", "DropshipPass", Rules.total(tour) - Rules.EXIT, t)
+			once("gone", "DropshipPass", Rules.total(flight) - Rules.EXIT, t)
 		end
 	end)
 	folder.Destroying:Once(function()

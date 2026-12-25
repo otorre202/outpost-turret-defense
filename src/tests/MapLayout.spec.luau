@@ -63,10 +63,10 @@ return function(Shared: any)
 				t.ok(L.height(s.X, s.Z) < 5 and L.inland(s.X, s.Z) > 10)
 			end
 		end,
-		["every portal is a run away, dry, level, and clear all round"] = function(t)
+		["every pickup zone is a run away, dry, level, and clear all round"] = function(t)
 			for _, at in L.PORTALS do
 				local far = away(at.X, at.Z, L.HOME.X, L.HOME.Z)
-				t.ok(far >= RunRules.PORTAL_MIN_DIST and far <= RunRules.PORTAL_MAX_DIST, `{at} is {far} away`)
+				t.ok(far >= RunRules.PICKUP_MIN_DIST and far <= RunRules.PICKUP_MAX_DIST, `{at} is {far} away`)
 				for a = 0, 330, 30 do
 					local x, z = at.X + math.cos(math.rad(a)) * 10, at.Z + math.sin(math.rad(a)) * 10
 					t.ok(L.inland(x, z) > 0 and math.abs(L.height(x, z) - L.height(at.X, at.Z)) < 3, `{at} at {a}`)
@@ -106,6 +106,20 @@ return function(Shared: any)
 				t.ok(high - low < 3, `{f}: {low} to {high}`)
 				for _, p in L.PLACED do
 					t.ok(away(f.X, f.Z, p[2], p[3]) - L.PIECES[p[1]].size.X / 2 > 28, `{p[1]} {p[2]},{p[3]} stands in {f}`)
+				end
+			end
+		end,
+		["the two landing places at your side and your back are dry, empty and well away from you"] = function(t)
+			for _, flank in L.FLANKS do
+				local f, turn = flank[1], CFrame.Angles(0, math.rad(flank[2]), 0)
+				t.ok((f - L.HOME).Magnitude > 100)
+				t.ok(turn.ZVector:Dot(((L.HOME - f) * Vector3.new(1, 0, 1)).Unit) > 0.95, `{flank[3]} looks home`)
+				for a = 0, 330, 30 do
+					local at = CFrame.new(f) * turn * Vector3.new(math.cos(math.rad(a)) * 16, 0, math.sin(math.rad(a)) * 29)
+					t.ok(L.inland(at.X, at.Z) > (if a % 180 == 0 then 2 else -6), `{flank[3]} at {a} is wet`) -- its nose may hang over the surf, its ramps not
+					for _, p in L.PLACED do
+						t.ok(away(at.X, at.Z, p[2], p[3]) > L.PIECES[p[1]].size.X / 2, `{p[1]} {p[2]},{p[3]} stands in {flank[3]}`)
+					end
 				end
 			end
 		end,

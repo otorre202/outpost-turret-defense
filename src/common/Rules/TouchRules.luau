@@ -1,12 +1,15 @@
 --!strict
--- Where the thumb buttons go on a phone: Roblox's jump button decides the usual places, and a player can move each one.
--- A moved button is saved as shares of the screen (its middle, 0 to 1), so it lands in the same place on another phone. Pure.
+-- Where the thumb buttons go on a phone and how big they are: Roblox's jump button decides the usual places, and a player can move and
+-- resize each one, and the turret icons (Calls) as one block. Saved as shares of the screen (its middle, 0 to 1) and times the usual
+-- size, so it lands in the same place on another phone. Pure.
 local TouchRules = {}
 
 export type Spot = { center: Vector2, size: number } -- pixels
-export type Saved = { [string]: { number } } -- name -> { x, y }, only the moved ones
+export type Saved = { [string]: { number } } -- name -> { x, y, times the usual size }, only the changed ones; Fade -> { 0 to FADE }
 
-TouchRules.NAMES = { "Fire", "Aim", "Reload", "Low", "Swap", "Jump" }
+TouchRules.NAMES = { "Fire", "Aim", "Reload", "Low", "Swap", "Jump", "Calls" }
+TouchRules.LEAST, TouchRules.MOST, TouchRules.STEP = 0.7, 2, 0.1 -- times the usual size, and one press of + or -
+TouchRules.FADE, TouchRules.FADE_STEP = 0.8, 0.1 -- how see-through the buttons can get
 local SMALL, GAP = 56, 12
 
 -- jump: the middle and size of Roblox's own jump button. Fire sits beside it with Aim and Reload above; over jump, crouch and the next gun.
@@ -24,10 +27,15 @@ function TouchRules.usual(jump: Vector2, size: number): { [string]: Spot }
 	}
 end
 
--- Keeps the whole button on the screen.
-function TouchRules.inside(center: Vector2, size: number, screen: Vector2): Vector2
-	local half = size / 2
-	return Vector2.new(math.clamp(center.X, half, math.max(half, screen.X - half)), math.clamp(center.Y, half, math.max(half, screen.Y - half)))
+-- Keeps the whole button on the screen. size: across, or across and down.
+function TouchRules.inside(center: Vector2, size: number | Vector2, screen: Vector2): Vector2
+	local half = (if typeof(size) == "Vector2" then size else Vector2.one * (size :: number)) / 2
+	return Vector2.new(math.clamp(center.X, half.X, math.max(half.X, screen.X - half.X)), math.clamp(center.Y, half.Y, math.max(half.Y, screen.Y - half.Y)))
+end
+
+-- One press bigger (by 1) or smaller (by -1).
+function TouchRules.resize(times: number, by: number): number
+	return math.clamp(math.round((times + by * TouchRules.STEP) * 10) / 10, TouchRules.LEAST, TouchRules.MOST)
 end
 
 -- What a client asks to save. Only known buttons with real numbers get through; nil: refuse all of it.
@@ -36,18 +44,28 @@ function TouchRules.clean(asked: any): Saved?
 		return nil
 	end
 	local saved: Saved = {}
+	local function between(n: any, least: number, most: number): boolean
+		return type(n) == "number" and n >= least and n <= most -- this way round also rejects NaN
+	end
 	for _, name in TouchRules.NAMES do
 		local at = asked[name]
 		if at ~= nil then
 			if type(at) ~= "table" then
 				return nil
 			end
-			local x, y = at[1], at[2]
-			if type(x) ~= "number" or type(y) ~= "number" or not (x >= 0 and x <= 1 and y >= 0 and y <= 1) then -- this way round also rejects NaN
+			local times = if at[3] == nil then 1 else at[3] -- saves from before there were sizes
+			if not (between(at[1], 0, 1) and between(at[2], 0, 1) and between(times, TouchRules.LEAST, TouchRules.MOST)) then
 				return nil
 			end
-			saved[name] = { x, y }
+			saved[name] = { at[1], at[2], times }
 		end
+	end
+	local fade = asked.Fade
+	if fade ~= nil then
+		if type(fade) ~= "table" or not between(fade[1], 0, TouchRules.FADE) then
+			return nil
+		end
+		saved.Fade = { fade[1] }
 	end
 	return saved
 end

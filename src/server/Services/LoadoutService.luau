@@ -1,13 +1,15 @@
 --!strict
--- What each player carries: the gun for every slot (Primary is chosen at the Gun Locker and saved), which one is in hand, and how many
--- rounds each has left. Player attributes for the clients: Gun (an id from Arsenal), Primary, Secondary, Launcher, MaxAmmo, CurrentAmmo.
+-- What each player carries: the gun for every slot (Primary is chosen in the Armory and saved), which one is in hand, and how many
+-- rounds each has left. A launcher also has rockets in the pack, which makes a new one every GunRules.REFILL seconds.
+-- Player attributes for the clients: Gun (an id from Arsenal), Primary, Secondary, Launcher (nil: an empty slot), MaxAmmo, CurrentAmmo,
+-- and Spare, the rockets in the pack (nil: this gun never runs out).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
-local GunneryConfig = require(ReplicatedStorage:WaitForChild("GunneryConfig"))
+local GunRules = require(Shared:WaitForChild("Rules"):WaitForChild("GunRules"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local DropService = require(script.Parent:WaitForChild("DropService"))
 
@@ -15,6 +17,7 @@ local LoadoutService = {}
 LoadoutService.onSwitch = nil :: ((player: Player) -> ())? -- the gunnery stops a reload that was going on
 
 local left: { [Player]: { [string]: number } } = {} -- rounds in the guns that are not in hand
+local packs: { [Player]: { spare: number, wait: number } } = {} -- rockets on your back, and seconds since the last one was made
 
 local function gunOf(player: Player): string
 	local id = player:GetAttribute("Gun")
@@ -22,8 +25,7 @@ local function gunOf(player: Player): string
 end
 
 local function capacity(player: Player, id: string): number
-	local d = DataService.get(player)
-	return Arsenal.rounds(id, GunneryConfig.GetMaxAmmo(if d then d.Weapons.PlasmaMG.Ammo else 0))
+	return GunRules.of(player, id, "Ammo")
 end
 
 local function hold(player: Player, id: string)
@@ -31,18 +33,62 @@ local function hold(player: Player, id: string)
 	player:SetAttribute("Gun", id)
 	player:SetAttribute("MaxAmmo", most)
 	player:SetAttribute("CurrentAmmo", math.min(most, left[player][id] or most))
+	player:SetAttribute("Spare", if Arsenal.GUNS[id].carry then packs[player].spare else nil)
 end
 
--- Every gun full again, the big one in hand: landing, and after an ammo upgrade.
-function LoadoutService.refill(player: Player)
+-- Everything full, on nobody's gun in particular.
+local function fill(player: Player)
 	left[player] = {}
+	local id = player:GetAttribute("Launcher")
+	packs[player] = { spare = if type(id) == "string" then GunRules.of(player, id, "Carry") - 1 else 0, wait = 0 }
+end
+
+function LoadoutService.canLoad(player: Player): boolean
+	return player:GetAttribute("Spare") ~= 0
+end
+
+-- The gun in hand is loaded again.
+function LoadoutService.loaded(player: Player)
+	player:SetAttribute("CurrentAmmo", player:GetAttribute("MaxAmmo"))
+	if player:GetAttribute("Spare") then
+		packs[player].spare -= 1
+		player:SetAttribute("Spare", packs[player].spare)
+	end
+end
+
+local function makeRockets(dt: number)
+	for player, pack in packs do
+		local id = player:GetAttribute("Launcher")
+		if type(id) ~= "string" or player:GetAttribute("Aboard") ~= false then
+			continue
+		end
+		local held = gunOf(player) == id
+		local tube = if held then player:GetAttribute("CurrentAmmo") :: number else left[player][id] or 1
+		if pack.spare + tube >= GunRules.of(player, id, "Carry") then
+			pack.wait = 0
+			continue
+		end
+		pack.wait += dt
+		if pack.wait >= GunRules.REFILL then
+			pack.wait, pack.spare = 0, pack.spare + 1
+			if held then
+				player:SetAttribute("Spare", pack.spare)
+			end
+		end
+	end
+end
+
+-- Every gun full again, the big one in hand: landing, and after an upgrade.
+function LoadoutService.refill(player: Player)
+	fill(player)
 	hold(player, (player:GetAttribute("Primary") :: string?) or gunOf(player))
 end
 
 local function show(player: Player)
 	local d = DataService.get(player)
-	for slot, id in Arsenal.loadout(d and d.Loadout) do
-		player:SetAttribute(slot, id)
+	local slots = Arsenal.loadout(d and d.Loadout, d and d.Purchases)
+	for _, slot in Arsenal.SLOTS do
+		player:SetAttribute(slot, slots[slot])
 	end
 end
 
@@ -59,29 +105,34 @@ function LoadoutService.take(player: Player, slot: string)
 	hold(player, id)
 end
 
--- At the Gun Locker: which gun goes in its slot.
-local function pick(player: Player, id: string)
-	local gun = Arsenal.GUNS[id]
-	if not gun or not DropService.aboard(player) or not DataService.isLoaded(player) then
+-- In the Armory: which gun goes in its slot.
+function LoadoutService.pick(player: Player, id: string)
+	local gun, d = Arsenal.GUNS[id], DataService.get(player)
+	if not gun or not d or not DropService.aboard(player) or not GunRules.owns(d.Purchases, id) then
 		return
 	end
-	DataService.update(player, function(d)
-		d.Loadout[gun.slot] = id
+	DataService.update(player, function(data)
+		data.Loadout[gun.slot] = id
 	end)
 	show(player)
-	left[player] = {}
+	fill(player)
 	hold(player, id)
 end
 
 local function setup(player: Player)
-	left[player] = {}
 	show(player)
+	fill(player)
 	hold(player, player:GetAttribute("Primary") :: string)
 end
 
 function LoadoutService:Start()
 	Net.on("TakeGun", { "string" }, LoadoutService.take, 6)
-	Net.on("PickGun", { "string" }, pick, 4)
+	Net.on("PickGun", { "string" }, LoadoutService.pick, 4)
+	task.spawn(function()
+		while true do
+			makeRockets(task.wait(1))
+		end
+	end)
 	DataService.onLoaded:Connect(setup)
 	for _, player in Players:GetPlayers() do
 		if DataService.isLoaded(player) then
@@ -89,7 +140,7 @@ function LoadoutService:Start()
 		end
 	end
 	Players.PlayerRemoving:Connect(function(player)
-		left[player] = nil
+		left[player], packs[player] = nil, nil
 	end)
 end
 

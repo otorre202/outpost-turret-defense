@@ -1,8 +1,8 @@
 --!strict
 -- The motion tracker on your visor: ahead is up, and the ticks round it turn like a compass. A pulse runs out from you; what it passes
 -- lights up and fades until the next one. Red: troopers within RANGE, bigger for an elite. Red triangle: an enemy ship; red diamond: a tank. Cyan: your
--- partner and your turrets. White diamond: the portal. Partner, ship, tank and portal stay on the rim when they are further away.
--- Beside it: how many are near, how close the nearest is, and which way you look (not on a phone).
+-- partner and your turrets. White diamond: where your ride home lands. Partner, ship, tank and diamond stay on the rim when they are further away.
+-- Beside it, only when there are any: how many are near and how close the nearest is (not on a phone).
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,9 +11,11 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
 local Marker = require(Shared:WaitForChild("Rules"):WaitForChild("Marker"))
 local DropshipRules = require(Shared.Rules:WaitForChild("DropshipRules"))
 local HudIcons = require(Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
+local Holo = require(script.Parent:WaitForChild("Holo"))
 
 local player = Players.LocalPlayer
 local state = ReplicatedStorage:WaitForChild("GameState")
@@ -21,8 +23,8 @@ local RANGE = 90 -- studs: they open fire at 60
 local RADIUS = 58 -- HUD units
 local PULSE, RUN = 2.2, 0.9 -- seconds from one to the next, and how long it takes to the rim
 local RED, CYAN, WHITE, DARK, MUTED = Color3.fromRGB(255, 70, 52), Color3.fromRGB(70, 225, 255), Color3.fromRGB(239, 245, 249), Color3.fromRGB(8, 17, 29), Color3.fromRGB(172, 195, 210)
-local DISPLAY = Font.new("rbxasset://fonts/families/Sarpanch.json", Enum.FontWeight.Bold)
-local BODY = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold)
+local DISPLAY = Fonts.display()
+local BODY = Fonts.body()
 
 local float = player:WaitForChild("PlayerGui"):WaitForChild("OutpostHUD"):WaitForChild("Root"):WaitForChild("Float") :: Frame
 local panel = Instance.new("Frame")
@@ -39,12 +41,13 @@ local function circle(parent: Instance, size: UDim2, thick: number, clear: numbe
 	line.Color, line.Thickness, line.Transparency, line.Parent = CYAN, thick, clear, f
 	return f, line
 end
-local dial = circle(panel, UDim2.fromOffset(RADIUS * 2, RADIUS * 2), 2, 0.25)
-dial.Position, dial.BackgroundColor3, dial.BackgroundTransparency = UDim2.fromOffset(78, 72), DARK, 0.5
-circle(dial, UDim2.new(1, 14, 1, 14), 1, 0.7) -- the ticks run between this and the rim
-circle(dial, UDim2.fromScale(60 / RANGE, 60 / RANGE), 1, 0.65) -- 60 studs: inside this they shoot
-circle(dial, UDim2.fromScale(30 / RANGE, 30 / RANGE), 1, 0.82)
-local cone = HudIcons.new("cone", dial, CYAN, 0.35)
+local dial = Instance.new("Frame")
+dial.Name, dial.AnchorPoint, dial.Position, dial.Size, dial.BackgroundTransparency, dial.Parent = "Dial", middle, UDim2.fromOffset(78, 72), UDim2.fromOffset(RADIUS * 2, RADIUS * 2), 1, panel
+for name, it in { haze = { DARK, 0.3, 2.1, -3 }, dial = { CYAN, 0.12, 74 / 58, -2 } } :: { [string]: { any } } do -- the picture is 74 out where its rim is 58; its rings stand at 60 studs, inside which they shoot, and at 30
+	local l = HudIcons.new(name, dial, it[1], it[2])
+	l.AnchorPoint, l.Position, l.Size, l.ZIndex = middle, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(it[3], it[3]), it[4]
+end
+local cone = HudIcons.new("cone", dial, CYAN, 0.45)
 cone.Size = UDim2.fromScale(1, 1)
 local pulse, pulseLine = circle(dial, UDim2.new(), 2, 1)
 local rose = Instance.new("Frame") -- turns with your heading
@@ -62,30 +65,29 @@ local me = HudIcons.new("arrow", dial, WHITE, 0)
 me.AnchorPoint, me.Position, me.Size, me.ZIndex = middle, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(15, 15), 4
 
 -- ===== the readings
+local readings = Instance.new("Frame")
+readings.Name, readings.Size, readings.BackgroundTransparency, readings.Parent = "Readings", UDim2.fromScale(1, 1), 1, panel
 local function reading(y: number, word: string): TextLabel
 	local small, big = Instance.new("TextLabel"), Instance.new("TextLabel")
 	for t, it in { [small] = { BODY, 13, MUTED, y }, [big] = { DISPLAY, 21, WHITE, y + 13 } } :: { [TextLabel]: { any } } do
 		t.FontFace, t.TextSize, t.TextColor3, t.BackgroundTransparency, t.TextXAlignment = it[1], it[2], it[3], 1, Enum.TextXAlignment.Left
 		t.TextStrokeColor3, t.TextStrokeTransparency = DARK, 0.6
-		t.Position, t.Size, t.Parent = UDim2.fromOffset(162, it[4]), UDim2.fromOffset(110, it[2] + 3), panel
+		t.Position, t.Size, t.Parent = UDim2.fromOffset(162, it[4]), UDim2.fromOffset(110, it[2] + 3), readings
 	end
 	small.Text = word
+	Holo.glow(big, nil, 0.55)
 	return big
 end
-local contacts, nearest, heading = reading(16, "CONTACTS"), reading(57, "NEAREST"), reading(98, "HEADING")
+local contacts, nearest = reading(32, "CONTACTS"), reading(76, "NEAREST")
 
 -- bottom left; on touch the thumbstick is there, so the dial alone hangs under the turret slots
 local function fit()
 	local s = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	scale.Scale = s * (if touch then 0.8 else 1)
-	for _, t in panel:GetChildren() do
-		if t:IsA("TextLabel") then
-			t.Visible = not touch
-		end
-	end
+	panel.Rotation = if touch then 0 else 2 -- the glass curves away
 	if touch then
-		panel.AnchorPoint, panel.Position = Vector2.zero, UDim2.fromOffset(6, 134)
+		panel.AnchorPoint, panel.Position = Vector2.zero, UDim2.fromOffset(6, 182)
 	else
 		panel.AnchorPoint, panel.Position = Vector2.new(0, 1), UDim2.new(0, 20, 1, -54 * s)
 	end
@@ -126,7 +128,6 @@ RunService.RenderStepped:Connect(function()
 	pulse.Size, pulseLine.Transparency = UDim2.fromScale(out, out), 0.3 + 0.7 * out ^ 2
 	local north = math.deg(math.atan2(look.X, -look.Z)) % 360 -- -Z is north
 	rose.Rotation = -north
-	heading.Text = string.format("%03d°", math.floor(north + 0.5) % 360)
 
 	used = 0
 	local count, close = 0, math.huge
@@ -152,13 +153,16 @@ RunService.RenderStepped:Connect(function()
 			dot((Marker.track(look, off, RANGE)), RED, 20, "diamond", if os.clock() % 0.8 < 0.4 then 0 else 0.35, true)
 		end
 	end
-	contacts.Text, contacts.TextColor3 = tostring(count), if count > 0 then RED else WHITE
-	nearest.Text, nearest.TextColor3 = if count > 0 then `{math.floor(close)} m` else "--", if close < 30 then RED else WHITE
+	readings.Visible = count > 0 and UserInputService.PreferredInput ~= Enum.PreferredInput.Touch
+	if count > 0 then
+		contacts.Text, contacts.TextColor3 = tostring(count), RED
+		nearest.Text, nearest.TextColor3 = `{math.floor(close)} m`, if close < 30 then RED else WHITE
+	end
 	local air = Workspace:FindFirstChild("EnemyAir")
 	for _, ship in if air then air:GetChildren() else {} do
-		local field, born = ship:GetAttribute("Field"), ship:GetAttribute("Born")
-		if typeof(field) == "Vector3" and typeof(born) == "number" and not ship:GetAttribute("Down") then
-			local place = field + DropshipRules.at(Workspace:GetServerTimeNow() - born, DropshipRules.tour(field, ship:GetAttribute("Circles"))).Position
+		local field, flight, born = DropshipRules.read(ship)
+		if field and not ship:GetAttribute("Down") then
+			local place = (field * DropshipRules.at(Workspace:GetServerTimeNow() - born, flight)).Position
 			dot((Marker.track(look, place - here, RANGE)), RED, 17, "arrow", if os.clock() % 0.5 < 0.25 then 0 else 0.4, true)
 		end
 	end
@@ -183,9 +187,9 @@ RunService.RenderStepped:Connect(function()
 			dot((Marker.track(look, body.Position - here, RANGE)), CYAN, 22, "dot", 0, true)
 		end
 	end
-	local portal = state:GetAttribute("PortalAt")
-	if typeof(portal) == "Vector3" then
-		dot((Marker.track(look, portal - here, RANGE)), WHITE, 14, "diamond", 0, true)
+	local zone = state:GetAttribute("PickupAt")
+	if typeof(zone) == "Vector3" then
+		dot((Marker.track(look, zone - here, RANGE)), WHITE, 14, "diamond", 0, true)
 	end
 	for i = used + 1, #dots do
 		dots[i].Visible = false

@@ -20,7 +20,6 @@ local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 
 local player = Players.LocalPlayer
-local state = ReplicatedStorage:WaitForChild("GameState")
 local CYAN, WHITE, HEAT, RED = Color3.fromRGB(70, 225, 255), Color3.fromRGB(225, 250, 255), Color3.fromRGB(255, 160, 60), Color3.fromRGB(255, 60, 48)
 local V = Vector3.new
 
@@ -163,7 +162,7 @@ end
 local function mayStay(model: Model): boolean
 	local char = player.Character
 	return model.Parent ~= nil and not model:GetAttribute("Dead") and char ~= nil and char.PrimaryPart ~= nil and player:GetAttribute("Aboard") == false
-		and not player:GetAttribute("Dropping") and not player:GetAttribute("Downed") and not state:GetAttribute("Paused")
+		and not player:GetAttribute("Dropping") and not player:GetAttribute("Downed") and not player:GetAttribute("Menu")
 end
 
 local function reload(model: Model): number -- seconds left
@@ -303,7 +302,7 @@ local function open(model: Model)
 	root.Anchored, anchored = true, root -- your body waits at the mortar
 	PromptService.Enabled = false
 	player:SetAttribute("Mortar", true)
-	hint.Text = if H.inputMode() == "Touch" then "Drag to choose where the round lands" elseif H.inputMode() == "Gamepad" then "Choose where the round lands" else "Point and click where the round should land"
+	hint.Text = if H.inputMode() == "Touch" then "Drag to choose where the round lands" elseif H.inputMode() == "Gamepad" then "The left stick chooses where the round lands" else "Point and click where the round should land"
 	gui.Enabled, lamp.Parent = true, camera
 	for _, part in char:GetDescendants() do
 		if part:IsA("BasePart") then
@@ -315,7 +314,7 @@ end
 
 PromptService.PromptTriggered:Connect(function(prompt)
 	local model = prompt:FindFirstAncestorOfClass("Model")
-	if model and model:GetAttribute("Kind") == "Mortar" then
+	if model and prompt.Name == "Aim" and model:GetAttribute("Kind") == "Mortar" then
 		open(model)
 	end
 end)

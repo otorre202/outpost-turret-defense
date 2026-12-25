@@ -14,19 +14,22 @@ function RunRules.absorb(armor: number, incoming: number): (number, number)
 	return available - blocked, hit - blocked
 end
 
+-- Your menu stops the world only while you are alone in it (owner, 2026-12-24: a partner's pause must not stop you).
+function RunRules.mayPause(players: number): boolean
+	return players <= 1
+end
+
 RunRules.THREAT_STEP = 120 -- seconds per threat level
 RunRules.THREAT_MAX = 10
-RunRules.PORTAL_UNLOCK = 180 -- either player may call the portal from minute 3
-RunRules.PORTAL_HOLD = 20 -- seconds to hold the portal area while it charges
-RunRules.PORTAL_MIN_DIST = 60 -- studs from the beachhead
-RunRules.PORTAL_MAX_DIST = 150
-RunRules.PORTAL_RADIUS = 12 -- studs: everyone this close when it finishes goes home
-RunRules.PORTAL_RECALL = 60 -- a player left outside can call again this long after the last portal closed (owner, 2026-12-21)
+RunRules.PICKUP_UNLOCK = 180 -- anybody may call the ride home from minute 3
+RunRules.PICKUP_MIN_DIST = 60 -- studs from the beachhead
+RunRules.PICKUP_MAX_DIST = 150
+RunRules.PICKUP_RADIUS = 12 -- studs: everyone this close when it finishes goes home
+RunRules.PICKUP_RECALL = 60 -- one left behind can call again this long after the last one left (owner, 2026-12-21)
 RunRules.REVIVE_HOLD = 3 -- seconds a partner holds to get you up
 RunRules.REVIVE_WINDOW = 20 -- seconds on the ground before you are out
 RunRules.REVIVE_RANGE = 6 -- studs
 RunRules.REVIVE_HEALTH = 0.4 -- of your full health
-RunRules.FIRST_PUSH = 6 -- seconds of quiet after the first landing
 RunRules.MAX_ALIVE = 28 -- the robots' frame budget
 RunRules.ELITE_FROM = 3 -- elites carry the Xenite
 
@@ -48,30 +51,31 @@ function RunRules.threatAt(elapsed: number): number
 	return math.clamp(1 + math.floor(elapsed / RunRules.THREAT_STEP), 1, RunRules.THREAT_MAX)
 end
 
--- Seconds until the portal can be called. lastPortalClosed: run time the previous one closed, or nil.
-function RunRules.portalWait(elapsed: number, lastPortalClosed: number?): number
-	local opens = if lastPortalClosed then lastPortalClosed + RunRules.PORTAL_RECALL else 0
-	return math.max(0, math.max(opens, RunRules.PORTAL_UNLOCK) - elapsed)
+-- Seconds until the ride home can be called. lastPickup: run time the previous one left, or nil.
+function RunRules.pickupWait(elapsed: number, lastPickup: number?): number
+	local opens = if lastPickup then lastPickup + RunRules.PICKUP_RECALL else 0
+	return math.max(0, math.max(opens, RunRules.PICKUP_UNLOCK) - elapsed)
 end
 
-function RunRules.canCallPortal(elapsed: number, lastPortalClosed: number?): boolean
-	return RunRules.portalWait(elapsed, lastPortalClosed) <= 0
+function RunRules.canCallPickup(elapsed: number, lastPickup: number?): boolean
+	return RunRules.pickupWait(elapsed, lastPickup) <= 0
 end
 
 export type Director = { every: number, cap: number, health: number, damage: number, speed: number, shooters: number, eliteChance: number }
 
 -- What the planet throws at you: seconds between robots, how many at once, how tough each one is. All first guesses.
--- surge: the portal is charging.
+-- surge: the craft is on its way, or waiting.
 function RunRules.director(threat: number, players: number, surge: boolean): Director
 	local coop = GameConfig.coopScale(players)
 	local n = math.clamp(threat, 1, RunRules.THREAT_MAX)
+	local first = n == 1 -- the first two minutes are for settling in (owner, 2026-12-24)
 	return {
-		every = math.max(1.2, 5 - 0.38 * n) / coop.budget / (if surge then 2 else 1),
-		cap = math.min(RunRules.MAX_ALIVE, math.floor((5 + 2 * n) * coop.budget) + (if surge then 6 else 0)),
-		health = 0.85 * (70 + 14 * (n - 1)) * coop.health, -- 15% off (owner, 2026-12-24)
-		damage = 3 + n, -- one bolt
-		speed = 10 + 0.7 * n,
-		shooters = 2 + n // 4, -- aiming at the same player or turret at once
+		every = (if first then 6 else math.max(1.2, 5 - 0.38 * n)) / coop.budget / (if surge then 2 else 1),
+		cap = math.min(RunRules.MAX_ALIVE, math.floor((if first then 5 else 5 + 2 * n) * coop.budget) + (if surge then 6 else 0)),
+		health = 0.85 * (if first then 58 else 70 + 14 * (n - 1)) * coop.health, -- 15% off (owner, 2026-12-24)
+		damage = if first then 3 else 3 + n, -- one bolt
+		speed = if first then 9.5 else 10 + 0.7 * n,
+		shooters = if first then 1 else 2 + n // 4, -- aiming at the same player or turret at once
 		eliteChance = if n >= RunRules.ELITE_FROM then 0.08 + 0.02 * (n - RunRules.ELITE_FROM) else 0,
 	}
 end

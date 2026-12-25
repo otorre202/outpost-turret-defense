@@ -1,5 +1,5 @@
 --!strict
--- The rifle troopers. One spawns behind the ridge and hunts the nearest player or turret: aim, burst, get behind something nearer
+-- The rifle troopers. One steps off a dropship (Dropships) and hunts the nearest player or turret: aim, burst, get behind something nearer
 -- (parts tagged Cover), do it again (TrooperRules).
 -- Rewards and who can be hunted are the caller's (hooks). Its bolts are EnemyFire's; what players see is Outpost/Troopers.client, from
 -- its attributes Aiming (the red line is on) and Stance (it kneels), and its ObjectValue Target.
@@ -31,8 +31,6 @@ local GameAudio: any
 local clips: Instance
 local template: Model
 local activeFolder: Folder
-local routes: { [number]: { BasePart } } = {}
-local routeIndexes: { number } = {}
 local frozen: { [Model]: any } = {}
 local alive: { [Model]: boolean } = {}
 local paused = false
@@ -112,6 +110,7 @@ function RobotSpawner.init()
 	EnemyFire.init(folder)
 	local arena = workspace:WaitForChild("OutpostArena")
 	solid.FilterType, solid.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { arena }
+	solid.RespectCanCollide = true -- what they would walk into: the simple boxes, not the shapes a bolt meets
 	hills.FilterType, hills.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { workspace.Terrain }
 	hills.IgnoreWater = true
 	for _, part in CollectionService:GetTagged("Cover") do
@@ -119,39 +118,6 @@ function RobotSpawner.init()
 			table.insert(covers, { at = part.CFrame, size = part.Size })
 		end
 	end
-	local routesFolder = arena:WaitForChild("AttackRoutes")
-	for _, route in routesFolder:GetChildren() do
-		local index = route:GetAttribute("EntryIndex")
-		if typeof(index) == "number" then
-			local nodes = {}
-			for _, node in route:GetChildren() do
-				if node:IsA("BasePart") and node:GetAttribute("RouteIndex") then
-					table.insert(nodes, node)
-				end
-			end
-			table.sort(nodes, function(a, b)
-				return (a:GetAttribute("RouteIndex") :: number) < (b:GetAttribute("RouteIndex") :: number)
-			end)
-			if #nodes > 0 then
-				routes[index] = nodes
-			end
-		end
-	end
-	for index in routes do
-		table.insert(routeIndexes, index)
-	end
-	table.sort(routeIndexes)
-	if #routeIndexes == 0 then
-		warn("[RobotSpawner] No attack routes")
-	end
-end
-
--- The i-th way in (its first node is where a robot spawns).
-function RobotSpawner.routeFor(i: number): { BasePart }?
-	if #routeIndexes == 0 then
-		return nil
-	end
-	return routes[routeIndexes[(i - 1) % #routeIndexes + 1]]
 end
 
 function RobotSpawner.aliveCount(): number
@@ -530,7 +496,7 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 		if health < previousHealth and generation == run then
 			lastGunner = shooterOf(humanoid) or lastGunner
 			if lastGunner and lastGunner.Parent and not humanoid:GetAttribute("ByTurret") then -- hit markers are for your own aim
-				Net.fireClient(lastGunner, "HitConfirmed", robot)
+				Net.fireClient(lastGunner, "HitConfirmed", robot, humanoid:GetAttribute("Zone"))
 				Net.fireClient(lastGunner, "EnemyDamaged", robot.Name, math.max(0, health), humanoid.MaxHealth, previousHealth - health)
 			end
 			local hit = clips:FindFirstChild("EnemyHit")
@@ -588,13 +554,15 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 end
 
 -- Something of `by`'s bursts: every robot takes its share.
-function RobotSpawner.blast(by: Player, at: Vector3, damage: number, radius: number)
+-- quiet: no hit markers, as for a turret's (they are for your own aim).
+function RobotSpawner.blast(by: Player, at: Vector3, damage: number, radius: number, quiet: boolean?)
 	for robot in alive do
 		local target, root = robot:FindFirstChildOfClass("Humanoid"), robot:FindFirstChild("HumanoidRootPart")
 		local share = if target and target.Health > 0 and root and root:IsA("BasePart") then Arsenal.burst(damage, (root.Position - at).Magnitude, radius) else 0
 		if target and share > 0 then
 			target:SetAttribute("LastHitBy", by.UserId)
-			target:SetAttribute("ByTurret", nil)
+			target:SetAttribute("ByTurret", quiet)
+			target:SetAttribute("Zone", nil)
 			target:TakeDamage(share)
 		end
 	end

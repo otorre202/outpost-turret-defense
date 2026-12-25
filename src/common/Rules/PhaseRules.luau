@@ -1,7 +1,9 @@
 --!strict
 -- Pure rules for the mission flow; PhaseService does the side effects.
--- Phase: "Ship" (nobody is down there), "Deploying" (pods falling), "OnPlanet", "Extracting" (portal charging).
+-- Phase: "Ship" (nobody is down there), "Deploying" (pods falling), "OnPlanet", "Extracting" (the craft home is called).
 local PhaseRules = {}
+
+PhaseRules.BOARDING = 20 -- seconds the others have to board once somebody is in a pod; then it goes without them
 
 -- True when at least one player is present and every present player is ready.
 -- Ready flags of players who left are ignored.

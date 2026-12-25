@@ -1,8 +1,10 @@
 --!strict
 -- Calling a turret (owner's flow, ship loop spec): a hologram at its real size follows your aim. Light blue: it can stand here.
 -- Amber: it can't, and the line above the buttons says why. Place sends the pod; the server checks the spot again.
+-- V at one of your turrets moves it: the same hologram, and it flies over with the health and power it has left.
 -- The local attribute Placing keeps the gun quiet meanwhile (GunClient).
 local Players = game:GetService("Players")
+local PromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -20,7 +22,6 @@ local TurretSlots = require(script.Parent:WaitForChild("TurretSlots"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 
 local player = Players.LocalPlayer
-local state = ReplicatedStorage:WaitForChild("GameState")
 local BLUE, AMBER = Color3.fromRGB(120, 215, 255), Color3.fromRGB(255, 170, 50)
 local QUARTER = 45 -- degrees a press of Rotate
 
@@ -28,6 +29,7 @@ player:WaitForChild("PlayerGui"):WaitForChild("OutpostHUD") -- its style sheet c
 local gui = H.screen("TurretHUD", 5, Enum.ScreenInsets.DeviceSafeInsets)
 local open, place, cancel
 local kind = "MG" -- what is being placed (TurretRules.KINDS)
+local moving: Model? = nil -- it is this one, on its way to another place
 local turned = 0
 
 local showSlots = TurretSlots.new(gui, function(name)
@@ -43,8 +45,8 @@ H.list(buttons, true, 10)
 H.button(buttons, "Rotate", { text = "Rotate", icon = "arrow-rotate-right", tag = "QuietButton", height = 52, order = 1, key = Enum.KeyCode.R, gamepad = Enum.KeyCode.ButtonX, onPress = function()
 	turned -= QUARTER
 end })
-H.button(buttons, "Place", { text = "PLACE", icon = "crosshairs", tag = "PrimaryButton", height = 52, order = 2, key = Enum.KeyCode.F, gamepad = Enum.KeyCode.ButtonA, onPress = function()
-	place()
+H.button(buttons, "Place", { text = "PLACE", icon = "crosshairs", tag = "PrimaryButton", height = 52, order = 2, key = Enum.KeyCode.F, gamepad = Enum.KeyCode.ButtonR2, onPress = function()
+	task.defer(place) -- once the gun has seen that this trigger was not for it
 end })
 H.button(buttons, "Cancel", { text = "Cancel", icon = "x", tag = "QuietButton", height = 52, order = 3, key = Enum.KeyCode.T, gamepad = Enum.KeyCode.ButtonB, onPress = function()
 	cancel()
@@ -128,16 +130,19 @@ local function follow()
 	local camera, char = Workspace.CurrentCamera, player.Character
 	if not camera or not char then
 		return
+	elseif moving and not moving:HasTag("Turret") then -- lost while you were choosing
+		cancel()
+		return
 	end
 	local look = camera.CFrame.LookVector
 	local yaw = math.atan2(-look.X, -look.Z) + math.rad(turned)
 	if os.clock() - checked > 0.05 then
 		checked = os.clock()
 		local reason
-		allowed, at, reason = TurretSpot.check(aimed(camera, char:GetPivot().Position), yaw)
+		allowed, at, reason = TurretSpot.check(aimed(camera, char:GetPivot().Position), yaw, moving)
 		TurretLook.settle(ghost, at)
 		local color = if allowed then BLUE else AMBER
-		why.Text = if allowed then "The pod will land here" else reason
+		why.Text = if not allowed then reason elseif moving then "It will move here" else "The pod will land here"
 		why.TextColor3 = color
 		edge.FillColor, edge.OutlineColor = color, color
 		for _, p in ghost.parts do
@@ -154,23 +159,25 @@ local function follow()
 end
 
 local function can(): boolean
-	return player:GetAttribute(TurretRules.KINDS[kind].wait) == 0 and not player:GetAttribute("Mortar") and player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Downed") and not state:GetAttribute("Paused")
+	local there = moving
+	return (if there then there:HasTag("Turret") else player:GetAttribute(TurretRules.KINDS[kind].wait) == 0) and not player:GetAttribute("Mortar") and player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Downed") and not player:GetAttribute("Menu")
 end
 
 function cancel()
 	RunService:UnbindFromRenderStep("TurretPlacing")
-	ghost.model.Parent = nil
+	ghost.model.Parent, moving = nil, nil
 	player:SetAttribute("Placing", nil)
 end
-function open(name: string)
+function open(name: string, which: Model?)
 	if player:GetAttribute("Placing") then
 		return
-	elseif name == "Air" then -- nothing to place: it comes and picks its own fights
-		Net.fire("CallAir")
+	elseif not TurretRules.KINDS[name] then -- nothing to place: it comes and picks its own fights
+		Net.fire("CallAir", name)
 		return
 	end
-	kind = name
+	kind, moving = name, which
 	if not can() then
+		moving = nil
 		return
 	end
 	ghost = ghosts[name]
@@ -185,10 +192,33 @@ end
 function place()
 	if player:GetAttribute("Placing") and allowed and checked > 0 then
 		local look = at.LookVector
-		Net.fire("PlaceTurret", at.Position, math.atan2(-look.X, -look.Z), kind)
+		if moving then
+			Net.fire("MoveTurret", moving, at.Position, math.atan2(-look.X, -look.Z))
+		else
+			Net.fire("PlaceTurret", at.Position, math.atan2(-look.X, -look.Z), kind)
+		end
 		cancel()
 	end
 end
+
+-- Only yours can be moved by you, so only yours ask.
+local function offer(prompt: Instance)
+	if prompt:IsA("ProximityPrompt") and prompt.Name == "Move" then
+		local model = prompt:FindFirstAncestorOfClass("Model")
+		prompt.Enabled = model ~= nil and model:GetAttribute("Owner") == player.UserId
+	end
+end
+local standing = Workspace:WaitForChild("Turrets")
+standing.DescendantAdded:Connect(offer)
+for _, d in standing:GetDescendants() do
+	offer(d)
+end
+PromptService.PromptTriggered:Connect(function(prompt)
+	local model = prompt:FindFirstAncestorOfClass("Model")
+	if prompt.Name == "Move" and model and model:HasTag("Turret") then
+		open(model:GetAttribute("Kind") :: string, model)
+	end
+end)
 
 local function show()
 	local placing = player:GetAttribute("Placing") == true
@@ -197,13 +227,13 @@ local function show()
 		return
 	end
 	row.Visible = placing
-	-- while you are down there, whether or not one is ready
-	showSlots(not placing and player:GetAttribute("Haul") ~= nil and player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Downed") and not player:GetAttribute("Mortar") and not state:GetAttribute("Paused"))
+	-- while you are down there, whether or not one is ready; aboard they are gray
+	local aboard = player:GetAttribute("Aboard") == true
+	showSlots(not placing and (aboard or player:GetAttribute("Haul") ~= nil) and not player:GetAttribute("Dropping") and not player:GetAttribute("Downed") and not player:GetAttribute("Mortar") and (aboard or not player:GetAttribute("Menu")), aboard)
 end
-for _, name in { "Haul", "Aboard", "Dropping", "Downed", "Placing", "Mortar" } do
+for _, name in { "Haul", "Aboard", "Dropping", "Downed", "Placing", "Mortar", "Menu" } do
 	player:GetAttributeChangedSignal(name):Connect(show)
 end
-state:GetAttributeChangedSignal("Paused"):Connect(show)
 show()
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)

@@ -8,13 +8,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local Progression = require(Shared:WaitForChild("Config"):WaitForChild("Progression"))
+local Arsenal = require(Shared.Config:WaitForChild("Arsenal"))
+local GunRules = require(Shared:WaitForChild("Rules"):WaitForChild("GunRules"))
 local TrainingRules = require(Shared:WaitForChild("Rules"):WaitForChild("TrainingRules"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 
 local TrainingService = { Priority = 45 }
 
 local states: { [Player]: TrainingRules.State } = setmetatable({}, { __mode = "k" }) :: any
-local COSTS = { "DamageCost", "FireRateCost", "AmmoCost", "ReloadCost" }
 
 local function show(player: Player)
 	local s = states[player]
@@ -101,8 +102,11 @@ function TrainingService:Start()
 					TrainingService.event(player, "workshop")
 				elseif station.Name == "Gunsmith" then -- nothing left to spend: looking is enough
 					local cheapest = math.huge
-					for _, name in COSTS do
-						cheapest = math.min(cheapest, (player:GetAttribute(name) :: number?) or math.huge)
+					for id, gun in Arsenal.GUNS do
+						for _, stat in if player:GetAttribute("Owns" .. id) then gun.lines else {} do
+							local level = GunRules.level(player, id, stat)
+							cheapest = math.min(cheapest, if level < GunRules.MAX then GunRules.cost(level) else math.huge)
+						end
 					end
 					if ((player:GetAttribute("Points") :: number?) or 0) < cheapest then
 						TrainingService.event(player, "upgraded")

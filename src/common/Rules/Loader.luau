@@ -1,19 +1,19 @@
 --!strict
--- The loader on the Long Watch: an endless round between the storeroom and the pile by its door. He brings a box out, sets it on
--- the pile, takes the box that was there before, carries it in, and comes back with another. Pure: seconds in, everything out.
--- Places are studs in the ship's own space; the pile's two spots are the tops of the crates in DropBayLayout.
+-- The loader on the Long Watch: an endless round between the armory and the pile by its door. He brings a box out, sets it on
+-- the pile, takes the box that was there before, carries it in, sets it down there and comes back with the third. Pure: seconds in,
+-- everything out. Places are studs in the ship's own space: spots 1 and 2 are the tops of the crates in DropBayLayout, 3 and 4 share
+-- the crate in the middle of the armory (BayPlan).
 local Cine = require(script.Parent.Cine)
 local V = Vector3.new
 
 local Loader = {}
 Loader.KINDS = 3
-Loader.SPOTS = { V(-24.75, 1.95, 20.5), V(-24.45, 1.95, 25.2) }
+Loader.SPOTS = { V(-24.75, 1.95, 20.5), V(-24.45, 1.95, 25.2), V(-40, 1.95, 7), V(-40, 1.95, 9) }
 Loader.LOADED, Loader.EMPTY = 4.5, 5.6 -- studs a second
-Loader.DOWN, Loader.UP, Loader.DWELL = 2.5, 2.4, 3.4 -- seconds: set a box down, pick one up, out of sight
+Loader.DOWN, Loader.UP, Loader.REST = 2.5, 2.4, 1.2 -- seconds: set a box down, pick one up, catch his breath
 local REACH = 2.05 -- he stands this far from the middle of a box he sets down
 local RAMP = 0.5 -- seconds to get going, and to stop
-local INSIDE = V(-33.8, 0, 8)
-local IN, OUT = math.pi / 2, -math.pi / 2 -- facing -X (the pile and the storeroom are both that way), facing +X
+local IN = math.pi / 2 -- facing -X: every box he handles stands that way
 
 local function stand(spot: number): Vector3
 	return (Loader.SPOTS[spot] + V(REACH, 0, 0)) * V(1, 0, 1)
@@ -59,26 +59,28 @@ local function walking(w: Walk, r: number): (Vector3, number, number, number)
 	return along(w, s), yaw, s, math.clamp(math.min(r, last) / RAMP, 0, 1)
 end
 
+-- Out by the door, over to the other box, in with it, and over to the last one. first: the spot of the pile he fills this round.
 local function routes(first: number): { Walk }
-	local a, b = stand(first), stand(3 - first)
-	local side = math.sign(b.Z - a.Z)
+	local a, b, c, d = stand(first), stand(3 - first), stand(first + 2), stand(5 - first)
+	local side, turn = math.sign(b.Z - a.Z), math.sign(d.Z - c.Z)
 	return {
-		walk({ INSIDE, V(-28.5, 0, 8), V(-23.6, 0, 8.6), V(-20.6, 0, 12), V(-20.4, 0, a.Z - 4), V(-21.2, 0, a.Z - 1.2), a }, Loader.LOADED, OUT, IN),
+		walk({ c, c + V(0.7, 0, turn * 1.1), V(-35, 0, 8 + turn * 0.9), V(-31.5, 0, 8), V(-28.5, 0, 8), V(-23.6, 0, 8.6), V(-20.6, 0, 12), V(-20.4, 0, a.Z - 4), V(-21.2, 0, a.Z - 1.2), a }, Loader.LOADED, IN, IN),
 		walk({ a, a + V(1.1, 0, side * 1.2), b + V(1.1, 0, -side * 1.2), b }, Loader.EMPTY * 0.7, IN, IN),
-		walk({ b, b + V(1.6, 0, -1.2), V(-20.4, 0, b.Z - 4), V(-20.6, 0, 12), V(-23.6, 0, 8.6), V(-28.5, 0, 8), INSIDE }, Loader.LOADED, IN, IN),
+		walk({ b, b + V(1.6, 0, -1.2), V(-20.4, 0, b.Z - 4), V(-20.6, 0, 12), V(-23.6, 0, 8.6), V(-28.5, 0, 8), V(-33, 0, 8), c }, Loader.LOADED, IN, IN),
+		walk({ c, c + V(1.3, 0, turn * 0.3), d + V(1.3, 0, -turn * 0.3), d }, Loader.EMPTY * 0.4, IN, IN),
 	}
 end
--- Both orders share one length of round, so the clock stays simple: the shorter one waits a little longer inside.
+-- Both orders share one length of round, so the clock stays simple: on the shorter one he rests a little longer.
 local ROUTES = { routes(1), routes(2) }
 local function busy(r: { Walk }): number
-	return r[1].seconds + Loader.DOWN + r[2].seconds + Loader.UP + r[3].seconds
+	return r[1].seconds + r[2].seconds + r[3].seconds + r[4].seconds + 2 * (Loader.DOWN + Loader.UP)
 end
-Loader.ROUND = math.max(busy(ROUTES[1]), busy(ROUTES[2])) + Loader.DWELL
+Loader.ROUND = math.max(busy(ROUTES[1]), busy(ROUTES[2])) + Loader.REST
 
 -- held: 0 the box stands on its spot, 1 it is in his arms. grip: 1 his hands are on it. bend: how far he leans over it.
 -- pile: the kind of box on each spot. inHand: the kind he moves, carried or being handled; `spot` is where it stands or will.
 export type State = {
-	place: Vector3, yaw: number, along: number, pace: number, load: number, bend: number, grip: number, held: number, door: number,
+	place: Vector3, yaw: number, along: number, pace: number, load: number, bend: number, grip: number, held: number,
 	inHand: number?, spot: number, pile: { [number]: number },
 }
 
@@ -86,56 +88,68 @@ function Loader.at(t: number): State
 	local n = math.floor(t / Loader.ROUND)
 	local r = t - n * Loader.ROUND
 	local first = n % 2 + 1
-	local other = 3 - first
 	local w = ROUTES[first]
-	local mine, before = n % Loader.KINDS + 1, (n - 1) % Loader.KINDS + 1 -- this round's box, and the last one's, still on the pile
-	local s: State = { place = INSIDE, yaw = OUT, along = 0, pace = 0, load = 1, bend = 0, grip = 1, held = 1, door = 0, inHand = mine, spot = first, pile = { [other] = before } }
-
-	if r < w[1].seconds then -- out with a box
-		s.place, s.yaw, s.along, s.pace = walking(w[1], r)
-		s.door = 1 - Cine.smooth(-25, -22.6, s.place.X)
-		return s
+	local function kind(k: number): number
+		return (n + k) % Loader.KINDS + 1
 	end
-	r -= w[1].seconds
-	s.place, s.yaw = stand(first), IN
-	if r < Loader.DOWN then
+	local mine, before, last = kind(0), kind(-1), kind(1) -- he carries out, last round's on the pile, the one that waits inside
+	local s: State = { place = Vector3.zero, yaw = IN, along = 0, pace = 0, load = 0, bend = 0, grip = 0, held = 0, inHand = nil, spot = first, pile = {} }
+	local function carry(box: number)
+		s.inHand, s.load, s.grip, s.held = box, 1, 1, 1
+	end
+	local function down(box: number, spot: number)
 		local low = Cine.smooth(0, 1.05, r)
+		s.place, s.inHand, s.spot = stand(spot), box, spot
 		s.held, s.grip = 1 - low, 1 - Cine.smooth(1.2, 1.75, r)
-		s.bend = low * (1 - Cine.smooth(1.45, 2.4, r))
-		s.load = s.grip
-		return s
+		s.bend, s.load = low * (1 - Cine.smooth(1.45, 2.4, r)), s.grip
 	end
-	r -= Loader.DOWN
-	s.pile = { [first] = mine, [other] = before }
-	s.inHand, s.load, s.grip, s.held = nil, 0, 0, 0
-	if r < w[2].seconds then -- over to the other one, hands free
-		s.place, s.yaw, s.along, s.pace = walking(w[2], r)
-		return s
-	end
-	r -= w[2].seconds
-	s.place = stand(other)
-	s.pile, s.inHand, s.spot = { [first] = mine }, before, other
-	if r < Loader.UP then
+	local function up(box: number, spot: number)
+		s.place, s.inHand, s.spot = stand(spot), box, spot
 		s.bend = Cine.smooth(0, 0.95, r) * (1 - Cine.smooth(1.25, 2.3, r))
 		s.grip = Cine.smooth(0.35, 1.05, r)
 		s.load, s.held = s.grip, Cine.smooth(1.2, 2.3, r)
-		return s
 	end
-	r -= Loader.UP
-	s.load, s.grip, s.held = 1, 1, 1
-	if r < w[3].seconds then -- and in with it
-		s.place, s.yaw, s.along, s.pace = walking(w[3], r)
-		s.door = 1 - Cine.smooth(-25, -22.6, s.place.X)
-		return s
+	local function go(i: number)
+		s.place, s.yaw, s.along, s.pace = walking(w[i], r)
 	end
-	r -= w[3].seconds
-	-- in the storeroom: the door shuts, the boxes change, the door opens
-	local rest = Loader.ROUND - busy(w)
-	s.place = INSIDE
-	s.door = math.max(1 - Cine.smooth(0.1, 0.8, r), Cine.smooth(rest - 0.75, rest - 0.05, r))
-	s.yaw = turned(IN, OUT, Cine.smooth(1, rest - 0.9, r))
-	if r > rest / 2 then
-		s.inHand = (n + 1) % Loader.KINDS + 1
+	local round: { { any } } = {
+		{ w[1].seconds, { [3 - first] = before, [5 - first] = last }, function()
+			carry(mine)
+			go(1)
+		end },
+		{ Loader.DOWN, { [3 - first] = before, [5 - first] = last }, function()
+			down(mine, first)
+		end },
+		{ w[2].seconds, { [first] = mine, [3 - first] = before, [5 - first] = last }, function()
+			go(2) -- over to the other one, hands free
+		end },
+		{ Loader.UP, { [first] = mine, [5 - first] = last }, function()
+			up(before, 3 - first)
+		end },
+		{ w[3].seconds, { [first] = mine, [5 - first] = last }, function()
+			carry(before)
+			go(3)
+		end },
+		{ Loader.DOWN, { [first] = mine, [5 - first] = last }, function()
+			down(before, first + 2)
+		end },
+		{ Loader.ROUND - busy(w), { [first] = mine, [first + 2] = before, [5 - first] = last }, function()
+			s.place = stand(first + 2)
+		end },
+		{ w[4].seconds, { [first] = mine, [first + 2] = before, [5 - first] = last }, function()
+			go(4)
+		end },
+		{ math.huge, { [first] = mine, [first + 2] = before }, function()
+			up(last, 5 - first)
+		end },
+	}
+	for _, part in round do
+		if r < part[1] then
+			s.pile = part[2]
+			part[3]()
+			return s
+		end
+		r -= part[1]
 	end
 	return s
 end

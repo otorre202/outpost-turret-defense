@@ -19,11 +19,12 @@ return function(Shared: any)
 			t.eq(M.mood(false, false, "OnPlanet", M.FIGHT), "fight")
 			t.eq(M.mood(false, false, "OnPlanet", 40), "fight")
 		end,
-		["the open portal beats the threat"] = function(t)
-			t.eq(M.mood(false, false, "Extracting", 1), "portal")
+		["the ride home beats the threat, and then the film"] = function(t)
+			t.eq(M.mood(false, false, "Extracting", 1), "pickup")
+			t.eq(M.mood(false, true, "Extracting", 9, true), "home")
 		end,
 		["every mood has a track"] = function(t)
-			for _, mood in { "ship", "quiet", "tense", "fight", "portal" } do
+			for _, mood in { "ship", "quiet", "tense", "fight", "pickup", "home" } do
 				t.ok(M.TRACKS[mood].id > 0 and M.TRACKS[mood].volume > 0, mood)
 			end
 		end,

@@ -4,9 +4,9 @@
 	The place already has hand-made remotes there, so the server only creates the
 	ones that are missing, and existing WaitForChild("Remotes") callers keep working.
 
-	Server: Net.on("Deploy", {}, function(player) ... end, 2)
+	Server: Net.on("CallPickup", {}, function(player) ... end, 2)
 	        Net.fireClient(player, "UINotice", "text") / Net.fireAll("UINotice", "text")
-	Client: Net.fire("Deploy") / Net.listen("UINotice", fn)
+	Client: Net.fire("CallPickup") / Net.listen("UINotice", fn)
 
 	`types` lists typeof() per argument ("any" skips one). NaN and infinite numbers
 	are rejected; extra arguments are rejected. Range/ownership checks stay in handlers. ]]
@@ -18,38 +18,37 @@ local Players = game:GetService("Players")
 local FOLDER_NAME = "Remotes"
 
 local REMOTES: { [string]: { unreliable: boolean? } } = {
-	Deploy = {},
-	CallPortal = {},
+	CallPickup = {},
 	PlaceTurret = {}, -- client -> server: (where: Vector3, facing: radians, a name from TurretRules.KINDS)
-	CallAir = {}, -- client -> server: send my Guardian
+	MoveTurret = {}, -- client -> server: (my turret's Model, where: Vector3, facing: radians)
+	CallAir = {}, -- client -> server: (what I want: "Air" for my Guardian, or a kind from StrikeRules)
+	Unlock = {}, -- client -> server: (what to buy for good: a turret from TurretRules.KINDS, a gun from Arsenal.GUNS, or a kind from StrikeRules)
 	AirShot = {}, -- server -> all: (the Guardian's Model, which missile, where it hits: Vector3, seconds until then)
 	FireMortar = {}, -- client -> server: (the mortar's Model, where to drop the round: Vector3)
 	MortarShot = {}, -- server -> all: (the mortar's Model, from, speed: Vector3, seconds in the air)
 	TankShot = {}, -- server -> all: (the tank's Model, its gun: 1 right or -1 left, where the shell bursts: Vector3, seconds until then)
 	SamShot = {}, -- server -> all: (the SAM's Model, which tube, where it hits: Vector3, seconds until then)
 	SetPaused = {},
-	SaveTouch = {}, -- client -> server: ({ button = { x, y } }), where the phone buttons are
+	SaveTouch = {}, -- client -> server: ({ button = { x, y, times the usual size } }), how they want the phone buttons
 	SaveLook = {}, -- client -> server: ("Blur", "Marks" or "Music", on: boolean)
 	RunResult = {}, -- server -> client: one settled run, for the result screen
-	UpgradeDamage = {},
-	UpgradeFireRate = {},
-	UpgradeAmmo = {},
-	UpgradeReloadSpeed = {},
+	UpgradeGun = {}, -- client -> server: (a gun from Arsenal.GUNS, one of its lines)
 	TrainingChoice = {}, -- client -> server: (true: do the training, false: skip it for good)
 	UpgradeTurret = {}, -- client -> server: (a kind from TurretRules.SHOP, one of its stats)
 	UINotice = {},
 	PointsGained = {},
-	HitConfirmed = {}, -- server -> shooter: (the enemy it hit)
+	HitConfirmed = {}, -- server -> shooter: (the enemy it hit, and where: GunRules.ZONES, nil for a blast)
 	EnemyDamaged = {},
 	Hurt = {}, -- server -> the player hit: (where the shot came from)
 	FireGun = {}, -- client -> server: (where you look, aiming: boolean)
 	TakeGun = {}, -- client -> server: (a slot from Arsenal.SLOTS), into your hands
-	PickGun = {}, -- client -> server: (a gun from Arsenal.GUNS), into its slot, at the Gun Locker
+	PickGun = {}, -- client -> server: (a gun from Arsenal.GUNS), into its slot, in the Armory
 	Blast = {}, -- server -> all: (where a launcher's round burst)
 	ReloadGun = {},
 	Stance = {}, -- client -> server: "stand", "crouch" or "slide", for the others to see
 	TracerShot = {},
 	CapsuleDrop = {}, -- server -> all: (owner: Player?, kind, spot: CFrame, startTime)
+	RideDone = {}, -- client -> server: "I skipped the ride home"
 	DropDone = {}, -- client -> server: "I skipped or finished my drop"
 }
 

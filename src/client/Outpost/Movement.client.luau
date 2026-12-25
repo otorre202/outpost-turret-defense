@@ -1,6 +1,6 @@
 --!strict
 -- Your own soldier's movement (MoveRules): Shift runs, C or Ctrl crouches, or slides out of a run. On a phone, pushing the
--- stick all the way forward runs. (Roblox's own Shift Lock is off in StarterPlayer.) The Humanoid does the walking; this sets its speed, height and, in a slide, its direction.
+-- stick all the way forward runs. On a controller the left stick runs when you press it, B crouches. (Roblox's own Shift Lock is off in StarterPlayer.) The Humanoid does the walking; this sets its speed, height and, in a slide, its direction.
 -- Local player attributes: Pace (the stance now, for GunClient), LowAsked (set by the phone's button), Trigger, Aiming, Zoom (GunClient: firing, on the sights, and how far in).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,7 +11,9 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local MoveRules = require(Shared:WaitForChild("Rules"):WaitForChild("MoveRules"))
+local PadRules = require(Shared:WaitForChild("Rules"):WaitForChild("PadRules"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local player = Players.LocalPlayer
@@ -76,7 +78,9 @@ UserInputService.InputBegan:Connect(function(input, taken)
 	end
 	if input.KeyCode == Enum.KeyCode.LeftShift then
 		held, latched = true, true -- a tap keeps you running until you stop or shoot
-	elseif input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.LeftControl then
+	elseif input.KeyCode == PadRules.RUN then
+		latched = true
+	elseif input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.LeftControl or input.KeyCode == PadRules.LOW then
 		asked = os.clock()
 	end
 end)
@@ -123,7 +127,8 @@ RunService:BindToRenderStep("OutpostMovement", Enum.RenderPriority.Input.Value +
 		elseif move.stance == "slide" then
 			h:Move(move.dir)
 		end
-		h.WalkSpeed = move.speed
+		local gun = Arsenal.GUNS[(player:GetAttribute("Gun") :: string?) or ""]
+		h.WalkSpeed = move.speed * (if gun and player:GetAttribute("Aboard") == false then gun.move else 1) -- a heavy gun slows you down
 	end
 	jumped = false
 	stance(move.stance)

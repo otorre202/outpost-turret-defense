@@ -1,5 +1,5 @@
 --!strict
--- The turret bay behind the Turret Workshop's open door. Each turret stands on its own stand, and in front of it a small hologram of
+-- The turret bay behind the Turret Workshop's open door. Each turret stands on its stage (TurretHall), and in front of it a small hologram of
 -- the beach shows what it does. Everything is a function of the clock, so nothing has to be cleaned up.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,7 +11,9 @@ local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
 local SamRules = require(Shared.Rules:WaitForChild("SamRules"))
 local Ring = require(script.Parent:WaitForChild("Ring"))
 local Shield = require(script.Parent:WaitForChild("Shield"))
+local TurretHall = require(script.Parent:WaitForChild("TurretHall"))
 
+local player = Players.LocalPlayer
 local Plan = require(Shared:WaitForChild("Rules"):WaitForChild("BayPlan"))
 local TurretBay = {}
 local V = Vector3.new
@@ -20,7 +22,7 @@ local FIGURE_CYAN, FIGURE_RED = Color3.fromRGB(110, 226, 250), Color3.fromRGB(25
 local OUT = CFrame.Angles(0, -math.pi / 2, 0) -- the drawings face +Z; the bay looks to -X, at the door
 local MINI, BEACH = 0.2, 0.44
 
-type Ship = { room: Model, origin: CFrame, steps: { (number, number) -> () }, collar: (CFrame, number) -> (), word: (Instance, string, UDim2, number, Color3) -> TextLabel }
+type Ship = { room: Model, origin: CFrame, steps: { (number, number) -> () }, collar: (CFrame, number) -> () }
 
 function TurretBay.build(ship: Ship)
 	local holos = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("TurretHolos", 20)
@@ -89,20 +91,6 @@ function TurretBay.build(ship: Ship)
 		end
 	end
 
-	local function label(index: number, name: string, does: string)
-		local station = Plan.stations[index]
-		glow(station.stand * V(-3.3,5.85,0), Color3.fromRGB(238,224,196), 9, 1.65)
-		local plate = Instance.new("Part")
-		plate.Size, plate.CFrame = V(6.3, 2, 0.05), O * Plan.stations[index].stand * CFrame.new(-1, 8.35, 0) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(math.rad(-6), 0, 0)
-		dress(plate, Enum.Material.SmoothPlastic, CYAN, 1)
-		local gui = Instance.new("SurfaceGui")
-		gui.Face, gui.LightInfluence, gui.Brightness, gui.SizingMode, gui.PixelsPerStud, gui.Parent = Enum.NormalId.Front, 0, 1.5, Enum.SurfaceGuiSizingMode.PixelsPerStud, 60, plate
-		for i, row in { { name, 46, CYAN }, { does, 27, WHITE }, { "READY", 26, CYAN } } do
-			local w = ship.word(gui, row[1] :: string, UDim2.fromOffset(0, ({ 0, 54, 90 })[i]), row[2] :: number, row[3] :: Color3)
-			w.TextXAlignment = Enum.TextXAlignment.Center
-		end
-	end
-
 	-- a small round of beach, waist high; returns its middle
 	local function beach(index: number): CFrame
 		local demo = Plan.stations[index].demo
@@ -140,11 +128,9 @@ function TurretBay.build(ship: Ship)
 	do
 		local index = 2
 		local mount = Plan.stations[index].stand
-		ship.collar(mount, 0.54)
-		label(index, "TWIN PLASMA MG", "Sweeps its side and shoots troopers")
 		local full = TurretLook.build("MG", 0.8) -- its feet stay off the next stand
 		full.model.Parent = room
-		local stand = O * mount * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, math.pi / 2, 0)
+		local stand = O * mount * CFrame.new(0, TurretHall.LIFT, 0) * CFrame.Angles(0, math.pi / 2, 0)
 
 		local at = beach(index)
 		local small = TurretLook.build("MG", MINI)
@@ -204,11 +190,9 @@ function TurretBay.build(ship: Ship)
 	do
 		local index = 1
 		local mount = Plan.stations[index].stand
-		ship.collar(mount, 0.54)
-		label(index, "PLASMA MORTAR", "You pick where each round lands")
 		local full = TurretLook.build("Mortar", 0.8)
 		full.model.Parent = room
-		local stand = O * mount * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, math.pi / 2, 0)
+		local stand = O * mount * CFrame.new(0, TurretHall.LIFT, 0) * CFrame.Angles(0, math.pi / 2, 0)
 
 		local at = beach(index)
 		local small = TurretLook.build("Mortar", MINI)
@@ -263,11 +247,9 @@ function TurretBay.build(ship: Ship)
 	do
 		local index = 3
 		local mount = Plan.stations[index].stand
-		ship.collar(mount, 0.54)
-		label(index, "FORCE FIELD", "Stops their fire, burns who walks in")
 		local full = TurretLook.build("Shield", 0.8)
 		full.model.Parent = room
-		TurretLook.pose(full, O * mount * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, math.pi / 2, 0), 1, 0, 0, { 0, 0 })
+		TurretLook.pose(full, O * mount * CFrame.new(0, TurretHall.LIFT, 0) * CFrame.Angles(0, math.pi / 2, 0), 1, 0, 0, { 0, 0 })
 		local arcs = Shield.arcs(full)
 
 		local at = beach(index)
@@ -305,11 +287,9 @@ function TurretBay.build(ship: Ship)
 	do
 		local index = 4
 		local mount = Plan.stations[index].stand
-		ship.collar(mount, 0.54)
-		label(index, "SAM SITE", "Brings down aircraft")
 		local full = TurretLook.build("Sam", 0.8)
 		full.model.Parent = room
-		local stand = O * mount * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, math.pi / 2, 0)
+		local stand = O * mount * CFrame.new(0, TurretHall.LIFT, 0) * CFrame.Angles(0, math.pi / 2, 0)
 
 		local at = beach(index)
 		local small = TurretLook.build("Sam", MINI)
@@ -363,18 +343,20 @@ function TurretBay.build(ship: Ship)
 		end)
 	end
 
+	TurretHall.build(room, O, ship.steps, { "Mortar", "MG", "Shield", "Sam" }) -- in the order of the stands
+
 	-- nobody sees it from the beach: ShipLife only runs these aboard. In the hall it rests until you come near
 	local all = {}
-	for i = #ship.steps - 3, #ship.steps do
+	for i = #ship.steps - 4, #ship.steps do
 		table.insert(all, ship.steps[i])
 	end
-	for _ = 1, 4 do
+	for _ = 1, 5 do
 		table.remove(ship.steps)
 	end
 	local door = O * V(28, 5, 8)
 	table.insert(ship.steps, function(t, dt)
 		local camera = Workspace.CurrentCamera
-		if camera and Players.LocalPlayer and (camera.CFrame.Position - door).Magnitude < 36 then
+		if camera and player and (camera.CFrame.Position - door).Magnitude < 36 then
 			for _, step in all do
 				step(t, dt)
 			end

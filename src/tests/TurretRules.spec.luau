@@ -71,6 +71,21 @@ return function(Shared: any)
 			end
 			t.eq((Rules.price(0)), 150)
 		end,
+		["every turret is bought once and runs on a power cell"] = function(t)
+			local Training = require(Shared.Rules.TrainingRules) :: any
+			local least = math.huge
+			for kind, info in Rules.KINDS do
+				t.ok(info.price > 0 and info.life >= 30, kind)
+				least = math.min(least, info.price)
+			end
+			t.eq(Rules.KINDS.MG.price, least, "the gun turret is the first one you can afford")
+			t.ok(Training.POINTS - 100 >= least, "training pays for a gun upgrade and that turret")
+		end,
+		["a cell that runs out hurts what stands near, less further off"] = function(t)
+			t.eq(Rules.burst(0), Rules.BURST)
+			t.ok(Rules.burst(7) < Rules.burst(3) and Rules.burst(7) > 0)
+			t.eq(Rules.burst(Rules.BURST_REACH + 1), 0)
+		end,
 		["the Guardian's upgrades follow the same rules, for more points"] = function(t)
 			local Air = require(Shared.Rules.AirRules) :: any
 			t.eq(Rules.stat("Damage", 0, "Guardian"), Air.DAMAGE)

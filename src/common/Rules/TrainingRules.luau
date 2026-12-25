@@ -60,7 +60,7 @@ function TrainingRules.event(s: State, what: string): boolean
 			to(s, 1)
 		end
 		return what == "start"
-	elseif what == "back" then -- home without the portal: that part again
+	elseif what == "back" then -- home without the craft: that part again
 		local was = TrainingRules.below(s)
 		if was then
 			s.placed = false
@@ -95,8 +95,8 @@ function TrainingRules.cap(states: { State }): number
 	return cap
 end
 
--- The portal can be called once one of them has got that far.
-function TrainingRules.portalOpen(states: { State }): boolean
+-- The ride home can be called once one of them has got that far.
+function TrainingRules.pickupOpen(states: { State }): boolean
 	for _, s in states do
 		local name = TrainingRules.name(s)
 		if name == "portal" or name == "extract" then

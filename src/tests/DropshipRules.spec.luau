@@ -1,19 +1,50 @@
 --!strict
 return function(Shared: any)
 	local R = require(Shared.Rules.DropshipRules) :: any
-	local FIELDS = { Vector3.new(-120, 0, -146), Vector3.new(12, 0, -152), Vector3.new(126, 0, -146) }
+	local FIELDS = { CFrame.new(-120, 0, -146), CFrame.new(12, 0, -152), CFrame.new(126, 0, -146), CFrame.new(130, 0, 5) * CFrame.Angles(0, math.rad(266), 0), CFrame.new(-118, 0, 60) * CFrame.Angles(0, math.rad(118), 0) }
+	-- every way there is to a field
+	local function ways(field: CFrame, circles: boolean): { any }
+		local list = {}
+		for _, from in R.WAYS do
+			for _, mirror in { false, true } do
+				table.insert(list, R.flight(field, from, mirror, circles))
+			end
+		end
+		return list
+	end
 	local HOME = Vector3.new(0, 3, -4)
 	return {
 		["it flies in one smooth line, never jumping or spinning"] = function(t)
-			local last = R.at(0)
-			for k = 0.05, R.TOTAL, 0.05 do
-				local now = R.at(k)
-				t.ok((now.Position - last.Position).Magnitude < 14, `{k}: {(now.Position - last.Position).Magnitude}`)
-				t.ok(now.LookVector:Dot(last.LookVector) > math.cos(math.rad(4)), `it snaps round at {k}`)
-				last = now
+			for _, way in ways(FIELDS[1], false) do
+				local last = R.at(0, way)
+				for k = 0.05, R.TOTAL, 0.05 do
+					local now = R.at(k, way)
+					t.ok((now.Position - last.Position).Magnitude < 14, `{k}: {(now.Position - last.Position).Magnitude}`)
+					t.ok(now.LookVector:Dot(last.LookVector) > math.cos(math.rad(4)), `it snaps round at {k}`)
+					t.ok(now.RightVector:Cross(now.UpVector):Dot(-now.LookVector) > 0.999, "a mirrored flight is still a flight")
+					last = now
+				end
 			end
 		end,
-		["it comes from far out over the sea and goes back there"] = function(t)
+		["they come from all over the sky, nose first, and land facing the beachhead"] = function(t)
+			for _, field in FIELDS do
+				local seen = {}
+				for _, way in ways(field, false) do
+					local far = (field * R.at(0, way)).Position * Vector3.new(1, 0, 1)
+					t.ok(far.Magnitude > 450)
+					for _, other in seen do
+						t.ok(math.deg(far.Unit:Angle(other)) > 15, "each its own direction")
+					end
+					table.insert(seen, far.Unit)
+					local on = R.at(0.1, way).Position - R.at(0, way).Position
+					t.ok(R.at(0, way).LookVector:Dot(on.Unit) > 0.8, "it flies the way it points")
+					local down = field * R.at(R.LANDED + 1, way)
+					t.ok(down.LookVector:Dot(((HOME - field.Position) * Vector3.new(1, 0, 1)).Unit) > 0.6)
+				end
+				t.eq(#seen, 6)
+			end
+		end,
+		["it comes from far out and goes back there"] = function(t)
 			for _, k in { 0, R.TOTAL } do
 				local at = R.at(k).Position
 				t.ok(at.X < -500 and at.Y > 150)
@@ -23,7 +54,7 @@ return function(Shared: any)
 			for k = 0, R.TOTAL, 0.1 do
 				local at = R.at(k).Position
 				t.ok((at * Vector3.new(1, 0, 1)).Magnitude < 14 or at.Y > 25, `{at} at {k}`)
-				t.ok(at.X > -300 or at.Y > 125, `{at}: into the wreck`)
+				t.ok(at.X > -300 or at.Y > 125, `{at}: into the wreck or the hills`)
 			end
 		end,
 		["while the ramps are out it hangs still, level, facing the beachhead"] = function(t)
@@ -40,12 +71,21 @@ return function(Shared: any)
 			t.ok(tip > 0.3 and tip < 1.4, `{tip}`)
 		end,
 		["the whole squad is off before it leaves, two at a time"] = function(t)
-			t.eq(R.squad(1), 3)
-			t.eq(R.squad(10), 8)
-			for i = 1, R.squad(10) do
+			for i = 1, 12 do
 				local at, side = R.leaves(i)
 				t.ok(at > R.LANDED + 1 and at < R.LEAVES - 3)
 				t.eq(side, if i % 2 == 1 then 1 else -1)
+			end
+		end,
+		["a ship brings what the director wants, never more than there is room for"] = function(t)
+			local Run = require(Shared.Rules.RunRules) :: any
+			t.eq(R.squad(Run.director(1, 1, false).every, 99), 3)
+			t.eq(R.squad(Run.director(10, 2, true).every, 99), 12)
+			t.eq(R.squad(1.2, 5), 5)
+			t.eq(R.squad(1.2, -3), 0)
+			for threat = 1, 10 do -- three fields, each taken until its ship has left: enough for everybody
+				local every = Run.director(threat, 1, false).every
+				t.ok(3 * R.squad(every, 99) / R.LEAVES >= 0.95 / every, `threat {threat}`)
 			end
 		end,
 		["two launcher rounds bring it down at the start, three later"] = function(t)
@@ -85,40 +125,37 @@ return function(Shared: any)
 			end
 		end,
 		["it goes straight home early on, and from threat 2 round the beachhead first"] = function(t)
-			t.ok(R.tour(FIELDS[1], nil) == nil and R.tour(FIELDS[1], false) == nil)
+			t.ok(R.flight(FIELDS[1], 0, false, false).tour == nil)
 			t.eq(R.total(nil), R.TOTAL)
 			t.eq(R.CIRCLES, 2)
-			t.ok(R.total(R.tour(FIELDS[1], true)) < R.EVERY - 2, "gone before the next one is due")
+			t.ok(R.total(R.flight(FIELDS[1], 0, false, true)) < R.CIRCLE_EVERY - 2, "gone before the next one is due")
 		end,
 		["its round is one smooth line from every field, high over the land, leaning in"] = function(t)
-			for _, field in FIELDS do
-				local tour = R.tour(field, true)
+			for _, field in FIELDS do for _, tour in ways(field, true) do
 				local from, to = R.circling()
 				local last = R.at(R.LEAVES - 0.05, tour)
 				for k = R.LEAVES, R.total(tour), 0.05 do
 					local now = R.at(k, tour)
-					local place = now.Position + field
+					local place = field * now.Position
 					t.ok((now.Position - last.Position).Magnitude < 9, `{field}: jumps at {k}`)
 					t.ok(now.LookVector:Dot(last.LookVector) > math.cos(math.rad(5)), `{field}: snaps round at {k}`)
 					t.ok((now.Position * Vector3.new(1, 0, 1)).Magnitude < 14 or now.Position.Y > 25, `{field}: {now.Position} at {k}`)
-					t.ok(place.X > -260 or now.Position.Y > 100, `{field}: {place}: into the wreck`)
 					if k > from and k < to then
 						local out = (place - R.HOLD) * Vector3.new(1, 0, 1)
 						t.near(out.Magnitude, R.WIDE, 0.1)
-						t.near(math.deg(math.asin(now.UpVector:Dot(-out.Unit))), R.LEAN, 0.5)
+						t.near(math.deg(math.asin((field * now).UpVector:Dot(-out.Unit))), R.LEAN, 0.5)
 					end
 					last = now
 				end
-				t.ok(last.Position.X + field.X < -500 and last.Position.Y > 150)
-			end
+				t.ok((field * last.Position * Vector3.new(1, 0, 1)).Magnitude > 450 and last.Position.Y > 150)
+			end end
 		end,
 		["its guns reach the beachhead from most of the round, but nobody close under it"] = function(t)
-			for _, field in FIELDS do
-				local tour = R.tour(field, true)
+			for _, field in FIELDS do for _, tour in ways(field, true) do
 				local from, to = R.circling()
 				local hits, all = 0, 0
 				for k = from, to, 0.5 do
-					local ship = CFrame.new(field) * R.at(k, tour)
+					local ship = field * R.at(k, tour)
 					for i = 1, 2 do
 						local yaw, tilt, can = R.aim(ship, i, HOME)
 						all += 1
@@ -134,7 +171,7 @@ return function(Shared: any)
 					end
 				end
 				t.ok(hits > all * 0.7, `{field}: {hits} of {all}`)
-			end
+			end end
 		end,
 		["a burst walks from this side of you to just past you, and is over before the next"] = function(t)
 			local ship, spot = Vector3.new(100, 50, 0), Vector3.new(0, 3, 0)
@@ -146,7 +183,7 @@ return function(Shared: any)
 			t.ok(R.DAMAGE * R.BURST < 60, "a whole burst never takes a full suit")
 		end,
 		["shot down on its round it falls the same way"] = function(t)
-			local tour = R.tour(FIELDS[3], true)
+			local tour = R.flight(FIELDS[3], 35, true, true)
 			for k = R.LEAVES + 0.5, R.total(tour) - 0.2, 1.1 do
 				local from = R.at(k, tour)
 				local fall = R.fall(from.Position.Y)

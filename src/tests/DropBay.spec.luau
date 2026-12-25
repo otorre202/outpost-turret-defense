@@ -72,6 +72,9 @@ return function(_Shared: any)
 						t.near(p.Size.X, 30, 0.01)
 					elseif p.Name == "PlatformRail" then
 						local at = ship:GetPivot():PointToObjectSpace(p.Position)
+						if at.Z > 16 then
+							at = bay.aft:PointToObjectSpace(at) -- the after end is the forward one turned round
+						end
 						if math.abs(at.X) < 0.1 then
 							t.ok(at.Z < -15.5, "Rear guard blocks bridge entrances")
 						elseif p.Size.X < 1 then
@@ -85,6 +88,23 @@ return function(_Shared: any)
 					end
 				end
 				t.eq(stands, 4)
+				local shows, ways = 0, { [-1] = true, [1] = true }
+				for _, p in ship.Collision:GetChildren() do
+					local at = ship:GetPivot():PointToObjectSpace(p.Position)
+					if p.Name == "GunShow" then
+						shows += 1
+						t.ok(at.X < -32 and at.X > -55, "in the armory")
+						t.ok(math.abs(at.Z - 8) - p.Size.Z / 2 > 5, "it leaves room to walk past the loader's crate")
+					end
+					for side in ways do -- both doors: nothing in them at chest height
+						local half = p.Size / 2
+						if math.abs(at.X - side * 29.4) < half.X and math.abs(at.Z - 8) < half.Z + 1.5 and math.abs(at.Y - 4) < half.Y then
+							ways[side] = false
+						end
+					end
+				end
+				t.eq(shows, #bay.guns)
+				t.ok(ways[1] and ways[-1], `a door is blocked: right {ways[1]}, left {ways[-1]}`)
 				for _, station in bay.stations do
 					t.ok(math.abs(station.demo.Z-8) >= 5.5, "Demo blocks aisle")
 					t.ok(math.abs(station.stand.Z-8) >= 5.5, "Display blocks aisle")
@@ -96,13 +116,20 @@ return function(_Shared: any)
 						t.ok(d.CFrame.LookVector.Z < -0.99, "arrivals face the pods")
 					end
 				end
-				t.eq(spots, 2)
+				t.eq(spots, 4)
+				for index = 1, 4 do
+					local pod = ship:FindFirstChild("Pod" .. index, true)
+					t.ok(pod, `pod {index} hangs in the bay`)
+					local turn, side = bay.pod(index)
+					local at = (ship:GetPivot() * turn):PointToObjectSpace(pod:GetPivot().Position)
+					t.ok(at.X * side > 8 and at.Z < -14, `pod {index} on its own side of its own end`)
+				end
 				local solid = RaycastParams.new()
 				solid.FilterType, solid.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { ship }
 				solid.RespectCanCollide = true
 				ship.Parent = workspace
 				for x = -26, 26, 2 do
-					for z = -28, 28, 2 do
+					for z = -28, 46, 2 do
 						t.ok(workspace:Raycast(ship:GetPivot() * Vector3.new(x, 16, z), Vector3.new(0, -19, 0), solid), `a hole at {x}, {z}`)
 					end
 				end

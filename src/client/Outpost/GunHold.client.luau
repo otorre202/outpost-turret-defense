@@ -54,7 +54,7 @@ RunService.PreSimulation:Connect(function(dt)
 				end
 				local gun = Arsenal.GUNS[tool and worn[tool] or Arsenal.START.Primary]
 				local breath, elbow = GunRig.breathe(time())
-				GunRig.poseHold(h, 1, nil, nil, GunRig.restC0(h.torso) * breath * (gun.carry or CFrame.identity), elbow)
+				GunRig.poseHold(h, 1, nil, nil, GunRig.restC0(h.torso) * breath * (gun.chest or CFrame.identity), elbow)
 			end
 			local body = bodies[character] or Stride.body(character)
 			if body and not (player:GetAttribute("Downed") or player:GetAttribute("Dropping")) then

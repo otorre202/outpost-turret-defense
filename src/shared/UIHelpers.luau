@@ -29,8 +29,11 @@
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
+
+local PadRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("PadRules"))
 
 local H = {}
 
@@ -81,6 +84,9 @@ end
 -- Input -------------------------------------------------------------------------------------------------
 
 local function detect(): string
+	if RunService:IsStudio() and player:GetAttribute("QA_Pad") then -- QA only: Studio has no controller of its own
+		return "Gamepad"
+	end
 	local ok, preferred = pcall(function()
 		return (UserInputService :: any).PreferredInput
 	end)
@@ -120,6 +126,7 @@ pcall(function()
 	(UserInputService :: any):GetPropertyChangedSignal("PreferredInput"):Connect(refreshMode)
 end)
 UserInputService.LastInputTypeChanged:Connect(refreshMode)
+player:GetAttributeChangedSignal("QA_Pad"):Connect(refreshMode)
 
 function H.inputMode(): string
 	return mode
@@ -667,13 +674,21 @@ local KEY_NAMES: { [string]: string } = {
 	One = "1", Two = "2", Three = "3", Four = "4", Five = "5", Six = "6", Seven = "7", Eight = "8", Nine = "9", Zero = "0",
 	Return = "Enter", LeftShift = "Shift", Backspace = "Bksp",
 }
--- Builder Icons glyph names for gamepad buttons, for a hint label in that font.
-local PAD_GLYPHS: { [string]: string } = {
-	ButtonA = "xbox-a", ButtonB = "xbox-b", ButtonX = "xbox-x", ButtonY = "xbox-y",
-	ButtonL1 = "xbox-lb", ButtonR1 = "xbox-rb", ButtonL2 = "xbox-lt", ButtonR2 = "xbox-rt",
-	ButtonSelect = "xbox-view", ButtonStart = "xbox-menu",
-	DPadUp = "xbox-dpad-up", DPadDown = "xbox-dpad-down", DPadLeft = "xbox-dpad-left", DPadRight = "xbox-dpad-right",
-}
+-- A controller button as it looks on the player's own controller: Roblox gives a PlayStation one its own pictures.
+function H.padGlyph(button: Enum.KeyCode, size: number, parent: Instance): ImageLabel
+	local i = Instance.new("ImageLabel")
+	i.Name, i.BackgroundTransparency, i.Size = "Glyph", 1, UDim2.fromOffset(size, size)
+	i.Image = UserInputService:GetImageForKeyCode(button)
+	H.onInputChanged(function() -- the controller may have been plugged in just now
+		i.Image = UserInputService:GetImageForKeyCode(button)
+	end)
+	i.Parent = parent
+	return i
+end
+-- And its name, for a sentence.
+function H.padWord(button: Enum.KeyCode): string
+	return PadRules.word(button.Name, UserInputService:GetStringForKeyCode(Enum.KeyCode.ButtonA) == "ButtonCross")
+end
 
 local function reachable(button: GuiObject): boolean
 	if not button:IsDescendantOf(player:FindFirstChildOfClass("PlayerGui") or game) then
@@ -693,8 +708,8 @@ end
 type ShortcutOptions = { key: Enum.KeyCode?, gamepad: Enum.KeyCode?, hint: TextLabel? }
 
 -- Calls fn when the button is activated, or on its key or gamepad button while it's on screen and no dialog
--- covers it. A hint label shows the key with a keyboard and the gamepad button's glyph with a gamepad (an icon
--- of its own inside the hint, so the hint's font stays the sheet's), and hides on touch.
+-- covers it. A hint label shows the key with a keyboard and the gamepad button's picture with a gamepad, and
+-- hides on touch.
 -- Every action in UIShortcuts with the test for when it applies (`live`) and when it's gone for good (`gone`).
 local shortcuts: { { action: InputAction, live: () -> boolean, gone: () -> boolean } } = {}
 local syncing = false
@@ -731,9 +746,9 @@ function H.shortcut(button: GuiButton, opts: ShortcutOptions, fn: () -> ())
 	-- run this button's action as well as the selected one's (or this one's twice).
 	local gamepad = if opts.gamepad == Enum.KeyCode.ButtonA then nil else opts.gamepad
 	local hint = opts.hint
-	local glyph: TextLabel? = nil
+	local glyph: ImageLabel? = nil
 	if hint and gamepad then
-		glyph = H.icon(PAD_GLYPHS[gamepad.Name] or gamepad.Name, 18, hint, true)
+		glyph = H.padGlyph(gamepad, 24, hint)
 	end
 	local function showHint()
 		if not hint then

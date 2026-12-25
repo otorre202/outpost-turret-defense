@@ -2,16 +2,22 @@
 -- One session-locked profile per player (ProfileStore). Every change goes
 -- through this service, which mirrors the fields to player attributes so the
 -- client UI and other server scripts can read them.
+-- Studio has saves of its own (BUG-053): a save can only be open in one place, so a playtest would throw its player out of the live
+-- game. The first time, a Studio save starts as a copy of the live one.
 -- In Studio with API access off, ProfileStore uses a mock store: play works,
 -- nothing is saved, and the console says "data will not be saved".
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local ProfileStore = require(script.Parent.Parent:WaitForChild("Packages"):WaitForChild("ProfileStore")) :: any
 local ProfileTemplate = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Data"):WaitForChild("ProfileTemplate"))
+local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
+local GunRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("GunRules"))
 local TouchRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("TouchRules"))
 local TurretRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("TurretRules"))
+local StrikeRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("StrikeRules"))
 
 local STORE_NAME = "OutpostProfile_v1"
 local LEGACY_STORE = "OutpostPlayerState_v1"
@@ -20,14 +26,13 @@ local KICK_MESSAGE = "Could not load your save. Please rejoin."
 local DataService = { Priority = 100 }
 
 local store: any
+local live: any = nil -- in Studio: the real saves, only ever read
 local profiles: { [Player]: any } = {}
 local loadedEvent = Instance.new("BindableEvent")
 DataService.onLoaded = loadedEvent.Event -- fires (player) once the profile is ready
 -- Set by PhaseService: the last chance to change a save, just before it is written for good. The player may already be gone.
 -- reason: "Manual" (left), "External" (another server took the save) or "Shutdown".
 DataService.onClosing = nil :: ((player: Player, data: ProfileTemplate.Data, reason: string) -> ())?
-
-local UPGRADE_ATTRS = { Damage = "DamageLevel", FireRate = "FireRateLevel", Ammo = "AmmoLevel", Reload = "ReloadLevel" }
 
 local function mirror(player: Player)
 	local profile = profiles[player]
@@ -38,21 +43,32 @@ local function mirror(player: Player)
 	for _, key in { "Points", "Score", "Level", "XP", "Xenite", "Streak", "BestTime", "TutorialDone", "CareerPower" } do
 		player:SetAttribute(key, d[key])
 	end
-	for stat, attr in UPGRADE_ATTRS do
-		player:SetAttribute(attr, d.Weapons.PlasmaMG[stat])
+	for id, gun in Arsenal.GUNS do
+		player:SetAttribute("Owns" .. id, GunRules.owns(d.Purchases, id))
+		local levels = d.Weapons[id] or {}
+		for _, stat in gun.lines do
+			player:SetAttribute(id .. stat, levels[stat] or 0)
+		end
 	end
 	for kind, shop in TurretRules.SHOP do
 		for stat in shop.stats do
 			player:SetAttribute(shop.word .. stat, d.Turrets[kind][stat])
 		end
 	end
+	for name in StrikeRules.KINDS do
+		player:SetAttribute(name .. "Run", d.Purchases[name .. "Run"] == true)
+	end
+	for name in TurretRules.KINDS do
+		player:SetAttribute("Owns" .. name, d.Purchases[name] == true)
+	end
 	player:SetAttribute("LookBlur", d.Look.Blur)
 	player:SetAttribute("LookMarks", d.Look.Marks)
 	player:SetAttribute("LookMusic", d.Look.Music)
 	for _, name in TouchRules.NAMES do
 		local at = d.Touch[name]
-		player:SetAttribute("Touch" .. name, if at then Vector2.new(at[1], at[2]) else nil)
+		player:SetAttribute("Touch" .. name, if at then Vector3.new(at[1], at[2], at[3] or 1) else nil)
 	end
+	player:SetAttribute("TouchFade", if d.Touch.Fade then d.Touch.Fade[1] else 0)
 end
 
 local function importLegacy(player: Player, data: any)
@@ -101,12 +117,19 @@ local function onPlayerAdded(player: Player)
 			player:Kick(KICK_MESSAGE)
 		end
 	end)
+	if live and profile.SessionLoadCount == 1 then
+		local real = live:GetAsync("Player_" .. player.UserId)
+		for key, value in if real then real.Data else {} do
+			profile.Data[key] = value
+		end
+	end
 	if player.Parent ~= Players then
 		profile:EndSession()
 		return
 	end
 	profiles[player] = profile
 	importLegacy(player, profile.Data)
+	ProfileTemplate.refund(profile.Data)
 	mirror(player)
 	player:SetAttribute("DataLoaded", true)
 	loadedEvent:Fire(player)
@@ -145,7 +168,9 @@ end
 
 -- Lifecycle ---------------------------------------------------------------
 function DataService:Init()
-	store = ProfileStore.New(STORE_NAME, ProfileTemplate.TEMPLATE)
+	local studio = RunService:IsStudio()
+	store = ProfileStore.New(if studio then STORE_NAME .. "_Studio" else STORE_NAME, ProfileTemplate.TEMPLATE)
+	live = if studio then ProfileStore.New(STORE_NAME, ProfileTemplate.TEMPLATE) else nil
 end
 
 function DataService:Start()

@@ -11,8 +11,11 @@ return function(Shared: any)
 			end
 			t.ok(Rules.WORTH * 3 >= Ship.health(1), "three early on")
 		end,
-		["it is loaded again before the next ship comes"] = function(t)
-			t.ok(Rules.RELOAD * Rules.TUBES <= Ship.EVERY)
+		["it takes a share of the ships, never all of them"] = function(t)
+			for _, threat in { 1, 5, 10 } do
+				local each = Rules.RELOAD * math.ceil(Ship.health(threat) / Rules.WORTH) -- seconds of loading a ship costs it
+				t.ok(each >= 1.5 * Ship.CARRIES and each <= 3 * Ship.CARRIES, `threat {threat}: {each}`)
+			end
 		end,
 		["a missile meets a ship on the move"] = function(t)
 			for _, now in { 2.5, 4, 6, 11 } do

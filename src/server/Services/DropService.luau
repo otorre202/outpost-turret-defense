@@ -4,7 +4,7 @@
 -- The server owns the clock. A drop lands at start + DURATION[kind], sooner on an
 -- accepted DropDone (skip, or the client finished), so a frozen or slow client can
 -- never hold anyone up. Clients only animate (Outpost/Drop.client).
--- Player attributes: Dropping (true while held), DropSkippable (skip button allowed),
+-- Player attributes: Dropping (true while held, and on the ride home), DropSkippable (skip button allowed),
 -- DropKind ("full" | "short"), DropStart (server time the drop began) and Aboard (on the
 -- Long Watch, waiting to deploy). Players arrive aboard, and wake up aboard after dying; PhaseService decides when they deploy.
 local Players = game:GetService("Players")
@@ -14,6 +14,8 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local BayPlan = require(Shared.Rules.BayPlan)
+local GameConfig = require(Shared.Config.GameConfig)
 local DropRules = require(Shared:WaitForChild("Rules"):WaitForChild("DropRules"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 
@@ -178,6 +180,50 @@ function DropService.deploy(player: Player): boolean
 	return true
 end
 
+-- The drop pods on the ship: E at one takes it down (owner, 2026-12-24). Their prompts, by index.
+function DropService.doors(): { ProximityPrompt }
+	local doors, ship = {}, Workspace:FindFirstChild("LongWatch") :: Model
+	for index = 1, GameConfig.MAX_PLAYERS do
+		local pod = ship and ship:FindFirstChild("Pod" .. index, true)
+		if pod and pod:IsA("PVInstance") then
+			local turn, side = BayPlan.pod(index)
+			local bay = ship:GetPivot() * turn
+			local at = bay:PointToObjectSpace(pod:GetPivot().Position)
+			local door, prompt = Instance.new("Part"), Instance.new("ProximityPrompt")
+			door.Name, door.Anchored, door.CanCollide, door.CanQuery, door.CanTouch, door.Transparency, door.Size = "DropPod", true, false, false, false, 1, Vector3.one
+			door.CFrame, door.Parent = bay * CFrame.new(at.X - side * 5.5, at.Y + 6, at.Z + 1.5), ship -- its hatch looks at the bridge between them
+			prompt.ActionText, prompt.ObjectText, prompt.HoldDuration = "Board and drop", `Drop pod 0{index}`, 0.3
+			prompt.MaxActivationDistance, prompt.RequiresLineOfSight, prompt.Parent = 15, false, door
+			doors[index] = prompt
+		end
+	end
+	return doors
+end
+
+-- This pod, and the landing spot that goes with it. False: somebody went down in it, or sits in it (ready).
+function DropService.choose(player: Player, index: number, ready: (Player) -> boolean): boolean
+	for other, theirs in spotOf do
+		if other ~= player and theirs == index then
+			if not aboard[other] or ready(other) then
+				return false
+			end
+			spotOf[other] = indexOf(player)
+		end
+	end
+	spotOf[player] = index
+	return true
+end
+
+-- On the craft home: the clients show the film with a copy of the soldier, the real one waits under the ground there, as in a drop.
+function DropService.ride(player: Player, at: Vector3)
+	player:SetAttribute("Dropping", true) -- in a film: the HUD, the gun and the camera go by this
+	local r = rootOf(player)
+	if r then
+		r.Anchored = true;
+		(player.Character :: Model):PivotTo(CFrame.new(at - Vector3.new(0, HOLD_DEPTH, 0)))
+	end
+end
+
 function DropService.returnToShip(player: Player)
 	drops[player] = nil
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -229,7 +275,7 @@ end
 function DropService:Start()
 	local ship = Workspace:FindFirstChild("LongWatch")
 	if ship and ship:IsA("Model") then
-		require(Shared.Rules.BayPlan).apply(ship)
+		BayPlan.apply(ship)
 	end
 	state = ReplicatedStorage:WaitForChild("GameState") :: Folder
 	local function added(player: Player)

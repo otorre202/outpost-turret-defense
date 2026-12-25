@@ -23,8 +23,8 @@ return function(Shared: any)
 			t.ok(not v({ "boolean" }, { "true" }, 1))
 		end,
 		["every existing remote name is declared"] = function(t)
-			for _, name in { "Deploy", "SetPaused", "CallPortal", "RunResult", "UpgradeDamage", "UpgradeFireRate", "UpgradeAmmo",
-				"UpgradeReloadSpeed", "UINotice", "PointsGained", "HitConfirmed", "EnemyDamaged", "FireGun", "ReloadGun", "TracerShot" } do
+			for _, name in { "MoveTurret", "Unlock", "SetPaused", "CallPickup", "RideDone", "RunResult", "UpgradeGun",
+				"UINotice", "PointsGained", "HitConfirmed", "EnemyDamaged", "FireGun", "ReloadGun", "TracerShot" } do
 				t.ok(Net.REMOTES[name], name)
 			end
 		end,

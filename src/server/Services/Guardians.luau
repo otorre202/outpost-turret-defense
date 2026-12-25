@@ -26,7 +26,7 @@ Guardians.targets = nil :: (() -> { Model })? -- PhaseService: us, whom it keeps
 
 type Craft = { model: Model, body: Part, health: number, damage: number, wait: number, down: { over: number, spot: Vector3, hit: boolean }?, owner: Player, side: number, t: number, born: number, yaw: number, aim: ObjectValue, prey: Model?, ready: number, gun: number, missiles: number, rest: number }
 local crafts: { [Craft]: true } = {}
-local flying: { [{ at: Vector3, left: number, by: Player, ship: boolean }]: true } = {} -- missiles under way; ship: for a dropship, not a tank
+local flying: { [{ at: Vector3, left: number, by: Player, ship: Model? }]: true } = {} -- missiles under way; ship: the dropship it is for, nil for a tank
 local state = ReplicatedStorage:WaitForChild("GameState")
 local folder = Instance.new("Folder")
 folder.Name, folder.Parent = "FriendlyAir", Workspace
@@ -147,28 +147,33 @@ end
 
 local function launch(c: Craft)
 	local from = standing(c) * Rules.RAILS[Rules.MISSILES - c.missiles + 1]
-	local course, health = Dropships.course()
 	local tank, armor = Tanks.course(from)
-	local coming = { [true] = 0, [false] = 0 }
-	for m in flying do
-		coming[m.ship] += 1
+	local function coming(ship: Model?): number
+		local n = 0
+		for m in flying do
+			n += if m.ship == ship then 1 else 0
+		end
+		return n
 	end
-	local place: ((ahead: number) -> Vector3)?
-	if course and not Rules.spare(health, coming[true], SamRules.WORTH) and (course(0) - from).Magnitude <= Rules.FAR then
-		place = course
-	elseif tank and not Rules.spare(armor, coming[false], TankRules.ROCKET) and (tank(0) - from).Magnitude <= Rules.FAR then
+	local place: ((ahead: number) -> Vector3)?, ship: Model? = nil, nil
+	for _, c in Dropships.courses(from) do
+		if not place and not Rules.spare(c.health, coming(c.id), SamRules.WORTH) and (c.at(0) - from).Magnitude <= Rules.FAR then
+			place, ship = c.at, c.id
+		end
+	end
+	if not place and tank and not Rules.spare(armor, coming(nil), TankRules.ROCKET) and (tank(0) - from).Magnitude <= Rules.FAR then
 		place = tank
 	end
 	if not place then
 		return
 	end
 	local meet, time = SamRules.meet(from, place)
-	local at = meet - (meet - from).Unit * (if place == course then 6 else 1)
+	local at = meet - (meet - from).Unit * (if ship then 6 else 1)
 	Net.fireAll("AirShot", c.model, Rules.MISSILES - c.missiles + 1, at, time)
 	c.missiles -= 1
 	c.rest = Rules.REST
 	c.model:SetAttribute("Missiles", c.missiles)
-	flying[{ at = at, left = time, by = c.owner, ship = place == course }] = true
+	flying[{ at = at, left = time, by = c.owner, ship = ship }] = true
 end
 
 local function shoot(c: Craft, late: number)

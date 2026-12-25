@@ -8,6 +8,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Rules = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules")
+local Fonts = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Fonts"))
 local RunRules = require(Rules:WaitForChild("RunRules"))
 local Marker = require(Rules:WaitForChild("Marker"))
 local Crew = require(Rules:WaitForChild("Crew"))
@@ -16,8 +17,8 @@ local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local player = Players.LocalPlayer
 local AMBER, CYAN, BLOOD = Color3.fromRGB(255, 185, 72), Color3.fromRGB(70, 225, 255), Color3.fromRGB(150, 14, 10)
-local DISPLAY = Font.new("rbxasset://fonts/families/Sarpanch.json", Enum.FontWeight.Bold)
-local BODY = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold)
+local DISPLAY = Fonts.display()
+local BODY = Fonts.body()
 
 -- ===== the screen =====
 local gui = Instance.new("ScreenGui")
@@ -85,7 +86,7 @@ local function show()
 	box.Visible, track.Visible = down, helped
 	clock.Text = tostring(player:GetAttribute("DownLeft") or "")
 	clock.TextColor3 = if helped then CYAN else AMBER
-	line.Text = if helped then "Hold on, they've got you" else "Your partner can get you up. You can still crawl."
+	line.Text = if helped then "Hold on, they've got you" else "Your squad can get you up. You can still crawl."
 end
 player:GetAttributeChangedSignal("DownLeft"):Connect(show)
 player:GetAttributeChangedSignal("Helped"):Connect(function()

@@ -214,6 +214,58 @@ function Build.holos(kitRoot: Instance): number
 	return n
 end
 
+-- The armory's props (Armory_Kit_v01.fbx), true to size, each with its pivot where the drawing had it, in the ship's own surfaces (Outpost/ArmoryHall).
+function Build.armory(import: Instance): number
+	local plan, surfaces = require(script.Parent.ArmoryKit) :: any, require(script.Parent.ShipSurfaces) :: any
+	local home = ReplicatedStorage.Assets
+	local old = home:FindFirstChild("ArmoryKit")
+	if old then
+		old:Destroy()
+	end
+	local kit: { [string]: BasePart } = {}
+	for _, d in import:GetDescendants() do
+		local name = d.Name:gsub("%.%d+$", "")
+		if d:IsA("BasePart") and plan[name] then
+			kit[name] = d
+		end
+	end
+	-- every mesh was drawn about one origin, so where two of them are shows the scale and the turn
+	local a, b = kit.Ammo_Shelf_Yellow, kit.Arms_Lid_Olive
+	local ma, mb = plan.Ammo_Shelf_Yellow, plan.Arms_Lid_Olive
+	local scale = Vector3.new(ma[4], ma[5], ma[6]).Magnitude / a.Size.Magnitude
+	local best, off = CFrame.identity, math.huge
+	for q = 0, 3 do
+		local turn = a.CFrame.Rotation * CFrame.Angles(0, q * math.pi / 2, 0) -- Studio drops an import facing the camera
+		local miss = ((b.Position - a.Position) * scale - turn:VectorToWorldSpace(Vector3.new(mb[1] - ma[1], mb[2] - ma[2], mb[3] - ma[3]))).Magnitude
+		if miss < off then
+			best, off = turn, miss
+		end
+	end
+	assert(off < 0.05, `the import does not match the drawing: {off}`)
+	local folder, n = Instance.new("Folder"), 0
+	for name, src in kit do
+		local m, p = plan[name], src:Clone()
+		p:ClearAllChildren()
+		p.Name, p.Size, p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = name, src.Size * scale, true, false, false, false, false
+		p.PivotOffset = (CFrame.new(m[1], m[2], m[3]) * best:Inverse() * src.CFrame.Rotation):Inverse()
+		local kind = name:match("_(%a+)$")
+		local look = surfaces.PAINT[kind]
+		if kind == "Dark" and not name:match("^Arms_Plinth") then
+			look = { "MAT_Polymer", Color3.fromRGB(34, 35, 37) } -- foam, rubber, grips
+		end
+		if look then
+			p.Material, p.MaterialVariant, p.Color = Enum.Material.Metal, look[1], look[2]
+		else
+			p.Material = if kind == "Paint" then Enum.Material.SmoothPlastic else Enum.Material.Neon
+			p.Color = if kind == "Cyan" then Color3.fromRGB(70, 225, 255) elseif kind == "Lamp" then Color3.fromRGB(255, 236, 205) else Color3.fromRGB(196, 194, 184)
+		end
+		p.Parent = folder
+		n += 1
+	end
+	folder.Name, folder.Parent = "ArmoryKit", home
+	return n
+end
+
 -- What players stand on and bump into: { x, y, z (centre), size x, y, z }.
 function Build.solids(ship: Instance)
 	local old = ship:FindFirstChild("Collision")

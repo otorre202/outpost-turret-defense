@@ -32,6 +32,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ContentProvider = game:GetService("ContentProvider")
+local CollectionService = game:GetService("CollectionService")
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
@@ -56,6 +57,7 @@ local CineTimeline = require(script.Parent:WaitForChild("CineTimeline"))
 local CineCamera = require(script.Parent:WaitForChild("CineCamera"))
 local Cine = require(Shared.Rules:WaitForChild("Cine"))
 local DropActor = require(Shared.Rules:WaitForChild("DropActor"))
+local SkipButton = require(script.Parent:WaitForChild("SkipButton"))
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
 
 local player = Players.LocalPlayer
@@ -564,7 +566,6 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local dip: Frame? = nil
 	local hidden: { ScreenGui } = {}
 	local touchWas: boolean? = nil -- GuiService.TouchControlsEnabled before the drop, restored on hand-back
-	local inputCtx: InputContext? = nil
 	local grade: { Instance } = {}
 	local rig: CineCamera.Rig? = nil
 	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
@@ -623,39 +624,6 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			bar.Parent = g
 			table.insert(bars, bar)
 		end
-		if player:GetAttribute("DropSkippable") then
-			local b = Instance.new("TextButton")
-			b.Name, b.Text, b.Font, b.TextSize = "Skip", "SKIP  ▶", Enum.Font.GothamBold, 20
-			b.TextColor3, b.BackgroundColor3, b.BackgroundTransparency, b.AutoButtonColor = Color3.new(1, 1, 1), Color3.fromRGB(15, 20, 28), 0.2, true
-			b.AnchorPoint, b.Position, b.Size = Vector2.new(1, 1), UDim2.new(1, -16, 0.9, -8), UDim2.fromOffset(132, 48) -- >= 44 px tap target
-			local corner = Instance.new("UICorner")
-			corner.CornerRadius, corner.Parent = UDim.new(0, 8), b
-			local stroke = Instance.new("UIStroke")
-			stroke.Color, stroke.Thickness, stroke.Parent = CYAN, 1.5, b
-			local safe = Instance.new("ScreenGui")
-			safe.Name, safe.ResetOnSpawn, safe.DisplayOrder = "DropSkip", false, 51
-			safe.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets -- never under a notch or rounded corner
-			b.Parent = safe
-			skipGui = safe
-			local function skip()
-				if not skippedAt then
-					skippedAt = os.clock() -- to black now; the server lands us a round trip later
-					Net.fire("DropDone")
-				end
-			end
-			b.Activated:Connect(skip)
-			local ctx = Instance.new("InputContext")
-			ctx.Name, ctx.Priority, ctx.Sink = "DropSkipContext", 2000, true
-			local action = Instance.new("InputAction")
-			action.Name, action.Parent = "Skip", ctx
-			for _, key in { Enum.KeyCode.Space, Enum.KeyCode.ButtonB } do
-				local bind = Instance.new("InputBinding")
-				bind.KeyCode, bind.Parent = key, action
-			end
-			action.Pressed:Connect(skip)
-			ctx.Parent = ReplicatedStorage
-			inputCtx = ctx
-		end
 		-- phones: the thumbstick and jump button do nothing while dropping, and the jump button sat under Skip
 		touchWas = GuiService.TouchControlsEnabled
 		GuiService.TouchControlsEnabled = false
@@ -667,8 +635,13 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end
 		g.Parent = player.PlayerGui
 		gui = g
-		if skipGui then
-			(skipGui :: ScreenGui).Parent = player.PlayerGui -- after the hide loop, beside the letterbox
+		if player:GetAttribute("DropSkippable") then -- after the hide loop, beside the letterbox
+			skipGui = SkipButton(function()
+				if not skippedAt then
+					skippedAt = os.clock() -- to black now; the server lands us a round trip later
+					Net.fire("DropDone")
+				end
+			end)
 		end
 		-- warm highlights, punchy contrast, glow on the hot and powered parts (cutscene only)
 		local cc = Instance.new("ColorCorrectionEffect")
@@ -703,20 +676,21 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			Lighting.ClockTime, Lighting.GeographicLatitude = sun.clock, sun.latitude
 			local orbit = DropSet.build(fx, Lighting:GetSunDirection(), ShipLight.lowQuality())
 			set = orbit
-			local arena = Workspace:FindFirstChild("OutpostArena")
-			local spots = arena and arena:FindFirstChild("DropSpots")
-			local first = spots and spots:FindFirstChild("DropSpot1")
-			if first and first:IsA("BasePart") and (first.Position - spot.Position).Magnitude > 1 then
-				lane = "right"
+			local index = 1 -- the pod that goes with this landing spot
+			for _, s in CollectionService:GetTagged("DropSpot") do
+				if s:IsA("BasePart") and (s.Position - spot.Position).Magnitude < 1 then
+					index = (s:GetAttribute("Index") :: number?) or 1
+				end
 			end
+			lane = if index % 2 == 1 then "left" else "right"
 			local ship = ReplicatedStorage.Assets.LongWatchExterior:Clone()
 			ship:PivotTo(orbit.stage * DropFilm.ship(lane))
 			if ShipLight.lowQuality() then
 				ship.Wear:Destroy()
 			end
 			ship.Parent, carrier = fx, ship
-			Dressing.number(capsule, if lane == "left" then 1 else 2)
-			ride = PodRide(fx, lane, ShipLight.lowQuality())
+			Dressing.number(capsule, index)
+			ride = PodRide(fx, index, ShipLight.lowQuality())
 			Lighting.ClockTime, Lighting.GeographicLatitude = baseClock, baseLatitude
 			-- the war on the horizon behind the landing: standing smoke columns, each lit from below by its fire
 			for _, spec in { { -190, -340, 26 }, { -60, -430, 34 }, { 170, -330, 22 } } do -- ships, burning out at sea
@@ -1309,12 +1283,12 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			ride = nil
 		end
 		if carrier then carrier:Destroy() carrier = nil end
-		for _, inst in { gui, skipGui, inputCtx } :: { Instance? } do
+		for _, inst in { gui, skipGui } :: { Instance? } do
 			if inst then
 				inst:Destroy()
 			end
 		end
-		gui, skipGui, inputCtx = nil, nil, nil
+		gui, skipGui = nil, nil
 		for _, g in hidden do
 			g.Enabled = true
 		end

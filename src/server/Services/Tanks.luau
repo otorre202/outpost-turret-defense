@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local Domes = require(Shared:WaitForChild("Domes"))
+local Shots = require(Shared:WaitForChild("Shots"))
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local Roads = require(Shared.Config:WaitForChild("TankRoads"))
 local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("TankRules"))
@@ -63,8 +64,8 @@ end
 
 -- Nothing solid in between. People, troopers, turrets and other tanks don't count.
 local function sight(): RaycastParams
-	local params = RaycastParams.new()
-	params.FilterType, params.IgnoreWater = Enum.RaycastFilterType.Exclude, true
+	local params = Shots.params()
+	params.IgnoreWater = true
 	local ignore: { Instance } = { folder }
 	for _, name in { "ActiveRobots", "Turrets" } do
 		local f = Workspace:FindFirstChild(name)
@@ -138,9 +139,10 @@ function Tanks.struck(by: Player, part: Instance, damage: number): boolean
 end
 
 -- A rocket burst here.
-function Tanks.blast(by: Player, at: Vector3, radius: number)
+-- damage: a rocket's when not given.
+function Tanks.blast(by: Player, at: Vector3, radius: number, damage: number?)
 	for t in table.clone(tanks) do
-		local share = Arsenal.burst(Rules.ROCKET, Rules.away(t.at, at), radius)
+		local share = Arsenal.burst(damage or Rules.ROCKET, Rules.away(t.at, at), radius)
 		if share > 0 then
 			harm(t, by, share, 0)
 		end

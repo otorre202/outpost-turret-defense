@@ -1,10 +1,10 @@
 --!strict
 -- Mission flow (spec: docs/superpowers/specs/2026-12-19-ship-extraction-loop-design.md):
 --   Ship -> Deploying -> OnPlanet <-> Extracting -> Ship, once nobody is left on the planet.
--- Every player down there has their own run (haul, XP, Xenite), settled exactly once: through the portal, by dying (alone, or down with no help in
+-- Every player down there has their own run (haul, XP, Xenite), settled exactly once: on the craft home, by dying (alone, or down with no help in
 -- time), or by leaving. A settled player stays aboard until the mission is over, while a partner may still be fighting.
--- GameState attributes the clients read: Phase, Threat, RunTime (s), PortalWait (s until it can be called),
---   PortalAt (Vector3, nil when there is none), PortalCharge (0 to PORTAL_HOLD), Paused.
+-- GameState attributes the clients read: Phase, Threat, RunTime (s), PickupWait (s until it can be called),
+--   PickupAt (Vector3, nil when nobody has called it), PickupIn (s until you can board it), PickupLeaves (s until it lifts off), Paused.
 --   Drill (everyone down there is in training: an easy mission that nobody can lose).
 -- Player attributes while on a run: Haul, RunXP, RunXenite. Going down and being helped up: DownService.
 local CollectionService = game:GetService("CollectionService")
@@ -28,7 +28,10 @@ local DownService = require(script.Parent:WaitForChild("DownService"))
 local TurretService = require(script.Parent:WaitForChild("TurretService"))
 local Dropships = require(script.Parent:WaitForChild("Dropships"))
 local Guardians = require(script.Parent:WaitForChild("Guardians"))
+local Strikes = require(script.Parent:WaitForChild("Strikes"))
 local Tanks = require(script.Parent:WaitForChild("Tanks"))
+local Ferry = require(script.Parent:WaitForChild("Ferry"))
+local FerryRules = require(Shared.Rules:WaitForChild("FerryRules"))
 local TrainingService = require(script.Parent:WaitForChild("TrainingService"))
 local DropshipRules = require(Shared.Rules:WaitForChild("DropshipRules"))
 local TankRules = require(Shared.Rules:WaitForChild("TankRules"))
@@ -46,8 +49,7 @@ local runs: { [Player]: RunRules.Run } = {} -- on the planet, not settled yet
 local beenDown: { [Player]: boolean } = {} -- settled in this mission
 local mission = 0 -- bumped when a mission starts or ends
 local elapsed = 0 -- unpaused seconds since the first landing
-local lastPortalClosed: number? = nil
-local charge = 0
+local lastPickup: number? = nil
 local drill: { TrainingRules.State }? = nil -- how far each of them is, while they are all in training
 
 local function phase(): string
@@ -62,11 +64,11 @@ local function threatNow(): number
 	return if drill then 1 else RunRules.threatAt(elapsed)
 end
 
-local function portalWait(): number
-	if drill and not TrainingRules.portalOpen(drill) then
-		return RunRules.PORTAL_UNLOCK
+local function pickupWait(): number
+	if drill and not TrainingRules.pickupOpen(drill) then
+		return RunRules.PICKUP_UNLOCK
 	end
-	return RunRules.portalWait(if drill then elapsed + RunRules.PORTAL_UNLOCK else elapsed, if drill then nil else lastPortalClosed)
+	return RunRules.pickupWait(if drill then elapsed + RunRules.PICKUP_UNLOCK else elapsed, if drill then nil else lastPickup)
 end
 
 local function notifyAll(msg: string)
@@ -102,19 +104,20 @@ local function endMission()
 	mission += 1
 	table.clear(ready)
 	table.clear(beenDown)
-	elapsed, charge, lastPortalClosed, drill = 0, 0, nil, nil
+	elapsed, lastPickup, drill = 0, nil, nil
 	RobotSpawner.clear()
 	Dropships.clear()
 	Tanks.clear()
 	TurretService.clear()
+	Strikes.clear()
 	Guardians.clear()
+	Ferry.clear()
 	state:SetAttribute("Drill", nil)
 	state:SetAttribute("Paused", false)
 	state:SetAttribute("Threat", 1)
 	state:SetAttribute("RunTime", 0)
-	state:SetAttribute("PortalWait", RunRules.PORTAL_UNLOCK)
-	state:SetAttribute("PortalCharge", 0)
-	state:SetAttribute("PortalAt", nil)
+	state:SetAttribute("PickupWait", RunRules.PICKUP_UNLOCK)
+	state:SetAttribute("PickupAt", nil)
 	state:SetAttribute("Phase", "Ship")
 end
 
@@ -124,7 +127,7 @@ local function checkOver()
 		return
 	end
 	for _, player in Players:GetPlayers() do
-		if not DropService.aboard(player) and not beenDown[player] then
+		if player:GetAttribute("Riding") or not DropService.aboard(player) and not beenDown[player] then
 			return
 		end
 	end
@@ -143,6 +146,7 @@ local function settle(player: Player, outcome: RunRules.Outcome, data: any?)
 	beenDown[player] = true
 	TurretService.disarm(player)
 	Guardians.disarm(player)
+	Strikes.disarm(player)
 	if not payout then
 		return
 	end
@@ -194,8 +198,12 @@ local function onTankLost(by: Player, at: Vector3)
 	RobotSpawner.blast(by, at, DropshipRules.CRUSH / 2, 16) -- its ammunition goes up
 end
 
--- Somebody is up, or in a pod on the way down.
+-- Somebody is up, or in a pod on the way down; or the ride home stands next to you with somebody on it, and takes you along (onLeave).
 local function canHelp(player: Player): boolean
+	local char = player.Character
+	if char and #Ferry.riders() > 0 and Ferry.near(char:GetPivot().Position) then
+		return true
+	end
 	for _, other in Players:GetPlayers() do
 		if other ~= player and (fighting(other) or (DropService.dropping(other) and not DropService.aboard(other))) then
 			return true
@@ -270,9 +278,24 @@ local function onPlaceTurret(player: Player, where: Vector3, facing: number, kin
 	end
 end
 
--- ===== the portal =====
+local function onMoveTurret(player: Player, model: any, where: Vector3, facing: number)
+	local char = fighting(player)
+	if not char or paused() or player:GetAttribute("Reviving") or not TurretService.movable(player, model) then
+		return
+	elseif not ((char:GetPivot().Position - where).Magnitude <= TurretRules.REACH + 8) then
+		return
+	end
+	local ok, at, why = TurretSpot.check(where, facing, model)
+	if ok then
+		TurretService.move(model, at)
+	else
+		Net.fireClient(player, "UINotice", why .. ".")
+	end
+end
+
+-- ===== the ride home =====
 -- One of the map's own places for it (tag PortalSpot), out along a lane. Without any: somewhere flat, dry and empty that far away.
-local function portalSpot(): Vector3
+local function pickupSpot(): Vector3
 	local spots = CollectionService:GetTagged("PortalSpot")
 	local chosen = if #spots > 0 then spots[math.random(#spots)] else nil
 	if chosen and chosen:IsA("BasePart") then
@@ -284,14 +307,14 @@ local function portalSpot(): Vector3
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { Workspace.Terrain }
 	local standing = OverlapParams.new()
-	standing.FilterType = Enum.RaycastFilterType.Include
+	standing.FilterType, standing.RespectCanCollide = Enum.RaycastFilterType.Include, true
 	standing.FilterDescendantsInstances = { Workspace:FindFirstChild("OutpostArena") :: Instance }
 	for _ = 1, 80 do
-		local a, dist = math.random() * 2 * math.pi, math.random(RunRules.PORTAL_MIN_DIST + 10, RunRules.PORTAL_MAX_DIST)
+		local a, dist = math.random() * 2 * math.pi, math.random(RunRules.PICKUP_MIN_DIST + 10, RunRules.PICKUP_MAX_DIST)
 		local hit = Workspace:Raycast(home + Vector3.new(math.cos(a) * dist, 150, math.sin(a) * dist), Vector3.new(0, -400, 0), params)
 		if hit and hit.Normal.Y > 0.94 and hit.Material ~= Enum.Material.Water and math.abs(hit.Position.Y - home.Y) < 4 then
 			local clear = true
-			for _, part in Workspace:GetPartBoundsInRadius(hit.Position, RunRules.PORTAL_RADIUS - 2, standing) do
+			for _, part in Workspace:GetPartBoundsInRadius(hit.Position, RunRules.PICKUP_RADIUS - 2, standing) do
 				clear = clear and not part.CanCollide
 			end
 			if clear then
@@ -299,72 +322,89 @@ local function portalSpot(): Vector3
 			end
 		end
 	end
-	return home + Vector3.new(0, 0, RunRules.PORTAL_MIN_DIST + 10)
+	return home + Vector3.new(0, 0, RunRules.PICKUP_MIN_DIST + 10)
 end
 
-local function inPortal(char: Model): boolean
-	local at = state:GetAttribute("PortalAt")
-	if typeof(at) ~= "Vector3" then
+local function closePickup()
+	lastPickup = elapsed
+	state:SetAttribute("PickupAt", nil)
+	if phase() == "Extracting" then
+		state:SetAttribute("Phase", "OnPlanet")
+	end
+end
+
+-- Home, for good: the film is over, or they skipped it.
+local function bringHome(player: Player)
+	Ferry.done(player)
+	player:SetAttribute("Riding", nil)
+	DropService.returnToShip(player)
+	checkOver()
+end
+
+-- Into a seat, and paid: whatever happens now, this run is safe.
+local function seat(player: Player, lifted: boolean?): boolean
+	if not runs[player] or not Ferry.seat(player, lifted) then
 		return false
 	end
-	local d = (char:GetPivot().Position - at)
-	return Vector2.new(d.X, d.Z).Magnitude <= RunRules.PORTAL_RADIUS and math.abs(d.Y) < 20
+	player:SetAttribute("Riding", true)
+	DownService.clear(player)
+	DropService.ride(player, state:GetAttribute("PickupAt") :: Vector3)
+	settle(player, "extracted")
+	TrainingService.event(player, "home")
+	return true
 end
 
-local function closePortal()
-	lastPortalClosed, charge = elapsed, 0
-	state:SetAttribute("PortalAt", nil)
-	state:SetAttribute("PortalCharge", 0)
-	state:SetAttribute("Phase", "OnPlanet")
+local function onBoard(player: Player)
+	local char = fighting(player)
+	if not char or not Ferry.near(char:GetPivot().Position) or player:GetAttribute("Reviving") or not seat(player) then
+		return
+	end
+	Ferry.leaveIn(if next(runs) then FerryRules.LAST_CALL else FerryRules.CLIMB)
+	for other in runs do
+		Net.fireClient(other, "UINotice", `{player.DisplayName} is aboard. It lifts off in {math.ceil(select(2, Ferry.times()) or 0)} seconds!`)
+	end
 end
 
--- Everyone in it goes home, a downed partner too. One left outside keeps fighting, with only their own run at stake.
-local function extract()
-	local home = {}
-	for player in runs do
+-- It lifts off: whoever is down next to it is pulled aboard. One left outside keeps fighting, with only their own run at stake.
+local function onLeave()
+	for player in table.clone(runs) do
 		local char = player.Character
-		if char and inPortal(char) and (fighting(player) or DownService.isDown(player)) then
-			table.insert(home, player)
+		if char and DownService.isDown(player) and Ferry.near(char:GetPivot().Position) then
+			seat(player, true)
 		end
 	end
-	closePortal()
-	for _, player in home do
-		settle(player, "extracted")
-		TrainingService.event(player, "home")
-		DownService.clear(player)
-		DropService.returnToShip(player)
-	end
-	checkOver()
-	if phase() ~= "Ship" then
-		notifyAll(`The portal closed. It can be called again in {RunRules.PORTAL_RECALL} seconds.`)
+	closePickup()
+	for player in runs do
+		Net.fireClient(player, "UINotice", `It left without you. You can call it again in {RunRules.PICKUP_RECALL} seconds.`)
 	end
 end
 
-local function onCallPortal(player: Player)
+local function onCallPickup(player: Player)
 	if not fighting(player) or phase() ~= "OnPlanet" or paused() then
 		return
 	end
-	local wait = portalWait()
+	local wait = pickupWait()
 	if wait > 0 and drill then
 		Net.fireClient(player, "UINotice", "Finish this step first.")
 		return
 	elseif wait > 0 then
-		Net.fireClient(player, "UINotice", `The portal is ready in {math.ceil(wait)} seconds.`)
+		Net.fireClient(player, "UINotice", `Your ride home is ready in {math.ceil(wait)} seconds.`)
 		return
 	end
-	charge = 0
-	state:SetAttribute("PortalCharge", 0)
-	state:SetAttribute("PortalAt", portalSpot())
+	local spot = pickupSpot()
+	Ferry.call(spot)
+	state:SetAttribute("PickupIn", FerryRules.COMES)
+	state:SetAttribute("PickupAt", spot)
 	state:SetAttribute("Phase", "Extracting")
 	for down in runs do
 		TrainingService.event(down, "portal")
 	end
-	notifyAll(`Portal opening! Reach it and hold it for {RunRules.PORTAL_HOLD} seconds.`)
+	notifyAll(`Your ride home is on its way! Get to the smoke. It lands in {FerryRules.COMES} seconds.`)
 end
 
 -- ===== a mission =====
 local function runMission(id: number)
-	local nextSpawn, nextShip, nextTank, threat = RunRules.FIRST_PUSH, DropshipRules.FIRST_AT, 0, 1
+	local nextShip, nextCircle, nextTank, threat = DropshipRules.FIRST_AT, DropshipRules.CIRCLE_FROM, 0, 1
 	while mission == id do
 		local running, waited = Timing.activeWait(STEP, function()
 			return mission ~= id
@@ -375,6 +415,7 @@ local function runMission(id: number)
 		DownService.tick(waited, canHelp)
 		TurretService.tick(waited)
 		Guardians.tick(waited)
+		Strikes.tick(waited)
 		if RunService:IsStudio() then
 			waited *= (state:GetAttribute("QA_TimeScale") :: number?) or 1 -- QA only: run the mission clock faster
 		end
@@ -386,28 +427,30 @@ local function runMission(id: number)
 		threat = now
 		state:SetAttribute("Threat", threat)
 		state:SetAttribute("RunTime", math.floor(elapsed))
-		state:SetAttribute("PortalWait", math.ceil(portalWait()))
+		state:SetAttribute("PickupWait", math.ceil(pickupWait()))
 
-		local team, players, holding = squad(), 0, false
-		for _, char in team do
+		local players = 0
+		for _ in squad() do
 			players += 1
-			holding = holding or inPortal(char)
 		end
 		local surge = phase() == "Extracting"
 		local d = RunRules.director(threat, players, surge and not drill)
 		if drill then
 			d.cap, d.every = TrainingRules.cap(drill), TrainingRules.EVERY
 		end
-		local function add(at: Vector3, out: Vector3?)
+		local function add(at: Vector3, out: Vector3)
 			RobotSpawner.spawn(at, d, math.random() < d.eliteChance, hooks, out)
 		end
-		if players > 0 and not drill and elapsed >= nextShip then
-			nextShip = elapsed + DropshipRules.EVERY
-			local squad = math.min(DropshipRules.squad(threat), RunRules.MAX_ALIVE - RobotSpawner.aliveCount())
-			local lane = if squad > 0 then Dropships.call(squad, threat) else nil
+		if players > 0 and elapsed >= nextShip then -- nobody comes any other way; and not for one or two
+			local squad = DropshipRules.squad(d.every, d.cap - RobotSpawner.aliveCount() - Dropships.aboard())
+			local circles = not drill and threat >= DropshipRules.CIRCLES and elapsed >= nextCircle
+			local lane = if squad > 0 and squad >= math.min(3, d.cap) then Dropships.call(squad, threat, circles) else nil
 			if lane then
-				notifyAll(`Enemy dropship inbound: {lane}`)
-				nextSpawn += squad * d.every -- it brings them instead of the lanes, not on top of them
+				if circles or nextShip == DropshipRules.FIRST_AT then -- not every one: they keep coming
+					notifyAll(if circles then `Enemy gunship inbound: {lane}. It will circle us!` else `Enemy dropship inbound: {lane}`)
+				end
+				nextShip = elapsed + squad * d.every
+				nextCircle = if circles then elapsed + DropshipRules.CIRCLE_EVERY else nextCircle
 			end
 		end
 		Dropships.tick(waited, add)
@@ -418,22 +461,13 @@ local function runMission(id: number)
 				notifyAll(`Enemy tank on the road: {lane}`)
 			end
 		end
-		if players > 0 and elapsed >= nextSpawn then
-			nextSpawn = elapsed + d.every
-			if RobotSpawner.aliveCount() < d.cap then
-				local nodes = RobotSpawner.routeFor(math.random(1, 3))
-				if nodes then
-					add(nodes[1].Position)
-				end
-			end
+		if next(runs) == nil and #Ferry.riders() > 0 then -- the last one it waited for is out, or has left the game
+			Ferry.leaveIn(FerryRules.CLIMB)
 		end
-		if surge and holding then -- an empty portal keeps the charge it has
-			charge += waited
-			state:SetAttribute("PortalCharge", math.min(RunRules.PORTAL_HOLD, math.floor(charge)))
-			if charge >= RunRules.PORTAL_HOLD then
-				extract()
-			end
-		end
+		Ferry.tick(waited)
+		local lands, leaves = Ferry.times()
+		state:SetAttribute("PickupIn", if lands then math.ceil(lands) else nil)
+		state:SetAttribute("PickupLeaves", if leaves then math.ceil(leaves) else nil)
 	end
 end
 
@@ -446,9 +480,10 @@ local function onLanded(player: Player)
 	TrainingService.event(player, "landed")
 	drill = TrainingService.drill(Players:GetPlayers())
 	state:SetAttribute("Drill", if drill then true else nil)
-	TurretService.arm(player)
+	TurretService.arm(player, if drill then "MG" else nil)
 	if not drill then
 		Guardians.arm(player)
+		Strikes.arm(player)
 	end
 	showRun(player)
 	LoadoutService.refill(player)
@@ -457,7 +492,7 @@ local function onLanded(player: Player)
 		elapsed = 0
 		state:SetAttribute("Phase", "OnPlanet")
 		if not drill then
-			notifyAll("Hold the beachhead. The portal can be called after 3 minutes.")
+			notifyAll("Hold the beachhead. You can call your ride home after 3 minutes.")
 		end
 		task.spawn(runMission, mission)
 	end
@@ -478,18 +513,23 @@ local function onDied(player: Player)
 end
 
 -- ===== deploying =====
--- Everyone present is ready: they drop one pod after another.
-local function launchIfReady()
-	local ids = {}
+local boarding = 0 -- which countdown is running
+-- Everyone present is ready, or those who are have waited long enough (`now`): they drop one pod after another.
+local function launchIfReady(now: boolean?)
+	local ids, going = {}, {}
 	for _, p in Players:GetPlayers() do
 		table.insert(ids, p.UserId)
+		if ready[p.UserId] then
+			table.insert(going, p)
+		end
 	end
-	if phase() ~= "Ship" or not PhaseRules.allReady(ready, ids) then
+	if phase() ~= "Ship" or #going == 0 or not (now or PhaseRules.allReady(ready, ids)) then
 		return
 	end
 	table.clear(ready)
+	boarding += 1
 	state:SetAttribute("Phase", "Deploying")
-	for order, p in Players:GetPlayers() do
+	for order, p in going do
 		if order == 1 then
 			DropService.deploy(p) -- now, so somebody is on the way down whenever the phase says so
 		else
@@ -507,27 +547,35 @@ local function onDeploy(player: Player)
 	end
 	local answer = PhaseRules.deploy(phase(), beenDown[player] == true)
 	if answer == "wait" then
-		Net.fireClient(player, "UINotice", "Your partner is still down there. You can deploy again when they're back.")
+		Net.fireClient(player, "UINotice", "Your squad is still down there. You can deploy again when they're back.")
 	elseif answer == "join" then
 		if phase() ~= "Deploying" then -- their own pod is already on its way
 			DropService.deploy(player)
 		end
 	else
+		local first = next(ready) == nil
 		ready[player.UserId] = true
 		launchIfReady()
 		if phase() == "Ship" then
-			notifyAll(`{player.DisplayName} is ready to deploy. Waiting for everyone to press Deploy.`)
+			if first then
+				boarding += 1
+				task.delay(PhaseRules.BOARDING, function(id: number)
+					if id == boarding then
+						launchIfReady(true)
+					end
+				end, boarding)
+			end
+			notifyAll(`{player.DisplayName} is in a pod. {if first then `Dropping in {PhaseRules.BOARDING} seconds, or when everyone has boarded.` else "Board yours to drop together."}`)
 		end
 	end
 end
 
 local function onSetPaused(player: Player, value: boolean)
-	if phase() == "Ship" or paused() == value or (value and not runs[player]) then
+	if phase() == "Ship" or paused() == value or (value and not (runs[player] and RunRules.mayPause(#Players:GetPlayers()))) then
 		return
 	end
 	state:SetAttribute("Paused", value)
 	RobotSpawner.setPaused(value)
-	notifyAll(if value then "Mission paused" else "Mission resumed")
 end
 
 function PhaseService:Start()
@@ -537,16 +585,37 @@ function PhaseService:Start()
 	Tanks.init(hooks)
 	Tanks.onLost = onTankLost
 	TurretService.air = Dropships
-	Guardians.targets = hooks.targets
+	Guardians.targets, Strikes.squad = hooks.targets, squad
+	Ferry.onBoard, Ferry.onLeave, Ferry.onHome = onBoard, onLeave, bringHome
 	DownService.setup(fighting)
 	endMission()
 
-	Net.on("Deploy", {}, onDeploy, 2)
-	Net.on("CallPortal", {}, onCallPortal, 2)
+	for index, prompt in DropService.doors() do
+		prompt.Triggered:Connect(function(player)
+			if DropService.choose(player, index, function(other)
+				return ready[other.UserId] == true
+			end) then
+				onDeploy(player)
+			else
+				Net.fireClient(player, "UINotice", "That pod is taken. Board another one.")
+			end
+		end)
+	end
+	Net.on("CallPickup", {}, onCallPickup, 2)
+	Net.on("RideDone", {}, function(player)
+		if player:GetAttribute("Riding") then
+			bringHome(player)
+		end
+	end, 2)
 	Net.on("PlaceTurret", { "Vector3", "number", "string" }, onPlaceTurret, 3)
-	Net.on("CallAir", {}, function(player)
+	Net.on("MoveTurret", { "Instance", "Vector3", "number" }, onMoveTurret, 3)
+	Net.on("CallAir", { "string" }, function(player, name)
 		if fighting(player) and not paused() and phase() ~= "Ship" and not player:GetAttribute("Reviving") then
-			Guardians.call(player)
+			if name == "Air" then
+				Guardians.call(player)
+			else
+				Strikes.call(player, name)
+			end
 		end
 	end, 2)
 	Net.on("FireMortar", { "Instance", "Vector3" }, function(player, model, spot)
@@ -554,7 +623,7 @@ function PhaseService:Start()
 			TurretService.fire(player, model, spot)
 		end
 	end, 3)
-	Net.on("SetPaused", { "boolean" }, onSetPaused, 2)
+	Net.on("SetPaused", { "boolean" }, onSetPaused, 6)
 
 	-- Leaving mid-run counts as going down, so quitting never saves a bad run. A server shutdown is nobody's fault: the run is banked.
 	DataService.onClosing = function(player, data, reason)
@@ -588,7 +657,10 @@ function PhaseService:Start()
 			end
 		end)
 	end
-	Players.PlayerAdded:Connect(watch)
+	Players.PlayerAdded:Connect(function(player)
+		onSetPaused(player, false) -- somebody else is here now: the mission goes on
+		watch(player)
+	end)
 	for _, p in Players:GetPlayers() do
 		watch(p)
 	end

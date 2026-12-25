@@ -110,9 +110,9 @@ function DropRules.landingIndex(taken: { [number]: boolean }, count: number): nu
 end
 
 -- Seconds the order-th pod waits before launching with the group (chance: 0-1, rolled by the
--- server), so two pods never fall in step.
+-- server), so no two pods fall in step.
 function DropRules.launchDelay(order: number, chance: number): number
-	return (order - 1) * (1.2 + 0.8 * chance)
+	return (order - 1) * (1.2 + 0.6 * chance)
 end
 
 export type Variation = { side: number, roll: number, phase: number }

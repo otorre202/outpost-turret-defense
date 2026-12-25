@@ -7,6 +7,8 @@ local TurretRules = require(script.Parent:WaitForChild("Rules"):WaitForChild("Tu
 
 local TurretSpot = {}
 
+local solid = OverlapParams.new()
+solid.RespectCanCollide = true -- the simple boxes you walk into, not the shapes a bolt meets
 local FOOT = 3.4 -- studs from its middle to where its legs stand
 local ground = RaycastParams.new()
 ground.FilterType = Enum.RaycastFilterType.Include
@@ -16,18 +18,18 @@ local function down(at: Vector3): RaycastResult?
 	return Workspace:Raycast(at + Vector3.new(0, 12, 0), Vector3.new(0, -40, 0), ground)
 end
 
-local function near(tag: string, at: Vector3): number
+local function near(tag: string, at: Vector3, but: Instance?): number
 	local best = math.huge
 	for _, thing in CollectionService:GetTagged(tag) do
-		if thing:IsA("PVInstance") and thing:IsDescendantOf(Workspace) then
+		if thing ~= but and thing:IsA("PVInstance") and thing:IsDescendantOf(Workspace) then
 			best = math.min(best, ((thing:GetPivot().Position - at) * Vector3.new(1, 0, 1)).Magnitude)
 		end
 	end
 	return best
 end
 
--- yaw: radians, the way it will face. why: what to tell the player when the answer is no.
-function TurretSpot.check(at: Vector3, yaw: number): (boolean, CFrame, string)
+-- yaw: radians, the way it will face. moving: a turret that is leaving its place for this one. why: what to tell the player when the answer is no.
+function TurretSpot.check(at: Vector3, yaw: number, moving: Model?): (boolean, CFrame, string)
 	local hit = down(at)
 	local cf = CFrame.new(if hit then hit.Position else at) * CFrame.Angles(0, yaw, 0)
 	if not hit or hit.Material == Enum.Material.Water then
@@ -46,11 +48,11 @@ function TurretSpot.check(at: Vector3, yaw: number): (boolean, CFrame, string)
 		return false, cf, "The ground is too steep"
 	elseif near("DropSpot", hit.Position) > TurretRules.HOME then
 		return false, cf, "Too far from your landing zone"
-	elseif near("Turret", hit.Position) < TurretRules.APART then
+	elseif near("Turret", hit.Position, moving) < TurretRules.APART then
 		return false, cf, "Too close to another turret"
 	end
-	for _, part in Workspace:GetPartBoundsInBox(cf * CFrame.new(0, 3.5, 0), Vector3.new(5, 6, 5)) do
-		if part.CanCollide and not part:IsA("Terrain") then
+	for _, part in Workspace:GetPartBoundsInBox(cf * CFrame.new(0, 3.5, 0), Vector3.new(5, 6, 5), solid) do
+		if not part:IsA("Terrain") and not (moving and part:IsDescendantOf(moving)) then
 			return false, cf, "Something is in the way"
 		end
 	end

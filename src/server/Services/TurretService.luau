@@ -4,8 +4,9 @@
 -- body; clients draw the rest (Outpost/Turret.client) from its attributes: Born (server time), Health, MaxHealth, Dead, and Target.
 -- Attributes too: Kind (TurretRules.KINDS), and on a mortar AimAt (where its tube points) and ReadyAt (server time).
 -- On a shield generator, Dome while its dome is up (Domes, EnemyFire).
+-- Left: seconds of power it has, whole ones. Packed: it is being moved and folds up; the pod that brings it back is a new model.
 -- On a SAM site, Rounds: the missiles in its tubes. Owner: the UserId of who called it (TurretSlots).
--- Player attributes TurretWait, MortarWait, ShieldWait and SamWait: 0 = you can call one, more = seconds until you can again, nil = not now (yours is standing, or it was the only one).
+-- Player attributes TurretWait, MortarWait, ShieldWait and SamWait: 0 = you can call one, more = seconds until you can again, nil = not now (yours is standing, it was the only one, or you don't own it).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -19,13 +20,14 @@ local ShieldRules = require(Shared.Rules:WaitForChild("ShieldRules"))
 local Timing = require(Shared.Rules:WaitForChild("Timing"))
 local TurretLook = require(Shared:WaitForChild("TurretLook"))
 local Domes = require(Shared:WaitForChild("Domes"))
+local Shots = require(Shared:WaitForChild("Shots"))
 
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local Tanks = require(script.Parent:WaitForChild("Tanks"))
 
 local TurretService = {}
 -- What a SAM site shoots at: Dropships. PhaseService hands it over, because Dropships needs RobotSpawner, and that needs this.
-TurretService.air = nil :: { course: () -> (((number) -> Vector3)?, number), blast: (Player, Vector3, number, number) -> () }?
+TurretService.air = nil :: { courses: (Vector3) -> { { at: (number) -> Vector3, health: number, id: Model } }, blast: (Player, Vector3, number, number) -> () }?
 
 local BOLT_SPEED = 550
 local CRUSH = 5 -- studs: robots this close to the pod when it lands
@@ -34,7 +36,7 @@ local folder = Instance.new("Folder")
 folder.Name = "Turrets"
 folder.Parent = Workspace
 
-type Turret = { kind: string, model: Model, body: BasePart, at: CFrame, owner: Player, warned: number, standing: boolean, damage: number }
+type Turret = { kind: string, model: Model, body: BasePart, at: CFrame, owner: Player, warned: number, standing: boolean, online: boolean, left: number, damage: number }
 local turrets: { [Model]: Turret } = {}
 local round = 0 -- bumped when a mission is over: shells still in the air then hit nothing
 
@@ -72,16 +74,13 @@ function TurretService.strike(by: Player, robot: Model, damage: number)
 end
 
 function TurretService.clearShot(from: Vector3, robot: Model): boolean
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
 	local ignore: { Instance } = { folder, Workspace:FindFirstChild("ActiveRobots") :: Instance }
 	for _, p in Players:GetPlayers() do
 		if p.Character then
 			table.insert(ignore, p.Character)
 		end
 	end
-	params.FilterDescendantsInstances = ignore
-	return Workspace:Raycast(from, (TurretService.chest(robot) - from) * 0.95, params) == nil
+	return Workspace:Raycast(from, (TurretService.chest(robot) - from) * 0.95, Shots.params(ignore)) == nil
 end
 
 -- Unpaused seconds, whatever becomes of the turret meanwhile. False: the mission is over.
@@ -96,7 +95,8 @@ end
 
 -- The SAM site: one missile after another while a ship is in range.
 local function guard(t: Turret)
-	local rounds, load, lock, flying = SamRules.TUBES, 0, SamRules.LOCK, 0
+	local rounds, load, lock = SamRules.TUBES, 0, SamRules.LOCK
+	local flying: { [Model]: number } = {} -- missiles on their way to each ship
 	while true do
 		local alive, dt = wait(t, 0.1)
 		if not alive then
@@ -110,28 +110,34 @@ local function guard(t: Turret)
 		end
 		local from = t.at.Position + Vector3.new(0, TurretLook.SAM.Y, 0)
 		local air = TurretService.air
-		local course, health = nil, 0
-		if air then
-			course, health = air.course()
+		local near, course = false, nil
+		for _, c in if air then air.courses(from) else {} do
+			if ((c.at(0) - from) * Vector3.new(1, 0, 1)).Magnitude <= SamRules.RANGE then
+				near = true
+				if not course and (flying[c.id] or 0) * SamRules.WORTH < c.health then -- else those on their way will do
+					course = c
+				end
+			end
 		end
-		if not course or ((course(0) - from) * Vector3.new(1, 0, 1)).Magnitude > SamRules.RANGE then
+		if not near then
 			lock = SamRules.LOCK
 			continue
 		end
 		lock -= dt
-		if lock > 0 or rounds == 0 or flying * SamRules.WORTH >= health then -- those on their way will do
+		if lock > 0 or rounds == 0 or not course then
 			continue
 		end
 		lock = SamRules.EVERY
-		local meet, time = SamRules.meet(from, course)
+		local id = course.id
+		local meet, time = SamRules.meet(from, course.at)
 		local at = meet - (meet - from).Unit * 6 -- on its near side
 		Net.fireAll("SamShot", t.model, rounds, at, time)
 		rounds -= 1
-		flying += 1
+		flying[id] = (flying[id] or 0) + 1
 		t.model:SetAttribute("Rounds", rounds)
 		task.spawn(function()
 			local landed = inFlight(time)
-			flying -= 1
+			flying[id] = if flying[id] > 1 then flying[id] - 1 else nil
 			if landed then
 				(air :: any).blast(t.owner, at, SamRules.WORTH, SamRules.SPLASH)
 			end
@@ -140,7 +146,7 @@ local function guard(t: Turret)
 end
 
 local function watch(t: Turret)
-	if not wait(t, TurretRules.FALL) then
+	if not wait(t, TurretRules.FALL + math.max(0, (t.model:GetAttribute("Born") :: number) - Workspace:GetServerTimeNow())) then
 		return
 	end
 	t.standing, t.body.CanCollide = true, true
@@ -152,9 +158,16 @@ local function watch(t: Turret)
 	if not wait(t, TurretRules.RISE) then
 		return
 	end
+	t.online = true
+	local move = Instance.new("ProximityPrompt") -- only its owner sees it (Placing.client)
+	move.Name, move.ActionText, move.ObjectText, move.HoldDuration = "Move", "Move", `{TurretRules.KINDS[t.kind].title}`, 0.25
+	move.KeyboardKeyCode, move.GamepadKeyCode, move.Exclusivity = Enum.KeyCode.V, Enum.KeyCode.ButtonY, Enum.ProximityPromptExclusivity.AlwaysShow
+	move.UIOffset = Vector2.new(0, if t.kind == "Mortar" then 78 else 0) -- under its other one
+	move.MaxActivationDistance, move.RequiresLineOfSight, move.Parent = TurretRules.MOVE - 4, false, t.body
 	if t.kind == "Mortar" then -- it does nothing until somebody aims it
 		local prompt = Instance.new("ProximityPrompt")
-		prompt.ActionText, prompt.ObjectText, prompt.HoldDuration = "Aim", "Plasma mortar", 0
+		prompt.Name, prompt.ActionText, prompt.ObjectText, prompt.HoldDuration = "Aim", "Aim", "Plasma mortar", 0
+		prompt.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
 		prompt.MaxActivationDistance, prompt.RequiresLineOfSight, prompt.Parent = MortarRules.USE, false, t.body
 		return
 	elseif t.kind == "Shield" then
@@ -212,7 +225,7 @@ end
 function TurretService.fire(player: Player, model: Model, spot: Vector3)
 	local t = turrets[model]
 	local char, now = player.Character, Workspace:GetServerTimeNow()
-	if not t or t.kind ~= "Mortar" or not t.body:FindFirstChildOfClass("ProximityPrompt") or not char then
+	if not t or t.kind ~= "Mortar" or not t.online or not char then
 		return
 	elseif not ((char:GetPivot().Position - t.at.Position).Magnitude <= MortarRules.USE + 5) or now < (model:GetAttribute("ReadyAt") or 0) :: number then
 		return
@@ -243,10 +256,11 @@ function TurretService.fire(player: Player, model: Model, spot: Vector3)
 	end
 end
 
--- The owner may call one of each: on landing.
-function TurretService.arm(player: Player)
-	for _, kind in TurretRules.KINDS do
-		player:SetAttribute(kind.wait, 0)
+-- They may call one of each they own: on landing. loan: one they may use this time without owning it (training).
+function TurretService.arm(player: Player, loan: string?)
+	local d = DataService.get(player)
+	for name, kind in TurretRules.KINDS do
+		player:SetAttribute(kind.wait, if name == loan or (d and d.Purchases[name]) then 0 else nil)
 	end
 end
 
@@ -262,8 +276,50 @@ function TurretService.ready(player: Player, kind: string): boolean
 	return info ~= nil and player:GetAttribute(info.wait) == 0
 end
 
+local function stat(player: Player, name: string): number
+	local d = DataService.get(player)
+	return TurretRules.stat(name, if d then d.Turrets.LaserGun[name] else 0)
+end
+
+-- It is gone: shot to pieces, or its power ran out. what: the first half of the message.
+local function lose(t: Turret, what: string)
+	local model = t.model
+	turrets[model] = nil
+	model:RemoveTag("Turret")
+	model:SetAttribute("Dome", nil)
+	model:SetAttribute("Dead", true)
+	t.body.CanCollide = false
+	t.body:ClearAllChildren()
+	task.delay(4, model.Destroy, model) -- the wreck burns and sinks (Turret.client)
+	if t.owner.Parent == Players and t.owner:GetAttribute("Haul") ~= nil then
+		local info = TurretRules.KINDS[t.kind]
+		if info.once then
+			Net.fireClient(t.owner, "UINotice", `{what} The next one comes with your next drop.`)
+			return
+		end
+		local recall = info.recall or stat(t.owner, "Recall")
+		t.owner:SetAttribute(info.wait, recall)
+		Net.fireClient(t.owner, "UINotice", `{what} You can call another in {recall} seconds.`)
+	end
+end
+
 -- dt: unpaused seconds.
 function TurretService.tick(dt: number)
+	for _, t in table.clone(turrets) do
+		if t.standing and not state:GetAttribute("Drill") then -- in training there is time to look at it
+			t.left -= dt
+			t.model:SetAttribute("Left", math.max(0, math.ceil(t.left)))
+			if t.left <= 0 then
+				for _, robot in TurretService.robots() do
+					local damage = TurretRules.burst((TurretService.chest(robot) - t.at.Position).Magnitude)
+					if damage > 0 then
+						TurretService.strike(t.owner, robot, damage)
+					end
+				end
+				lose(t, `Your {TurretRules.KINDS[t.kind].name} is out of power.`)
+			end
+		end
+	end
 	for _, player in Players:GetPlayers() do
 		for _, kind in TurretRules.KINDS do
 			local left = player:GetAttribute(kind.wait)
@@ -274,16 +330,12 @@ function TurretService.tick(dt: number)
 	end
 end
 
-local function stat(player: Player, name: string): number
-	local d = DataService.get(player)
-	return TurretRules.stat(name, if d then d.Turrets.LaserGun[name] else 0)
-end
-
--- Sends the pod. at: a spot TurretSpot has agreed to.
-function TurretService.call(player: Player, at: CFrame, kind: string)
+-- Sends the pod. was: the turret it brings back, when one is moved.
+local function send(player: Player, at: CFrame, kind: string, was: Turret?)
 	local info = TurretRules.KINDS[kind]
-	local health = info.health or stat(player, "Health")
-	player:SetAttribute(info.wait, nil)
+	local most = info.health or stat(player, "Health")
+	local health = if was then was.model:GetAttribute("Health") :: number else most
+	local left = if was then was.left else info.life
 	local model, body = Instance.new("Model"), Instance.new("Part")
 	body.Name, body.Size, body.CFrame, body.Transparency = "Body", Vector3.new(4.2, 6.2, 4.2), at * CFrame.new(0, 3.1, 0), 1
 	body.Anchored, body.CanCollide, body.CanQuery, body.CanTouch = true, false, false, false
@@ -291,15 +343,40 @@ function TurretService.call(player: Player, at: CFrame, kind: string)
 	model.Name, model.PrimaryPart = "Turret", body
 	model:SetAttribute("Kind", kind)
 	model:SetAttribute("Owner", player.UserId)
-	model:SetAttribute("Rounds", if kind == "Sam" then SamRules.TUBES else nil)
-	model:SetAttribute("Born", Workspace:GetServerTimeNow())
+	model:SetAttribute("Rounds", if kind == "Sam" then (if was then was.model:GetAttribute("Rounds") else SamRules.TUBES) else nil)
+	model:SetAttribute("Born", Workspace:GetServerTimeNow() + (if was then TurretRules.PACK else 0))
 	model:SetAttribute("Health", health)
-	model:SetAttribute("MaxHealth", health)
+	model:SetAttribute("MaxHealth", most)
+	model:SetAttribute("Left", math.ceil(left))
 	model:AddTag("Turret")
-	local t: Turret = { kind = kind, model = model, body = body, at = at, owner = player, warned = -math.huge, standing = false, damage = stat(player, "Damage") }
+	local t: Turret = { kind = kind, model = model, body = body, at = at, owner = player, warned = -math.huge, standing = false, online = false, left = left, damage = stat(player, "Damage") }
 	turrets[model] = t
 	model.Parent = folder
 	task.spawn(watch, t)
+end
+
+-- at: a spot TurretSpot has agreed to.
+function TurretService.call(player: Player, at: CFrame, kind: string)
+	player:SetAttribute(TurretRules.KINDS[kind].wait, nil)
+	send(player, at, kind)
+end
+
+-- May they have this one moved?
+function TurretService.movable(player: Player, model: Model): boolean
+	local t, char = turrets[model], player.Character
+	return t ~= nil and t.online and t.owner == player and char ~= nil and (char:GetPivot().Position - t.at.Position).Magnitude <= TurretRules.MOVE + TurretRules.REACH
+end
+
+function TurretService.move(model: Model, at: CFrame)
+	local t = turrets[model]
+	turrets[model] = nil
+	model:RemoveTag("Turret")
+	model:SetAttribute("Dome", nil)
+	model:SetAttribute("Packed", true)
+	t.body.CanCollide = false
+	t.body:ClearAllChildren()
+	task.delay(TurretRules.PACK + 1, model.Destroy, model)
+	send(t.owner, at, t.kind, t)
 end
 
 -- What robots may attack.
@@ -329,22 +406,7 @@ function TurretService.hit(model: Model, damage: number)
 		end
 		return
 	end
-	turrets[model] = nil
-	model:RemoveTag("Turret")
-	model:SetAttribute("Dome", nil)
-	model:SetAttribute("Dead", true)
-	t.body.CanCollide = false
-	task.delay(4, model.Destroy, model) -- the wreck burns and sinks (Turret.client)
-	if here and t.owner:GetAttribute("Haul") ~= nil then
-		local info = TurretRules.KINDS[t.kind]
-		if info.once then
-			Net.fireClient(t.owner, "UINotice", `Your {info.name} is lost. The next one comes with your next drop.`)
-			return
-		end
-		local recall = info.recall or stat(t.owner, "Recall")
-		t.owner:SetAttribute(info.wait, recall)
-		Net.fireClient(t.owner, "UINotice", `Your {info.name} is lost. You can call another in {recall} seconds.`)
-	end
+	lose(t, `Your {TurretRules.KINDS[t.kind].name} is lost.`)
 end
 
 -- The mission is over.

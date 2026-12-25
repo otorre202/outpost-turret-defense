@@ -13,13 +13,24 @@ TurretRules.PERIOD = 5 -- seconds for one sweep there and back
 TurretRules.BEAM = 9 -- how near the sweep has to pass to notice something
 TurretRules.TURN = 240 -- degrees a second, once it has a target
 TurretRules.AIMED = 5
-TurretRules.DAMAGE = 12
+TurretRules.DAMAGE = 10
 TurretRules.EVERY = 0.2 -- seconds between bolts
 TurretRules.HEALTH = 250
 
 TurretRules.FALL = 3 -- the pod is on its way
 TurretRules.RISE = 2 -- the pod unfolds into the turret
-TurretRules.COOLDOWN = 90 -- before a destroyed one can be called again
+TurretRules.COOLDOWN = 90 -- before one that is gone can be called again
+
+-- Each runs on a power cell (life, in seconds from landing) and blows itself up when that is empty (owner, 2026-12-24: they lasted too long).
+TurretRules.WARN = 5 -- the last seconds: it blinks and beeps
+TurretRules.BURST, TurretRules.BURST_REACH = 120, 14 -- to troopers right next to it, and studs until nothing
+function TurretRules.burst(away: number): number
+	return TurretRules.BURST * math.clamp(1 - away / TurretRules.BURST_REACH, 0, 1)
+end
+
+-- Its owner can have it picked up and set down somewhere else, with the health and the power it has left.
+TurretRules.MOVE = 14 -- studs from it
+TurretRules.PACK = 1.6 -- seconds it folds up and flies off, before the pod is on its way again
 
 -- Turret Workshop upgrades: what a level adds. They cost points, and Xenite from the third level (ship loop spec, "Stakes").
 TurretRules.MAX_LEVEL = 5
@@ -35,12 +46,13 @@ TurretRules.SHOP = table.freeze({
 }) :: { [string]: { stats: { [string]: { base: number, step: number } }, first: number, word: string } }
 
 -- Every turret you can call: one of each at a time. wait: the player attribute that says when. once: no second one in a run.
+-- price: points, once, and it is yours for good (Purchases in the save, by the name here; player attribute Owns and the name). title: in the shop.
 TurretRules.KINDS = table.freeze({
-	MG = table.freeze({ name = "turret", wait = "TurretWait" }),
-	Mortar = table.freeze({ name = "mortar", wait = "MortarWait", health = 220, recall = 120 }), -- no upgrades yet
-	Shield = table.freeze({ name = "shield generator", wait = "ShieldWait", health = ShieldRules.HEALTH, once = true }),
-	Sam = table.freeze({ name = "SAM site", wait = "SamWait", health = 220, recall = 120 }),
-}) :: { [string]: { name: string, wait: string, health: number?, recall: number?, once: boolean? } }
+	MG = table.freeze({ name = "turret", title = "Twin MG", wait = "TurretWait", price = 200, life = 60 }),
+	Mortar = table.freeze({ name = "mortar", title = "Plasma mortar", wait = "MortarWait", price = 600, life = 90, health = 220, recall = 120 }), -- no upgrades yet
+	Shield = table.freeze({ name = "shield generator", title = "Force field", wait = "ShieldWait", price = 1200, life = 75, health = ShieldRules.HEALTH, once = true }),
+	Sam = table.freeze({ name = "SAM site", title = "SAM site", wait = "SamWait", price = 900, life = 120, health = 220, recall = 120 }),
+}) :: { [string]: { name: string, title: string, wait: string, price: number, life: number, health: number?, recall: number?, once: boolean? } }
 
 -- A damaged turret loses these many pieces by now (owner: they break before they fall apart). share: the health it has left.
 TurretRules.BREAKS = table.freeze({ 0.8, 0.6, 0.4, 0.2 })

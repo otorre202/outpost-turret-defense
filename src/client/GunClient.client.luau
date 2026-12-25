@@ -26,9 +26,10 @@ local KitView = require(RS.Shared:WaitForChild("KitView"))
 local Net = require(RS.Shared:WaitForChild("Net"))
 local Arsenal = require(RS.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local SpreadRules = require(RS.Shared:WaitForChild("Rules"):WaitForChild("SpreadRules"))
+local GunRules = require(RS.Shared.Rules:WaitForChild("GunRules"))
+local PadRules = require(RS.Shared.Rules:WaitForChild("PadRules"))
 local AmmoPanel = require(script.Parent:WaitForChild("Outpost"):WaitForChild("AmmoPanel"))
 local UIHelpers = require(RS:WaitForChild("UIHelpers"))
-local state = RS:WaitForChild("GameState")
 local Remotes = RS:WaitForChild("Remotes")
 local FireGun = Remotes:WaitForChild("FireGun") :: RemoteEvent
 local ReloadGun = Remotes:WaitForChild("ReloadGun") :: RemoteEvent
@@ -119,6 +120,14 @@ for i, way in { Vector2.zero, Vector2.new(0, -1), Vector2.new(0, 1), Vector2.new
 	l.Parent = crosshair
 	hairs[way] = l
 end
+-- the light in a sight that has a lens: small, round, and bright on sand and sky alike
+local lens = Instance.new("Frame")
+lens.Name, lens.AnchorPoint, lens.Position, lens.BorderSizePixel, lens.BackgroundTransparency, lens.Parent = "Lens", Vector2.one / 2, UDim2.fromScale(0.5, 0.5), 0, 1, crosshair
+local lensRound, lensRing, lensGlow = Instance.new("UICorner"), Instance.new("UIStroke"), Instance.new("UIShadow")
+lensRound.CornerRadius, lensRound.Parent = UDim.new(1, 0), lens
+lens.BackgroundColor3 = Color3.fromRGB(190, 250, 255)
+lensRing.Color, lensRing.Thickness, lensRing.Transparency, lensRing.Parent = Color3.fromRGB(0, 120, 160), 1, 1, lens
+lensGlow.Color, lensGlow.Transparency, lensGlow.BlurRadius, lensGlow.Offset, lensGlow.Spread, lensGlow.Parent = Color3.fromRGB(70, 225, 255), 1, UDim.new(0, 8), UDim2.new(), UDim2.fromOffset(3, 3), lens
 local function openCrosshair(cone: number, camera: Camera)
 	local far = math.tan(math.rad(cone)) / math.tan(math.rad(camera.FieldOfView / 2)) * camera.ViewportSize.Y / 2
 	for way, l in hairs do
@@ -128,6 +137,11 @@ local function openCrosshair(cone: number, camera: Camera)
 			l.BackgroundTransparency = math.clamp(aim * 1.6 - 0.4, 0, 1) -- on the sights the dot is enough
 		end
 	end
+	local lit = if gun.hold and gun.hold.dot then math.clamp((aim - 0.7) / 0.25, 0, 1) else 0
+	local wide = math.max(6, math.round(camera.ViewportSize.Y * 0.0095))
+	lens.Size = UDim2.fromOffset(wide, wide)
+	lens.BackgroundTransparency, lensRing.Transparency, lensGlow.Transparency = 1 - lit, 1 - 0.6 * lit, 1 - 0.75 * lit
+	hairs[Vector2.zero].BackgroundTransparency = lit
 end
 
 local FRIENDLY, HEAT, DARK = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60), Color3.fromRGB(8, 17, 29)
@@ -136,7 +150,7 @@ float.Name, float.Size, float.BackgroundTransparency, float.Parent = "Float", UD
 local panel = AmmoPanel.new(float)
 local function showBelt()
 	local slots = {}
-	for _, slot in Arsenal.SLOTS do slots[slot] = (player:GetAttribute(slot) :: string?) or Arsenal.START[slot] end
+	for _, slot in Arsenal.SLOTS do slots[slot] = player:GetAttribute(slot) end
 	panel.carry(slots, gunId)
 	panel.gun(gunId)
 end
@@ -151,7 +165,7 @@ task.spawn(function() -- their paint, before the first one is drawn
 end)
 
 -- A visible Modal button is Roblox's supported way to free the mouse in
--- LockFirstPerson: shown in the drop film, while paused and at a mortar. Aboard the mouse
+-- LockFirstPerson: shown in the drop film, behind the menu and at a mortar. Aboard the mouse
 -- looks around as it does on the beach; every menu there frees it with its own Modal scrim.
 local unlockGui = Instance.new("ScreenGui")
 unlockGui.Name = "FPSMouseUnlock"
@@ -174,7 +188,7 @@ local swapButton: TextButton? = nil
 local firing = false
 
 local function isAiming(): boolean
-	return player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Mortar") and not state:GetAttribute("Paused")
+	return player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Mortar") and not player:GetAttribute("Menu")
 end
 
 local function ammo(): number return (player:GetAttribute("CurrentAmmo") :: number?) or 0 end
@@ -185,11 +199,17 @@ local filling = false
 local updateAmmoLabel: () -> ()
 function updateAmmoLabel()
 	if not reloading() then
-		panel.count(ammo(), maxAmmo(), ammo() <= maxAmmo() * 0.2)
+		local spare = player:GetAttribute("Spare") :: number?
+		if spare then -- all the rockets you have; the pack is making the next one
+			local all = ammo() + spare
+			panel.count(all, GunRules.of(player, gunId, "Carry"), all == 0, "NEXT ONE SOON")
+		else
+			panel.count(ammo(), maxAmmo(), ammo() <= maxAmmo() * 0.2)
+		end
 	elseif not filling then
 		filling = true
 		task.spawn(function()
-			local from, long = os.clock(), GunneryConfig.GetReloadTime((player:GetAttribute("ReloadLevel") :: number?) or 0) * gun.reload
+			local from, long = os.clock(), GunRules.of(player, gunId, "Reload")
 			while reloading() do
 				panel.loading(math.min(1, (os.clock() - from) / long))
 				task.wait()
@@ -199,23 +219,31 @@ function updateAmmoLabel()
 		end)
 	end
 end
-for _, a in { "CurrentAmmo", "MaxAmmo", "Reloading" } do
+for _, a in { "CurrentAmmo", "MaxAmmo", "Reloading", "Spare" } do
 	player:GetAttributeChangedSignal(a):Connect(updateAmmoLabel)
 end
 updateAmmoLabel()
 
 local function doReload()
-	if not equipped or reloading() or ammo() >= maxAmmo() then return end
+	if not equipped or reloading() or ammo() >= maxAmmo() or player:GetAttribute("Spare") == 0 then return end
 	ReloadGun:FireServer()
 end
+player:GetAttributeChangedSignal("Spare"):Connect(function() -- a fresh rocket for an empty tube
+	if ammo() == 0 and isAiming() then doReload() end
+end)
 
 local function take(slot: string)
-	if equipped and player:GetAttribute(slot) ~= gunId then Net.fire("TakeGun", slot) end
+	local id = player:GetAttribute(slot)
+	if equipped and id and id ~= gunId then Net.fire("TakeGun", slot) end
 end
 local function takeNext()
-	for i, slot in Arsenal.SLOTS do
+	local mine = {}
+	for _, slot in Arsenal.SLOTS do
+		if player:GetAttribute(slot) then table.insert(mine, slot) end
+	end
+	for i, slot in mine do
 		if player:GetAttribute(slot) == gunId then
-			take(Arsenal.SLOTS[i % #Arsenal.SLOTS + 1])
+			take(mine[i % #mine + 1])
 			return
 		end
 	end
@@ -228,7 +256,7 @@ if UserInputService.TouchEnabled then
 		local round = Instance.new("UICorner")
 		round.CornerRadius, round.Parent = UDim.new(1, 0), b
 		local rim = Instance.new("UIStroke")
-		rim.Color, rim.Thickness, rim.Transparency, rim.Parent = color, 2, 0.15, b
+		rim.Color, rim.Thickness, rim.Transparency, rim.ApplyStrokeMode, rim.Parent = color, 2, 0.15, Enum.ApplyStrokeMode.Border, b
 		local glyph = UIHelpers.icon(icon, 30, b, true)
 		glyph.TextColor3, glyph.AnchorPoint, glyph.Position = color, Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
 		b.Parent = gunGui
@@ -268,7 +296,7 @@ local function applyInputMode()
 	local armed = aiming and not player:GetAttribute("Placing") -- placing a turret keeps the camera but not the trigger
 	unlockButton.Visible = not aiming and (player:GetAttribute("Aboard") == false or player:GetAttribute("Dropping") == true)
 	crosshair.Visible = aiming
-	panel.frame.Visible = player:GetAttribute("Aboard") == false and not player:GetAttribute("Placing") and not player:GetAttribute("Mortar")
+	panel.frame.Visible = not player:GetAttribute("Dropping") and not player:GetAttribute("Placing") and not player:GetAttribute("Mortar")
 	if fireButton then fireButton.Visible = armed end
 	if reloadButton then reloadButton.Visible = armed end
 	if lowButton then lowButton.Visible = armed end
@@ -276,10 +304,9 @@ local function applyInputMode()
 	if swapButton then swapButton.Visible = armed end
 	if not armed then firing, sighting = false, false end
 end
-for _, name in { "Aboard", "Dropping", "Placing", "Mortar" } do
+for _, name in { "Aboard", "Dropping", "Placing", "Mortar", "Menu" } do
 	player:GetAttributeChangedSignal(name):Connect(applyInputMode)
 end
-state:GetAttributeChangedSignal("Paused"):Connect(applyInputMode)
 applyInputMode()
 
 -- ===== reload timeline state (GunReload) =====
@@ -313,7 +340,7 @@ player:GetAttributeChangedSignal("Reloading"):Connect(function()
 	if reloading() and not reloadActive then
 		reloadActive = true
 		reloadStart = time()
-		reloadDuration = GunneryConfig.GetReloadTime(player:GetAttribute("ReloadLevel") or 0) * gun.reload
+		reloadDuration = GunRules.of(player, gunId, "Reload")
 		nextMarker = 1
 		firing = false
 	end
@@ -373,7 +400,7 @@ end
 local function playMuzzleEffects()
 	local e = equipped
 	if not e then return end
-	local share = math.min(gun.pace, 1) * (1 - 0.7 * aim) -- a fast gun, or one at your eye, must not blind you
+	local share = math.min(3 / gun.rate, 1) * (1 - 0.7 * aim) -- a fast gun, or one at your eye, must not blind you
 	if e.flash then e.flash:Emit(math.ceil(6 * share)) end
 	if e.smoke then e.smoke:Emit(math.floor(4 * share + 0.3)) end
 	if e.sparks then e.sparks:Emit(math.ceil(8 * share)) end
@@ -427,7 +454,7 @@ local function onRender()
 	end
 	local root = e.humanoid and e.humanoid.RootPart
 	local speed = if root then (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude else 0
-	openCrosshair(SpreadRules.cone(bloom, now, gun.spread, aim, speed, player:GetAttribute("Pace") == "crouch"), camera)
+	openCrosshair(SpreadRules.cone(bloom, now, GunRules.spread(player, gunId), aim, speed, player:GetAttribute("Pace") == "crouch"), camera)
 
 	-- camera recoil kick: an additive offset the camera module overwrites next
 	-- frame, so it recovers on its own as recoilPitch decays
@@ -453,19 +480,26 @@ local function tryFireOnce()
 		return
 	end
 	playMuzzleEffects()
-	SpreadRules.shot(bloom, os.clock(), gun.spread, aim > 0.6)
+	SpreadRules.shot(bloom, os.clock(), GunRules.spread(player, gunId), aim > 0.6)
 	FireGun:FireServer(camera.CFrame.LookVector, aim > 0.6)
 	if not gun.auto then firing = false end -- one pull, one shot
 	if maxAmmo() == 1 then task.delay(0.55, doReload) end -- a launcher takes its next cell by itself
 end
 
+local swapping = 0
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed or not equipped or not isAiming() or player:GetAttribute("Placing") then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		firing = true
 	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
 		sighting = true
-	elseif input.KeyCode == Enum.KeyCode.R then
+	elseif input.KeyCode == PadRules.FIRE then
+		firing = true
+	elseif input.KeyCode == PadRules.AIM then
+		sighting = true
+	elseif input.KeyCode == PadRules.SWAP then
+		swapping = os.clock() -- on release: held, it calls the ride home (OutpostUI)
+	elseif input.KeyCode == Enum.KeyCode.R or input.KeyCode == PadRules.RELOAD then
 		doReload()
 	else
 		local slot = Arsenal.SLOTS[(table.find({ Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three }, input.KeyCode) or 0)]
@@ -473,8 +507,12 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	end
 end)
 UserInputService.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then firing = false
-	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then sighting = false end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == PadRules.FIRE then firing = false
+	elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == PadRules.AIM then sighting = false
+	elseif input.KeyCode == PadRules.SWAP then
+		if os.clock() - swapping < PadRules.HOLD then takeNext() end
+		swapping = 0
+	end
 end)
 RunService.Heartbeat:Connect(function()
 	local pulled = firing and equipped ~= nil and isAiming() and not player:GetAttribute("Reviving") -- not with your hands full
@@ -482,7 +520,7 @@ RunService.Heartbeat:Connect(function()
 	if not pulled or lowered > UP_ENOUGH or drawing > UP_ENOUGH then return end -- it ends a run (Movement); the gun has to come up first
 	local now = time()
 	if now >= nextFireTime then
-		nextFireTime = now + GunneryConfig.GetFireCooldown(player:GetAttribute("FireRateLevel") or 0) * gun.pace
+		nextFireTime = now + 1 / GunRules.of(player, gunId, "FireRate")
 		tryFireOnce()
 	end
 end)

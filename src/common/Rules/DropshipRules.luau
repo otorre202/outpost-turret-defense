@@ -1,7 +1,8 @@
 --!strict
--- The enemy dropship's visit: in from the sea, down over a lane's landing field, ramps out, a squad off, round the beachhead, away.
+-- The enemy dropship's visit: in from far out, down over a landing field, ramps out, a squad off, round the beachhead, away.
 -- Pure: everything follows from seconds since it was called, so the server and every client draw the same flight.
--- Places are studs from the field's middle, on the ground; the ship's own front is -Z and its origin is its keel.
+-- Places are studs from the field's middle, on the ground, with +Z the way home from there (the field's own CFrame); the ship's own front
+-- is -Z and its origin is its keel. No two come the same way (owner, 2026-12-24): a Flight says from where.
 local DropshipRules = {}
 
 DropshipRules.IN, DropshipRules.DOWN, DropshipRules.STAY, DropshipRules.OUT = 9, 3.5, 8, 12 -- seconds
@@ -12,23 +13,28 @@ DropshipRules.HOVER = 1.6 -- it never touches the ground
 DropshipRules.FLOOR = 1.7 -- the bay's floor, above the keel
 DropshipRules.HINGE = Vector3.new(8.95, 1.65, 0) -- a ramp's, on its right; mirrored on its left
 DropshipRules.OPEN, DropshipRules.SHUT = 26, -88 -- a ramp, degrees below level
-DropshipRules.FIRST, DropshipRules.GAP = 1.4, 0.8 -- seconds after landing for the first two troopers, and between pairs
-DropshipRules.FIRST_AT, DropshipRules.EVERY = 40, 75 -- mission seconds: the first ship, and from one to the next
+DropshipRules.FIRST, DropshipRules.GAP = 1.4, 0.7 -- seconds after landing for the first two troopers, and between pairs
+DropshipRules.FIRST_AT = 1 -- mission seconds: the first one is in the sky as you land
+DropshipRules.CARRIES = 18 -- each one brings the troopers for this many seconds (RunRules.director: every). Nobody comes any other way
+DropshipRules.CIRCLE_FROM, DropshipRules.CIRCLE_EVERY = 40, 75 -- mission seconds: the first that may stay to circle, and from one to the next
 
 DropshipRules.CRASH, DropshipRules.CRUSH = 24, 400 -- how far a crash reaches, in studs, and what it does in the middle
 
 local HIGH = 24 -- studs up when it stops over the field
 local V = Vector3.new
-local COME = { V(-620, 190, -60), V(-260, 145, -30), V(-70, HIGH + 6, -4), V(0, HIGH, 0) }
+local COME = { V(-620, 190, -60), V(-260, 165, -30), V(-70, HIGH + 32, -4), V(0, HIGH, 0) }
 local GO = { V(0, DropshipRules.HOVER, 0), V(0, 62, 10), V(-120, 115, -120), V(-700, 235, -420) }
 
--- From threat CIRCLES on, with its squad off, it goes round the beachhead before it leaves, and fires from its two roof guns.
+-- From threat CIRCLES on one of them, with its squad off, goes round the beachhead before it leaves, and fires from its two roof guns.
 -- It leans in to do that, so close under it you are safe: a gun can't point below its own deck.
 DropshipRules.CIRCLES = 2
 DropshipRules.JOIN, DropshipRules.ROUND, DropshipRules.EXIT = 7, 26, 10 -- seconds: up to its circle, round it, and away
 DropshipRules.HOLD = V(0, 0, -20) -- the middle of it, in the world
 DropshipRules.WIDE, DropshipRules.UP, DropshipRules.LEAN = 105, 40, 26 -- studs out, studs up, degrees
 export type Tour = { side: number, mid: Vector3 } -- side: 1 turning right, -1 left; mid: HOLD, seen from the field
+-- from: 0 it comes in from its right, 90 from straight behind, degrees. mirror: all of it the other way round, from its left.
+export type Flight = { from: number, mirror: boolean, tour: Tour? }
+DropshipRules.WAYS = { 0, 35, 70 } -- the `from` there are; with their mirrors, six ways to every field
 
 local FLAT = V(1, 0, 1)
 local LAG = 1.6 -- seconds straight up before it moves off
@@ -42,20 +48,32 @@ local function bend(p: { Vector3 }, s: number): Vector3
 	local a, b, c = p[1]:Lerp(p[2], s), p[2]:Lerp(p[3], s), p[3]:Lerp(p[4], s)
 	return a:Lerp(b, s):Lerp(b:Lerp(c, s), s)
 end
--- Degrees: it comes in facing east, stands facing the beachhead (south) and leaves to the north-west, always turning right.
-local function heading(t: number): number
-	return -90 - 90 * smooth(0.45, 1.05, t / DropshipRules.IN) - 114 * smooth(0.12, 0.7, (t - DropshipRules.LEAVES) / DropshipRules.OUT)
+-- Degrees: it comes in facing the field, stands facing the beachhead and leaves behind its right shoulder, always turning right.
+local function heading(t: number, from: number): number
+	return -90 - from - (90 - from) * smooth(0.45, 1.05, t / DropshipRules.IN) - 114 * smooth(0.12, 0.7, (t - DropshipRules.LEAVES) / DropshipRules.OUT)
 end
 
--- The round it makes from this field, or nil: it goes straight home.
-function DropshipRules.tour(field: Vector3, circles: any): Tour?
-	if circles ~= true then
-		return nil
+-- How it visits this field. circles: it makes a round of the beachhead before it leaves; if not, it goes straight home.
+function DropshipRules.flight(field: CFrame, from: number, mirror: boolean, circles: boolean): Flight
+	local tour: Tour? = nil
+	if circles then
+		local mid = field:PointToObjectSpace(DropshipRules.HOLD) * (if mirror then V(-1, 0, 1) else FLAT)
+		tour = { side = if mid.X > 0 then -1 else 1, mid = mid } -- the circle's near side
 	end
-	return { side = if field.X < DropshipRules.HOLD.X - 40 then -1 else 1, mid = (DropshipRules.HOLD - field) * FLAT }
+	return { from = from, mirror = mirror, tour = tour }
 end
 
-function DropshipRules.total(tour: Tour?): number
+-- What Dropships wrote on a ship's model: its field, its flight and when it was called. nil: not all there yet.
+function DropshipRules.read(ship: Instance): (CFrame?, Flight, number)
+	local field, born = ship:GetAttribute("Field"), ship:GetAttribute("Born")
+	if typeof(field) ~= "CFrame" or typeof(born) ~= "number" then
+		return nil, { from = 0, mirror = false }, 0
+	end
+	return field, DropshipRules.flight(field, (ship:GetAttribute("From") :: number?) or 0, ship:GetAttribute("Mirror") == true, ship:GetAttribute("Circles") == true), born
+end
+
+function DropshipRules.total(flight: Flight?): number
+	local tour = flight and flight.tour
 	return if tour then DropshipRules.LEAVES + DropshipRules.JOIN + DropshipRules.ROUND + DropshipRules.EXIT else DropshipRules.TOTAL
 end
 
@@ -101,23 +119,33 @@ local function toured(t: number, tour: Tour): CFrame
 	return CFrame.lookAlong(touring(t, tour), way) * CFrame.Angles(math.rad(nose), 0, math.rad(lean))
 end
 
-function DropshipRules.at(t: number, tour: Tour?): CFrame
-	t = math.clamp(t, 0, DropshipRules.total(tour))
+local function flown(t: number, from: number, tour: Tour?): CFrame
 	if tour and t > DropshipRules.LEAVES then
 		return toured(t, tour)
 	end
 	local come, go = t / DropshipRules.IN, (t - DropshipRules.LEAVES) / DropshipRules.OUT
 	local place: Vector3
 	if come < 1 then
-		place = bend(COME, 1 - (1 - come) ^ 1.8)
+		place = CFrame.Angles(0, -math.rad(from), 0) * bend(COME, 1 - (1 - come) ^ 1.8)
 	elseif go > 0 then
 		place = bend(GO, go ^ 1.6)
 	else
 		place = V(0, HIGH + (DropshipRules.HOVER - HIGH) * smooth(DropshipRules.IN, DropshipRules.LANDED, t), 0)
 	end
-	local turning = (heading(t + 0.2) - heading(t - 0.2)) / 0.4 -- degrees a second
+	local turning = (heading(t + 0.2, from) - heading(t - 0.2, from)) / 0.4 -- degrees a second
 	local nose = 13 * smooth(0.4, 0.75, come) * (1 - smooth(0.85, 1.15, come)) - 11 * smooth(0.02, 0.25, go) * (1 - smooth(0.5, 0.9, go))
-	return CFrame.new(place) * CFrame.Angles(0, math.rad(heading(t)), 0) * CFrame.Angles(math.rad(nose), 0, math.rad(math.clamp(turning * 0.9, -24, 24)))
+	return CFrame.new(place) * CFrame.Angles(0, math.rad(heading(t, from)), 0) * CFrame.Angles(math.rad(nose), 0, math.rad(math.clamp(turning * 0.9, -24, 24)))
+end
+
+-- Where it is, t seconds into its visit.
+function DropshipRules.at(t: number, flight: Flight?): CFrame
+	t = math.clamp(t, 0, DropshipRules.total(flight))
+	local cf = flown(t, if flight then flight.from else 0, flight and flight.tour)
+	if flight and flight.mirror then
+		local x, y, z, a, b, c, d, e, f, g, h, i = cf:GetComponents()
+		return CFrame.new(-x, y, z, a, -b, -c, -d, e, f, -g, h, i)
+	end
+	return cf
 end
 
 -- A ramp's angle, degrees below level.
@@ -131,7 +159,7 @@ function DropshipRules.leaves(i: number): (number, number)
 	return DropshipRules.LANDED + DropshipRules.FIRST + DropshipRules.GAP * ((i - 1) // 2), if i % 2 == 1 then 1 else -1
 end
 
--- What it takes, in RL-04 rounds: two, one of which may just miss; later three. Upgrades don't count, or one round would do.
+-- What it takes, in RL-04 rounds: two, one of which may just miss; later three. A launcher upgraded all the way saves one of the three.
 function DropshipRules.health(threat: number): number
 	return if threat >= 5 then 2.8 else 1.8
 end
@@ -202,8 +230,8 @@ end
 local GRAVITY = 50
 
 -- How it moved then, studs a second.
-function DropshipRules.speed(t: number, tour: Tour?): Vector3
-	return (DropshipRules.at(t + 0.05, tour).Position - DropshipRules.at(t - 0.05, tour).Position) / 0.1
+function DropshipRules.speed(t: number, flight: Flight?): Vector3
+	return (DropshipRules.at(t + 0.05, flight).Position - DropshipRules.at(t - 0.05, flight).Position) / 0.1
 end
 
 -- Seconds until it hits, from this high.
@@ -212,8 +240,8 @@ function DropshipRules.fall(high: number): number
 end
 
 -- Where it is `u` seconds after that hit, on its way down to `spot`, which it reaches after `fall` seconds.
-function DropshipRules.falling(t: number, u: number, fall: number, spot: Vector3, tour: Tour?): CFrame
-	return DropshipRules.tumble(DropshipRules.at(t, tour), DropshipRules.speed(t, tour), u, fall, spot)
+function DropshipRules.falling(t: number, u: number, fall: number, spot: Vector3, flight: Flight?): CFrame
+	return DropshipRules.tumble(DropshipRules.at(t, flight), DropshipRules.speed(t, flight), u, fall, spot)
 end
 -- The same for anything that was at `at`, moving at `speed`, when it was hit.
 function DropshipRules.tumble(at: CFrame, speed: Vector3, u: number, fall: number, spot: Vector3): CFrame
@@ -224,8 +252,9 @@ function DropshipRules.tumble(at: CFrame, speed: Vector3, u: number, fall: numbe
 	return CFrame.new(place) * at.Rotation * CFrame.Angles(math.rad(-24 * far), math.rad(50 * far), math.rad(-78 * far))
 end
 
-function DropshipRules.squad(threat: number): number
-	return math.clamp(3 + threat // 2, 3, 8)
+-- How many it brings. every: seconds a trooper (the director's). room: how many more there may be.
+function DropshipRules.squad(every: number, room: number): number
+	return math.min(math.clamp(math.round(DropshipRules.CARRIES / every), 3, 12), math.max(room, 0))
 end
 
 return DropshipRules

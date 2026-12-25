@@ -7,6 +7,7 @@ local MusicRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild
 local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio"))
 local Domes = require(ReplicatedStorage.Shared:WaitForChild("Domes"))
+local Shots = require(ReplicatedStorage.Shared:WaitForChild("Shots"))
 local Shield = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Shield"))
 local clips = ReplicatedStorage:WaitForChild("AgentAudio")
 local player = Players.LocalPlayer
@@ -30,13 +31,13 @@ for mood, track in MusicRules.TRACKS do
 end
 local playing
 local function score()
-    local mood = MusicRules.mood(player:GetAttribute("Aboard") == true, player:GetAttribute("Dropping") == true, state:GetAttribute("Phase") or "Ship", state:GetAttribute("Threat") or 1)
+    local mood = MusicRules.mood(player:GetAttribute("Aboard") == true, player:GetAttribute("Dropping") == true, state:GetAttribute("Phase") or "Ship", state:GetAttribute("Threat") or 1, player:GetAttribute("Riding") == true)
     if mood ~= playing then
         playing = mood
         GameAudio.music(mood and tracks[mood], {fade = MusicRules.FADE})
     end
 end
-for _, key in {"Aboard", "Dropping"} do player:GetAttributeChangedSignal(key):Connect(score) end
+for _, key in {"Aboard", "Dropping", "Riding"} do player:GetAttributeChangedSignal(key):Connect(score) end
 for _, key in {"Phase", "Threat"} do state:GetAttributeChangedSignal(key):Connect(score) end
 score()
 local function musicOn() GameAudio.setEnabled("music", player:GetAttribute("LookMusic") ~= false) end
@@ -64,8 +65,6 @@ local function gunMuzzle(shooter: Player?, character: Model?): Attachment?
     return nil
 end
 
-local boltRayParams = RaycastParams.new()
-boltRayParams.FilterType = Enum.RaycastFilterType.Exclude
 
 -- heavy: a launcher's round, a slow ball of plasma
 local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ignore: Instance?, enemy: boolean, heavy: boolean?)
@@ -100,9 +99,7 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
     if heavy then trail.FaceCamera, trail.WidthScale = true, NumberSequence.new(1, 0) a0.Position, a1.Position = Vector3.new(0, 0.42, 0.4), Vector3.new(0, -0.42, 0.4) end
     trail.Parent = bolt
 
-    local params = RaycastParams.new()
-    params.FilterType = Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances = if ignore then {ignore, bolt} else {bolt}
+    local params = Shots.params(if ignore then {ignore, bolt} else {bolt})
     local pos = origin
     local vel = velocity
     local elapsed = 0

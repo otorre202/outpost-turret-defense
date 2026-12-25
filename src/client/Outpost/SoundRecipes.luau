@@ -49,14 +49,9 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9117889191, volume = 1.3, pitch = 1.35 }, -- the same mechanism, higher: the harness ratchets shut
 		{ id = 9114776906, volume = 0.35, pitch = 1.5, delay = 0.08 },
 	},
-	PortalOpen = {
-		{ id = 9114344096, volume = 1.8, pitch = 1.25 }, -- Energy Presence 6, faster: the portal tears open
-		{ id = 9120730275, volume = 1.2, pitch = 0.7, delay = 0.15 },
-	},
-	PortalHum = { { id = 9112879951, volume = 1.6, pitch = 1.5 } }, -- the space bed, higher: its field (18 s)
+	PickupFlare = { { id = 9118883081, volume = 1.1, pitch = 1.25 } }, -- a pipe letting go, higher: the smoke where your ride lands
 	Weld = { { id = 9119992534, volume = 0.35, pitch = 1.05 } }, -- Tesla Coil 2: the arc at the bench
 	ShipSteam = { { id = 9118883081, volume = 0.3, pitch = 0.8 } }, -- a pipe letting go
-	ShipDoor = { { id = 9118883081, volume = 0.45, pitch = 1.35 }, { id = 9114776906, volume = 0.3, pitch = 0.8 } }, -- air, then the leaves on their stops
 	BoxDown = { { id = 9114776906, volume = 0.3, pitch = 1.15 } }, -- a full box on a crate
 	ShipClank = { { id = 9114776906, volume = 0.22, pitch = 0.55 } }, -- work somewhere down the hull
 	TrooperAim = { { id = 9117889191, volume = 0.7, pitch = 1.9 } }, -- the gun mechanism, high and quick: a trooper takes aim
@@ -77,7 +72,13 @@ local RECIPES: { [string]: { Layer } } = {
 	},
 	GuardianDrive = { { id = 9112879951, volume = 1.8, pitch = 3.1 } }, -- the space bed, higher than theirs: our engines (looped)
 	GuardianPass = { { id = 9114344096, volume = 2.6, pitch = 1.05 }, { id = 9114428742, volume = 0.9, pitch = 1.4, delay = 0.2 } }, -- it comes over
+	StrikeGun = { { id = 9116361236, volume = 2, pitch = 0.8 } }, -- one shot of Machine Gun Bursts 12; Strike.client loops a sliver of it, 65 times a second
+	StrikeRoar = { { id = 9114431677, volume = 2.4, pitch = 0.6 } }, -- Fire Burst 2, low: the air tearing under it
+	StrikeHits = { { id = 9114034583, volume = 1.8, pitch = 1.1 }, { id = 9118768545, volume = 1.6, pitch = 0.8, delay = 0.1 } }, -- Debris Rain 4 and Sand Impacts 7: the ground coming back down
+	StrikePass = { { id = 9114344096, volume = 3, pitch = 0.9 }, { id = 9114428742, volume = 2, pitch = 0.8, delay = 0.15 } }, -- right over your head
+	BombFalls = { { id = 9114428742, volume = 1, pitch = 1.9 } }, -- the same whoosh, high: they are on their way down
 	DropshipAim = { { id = 9114344096, volume = 1.8, pitch = 2.4 } }, -- Energy Presence 6, very high: a roof gun has found somebody
+	HeadHit = { { id = 9114776906, volume = 0.5, pitch = 2.4 } }, -- Hard Metal Clanking Impact 11, high: off a helmet
 	DropshipHit = {
 		{ id = 9120730275, volume = 2.6, pitch = 0.75 }, -- Whoosh Impact 1: an engine goes
 		{ id = 9114428742, volume = 2.6, pitch = 0.6, delay = 0.15 }, -- Fireball Burning Whoosh By 1, slowed: down it comes
@@ -97,6 +98,7 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9118883081, volume = 0.8, pitch = 1.2 }, -- seals letting go
 		{ id = 9117889191, volume = 1.4, pitch = 0.8, delay = 0.65 }, -- the guns lock in
 	},
+	TurretWarn = { { id = 9117889191, volume = 1.6, pitch = 2.3 } }, -- the gun mechanism, very high: its cell is nearly empty
 	TurretBreak = { { id = 9114776906, volume = 1.1, pitch = 0.72 } }, -- Hard Metal Clanking Impact 11, low: armour torn off
 	MortarFire = {
 		{ id = 9120730275, volume = 1.8, pitch = 0.85 }, -- Whoosh Impact 1: the thump out of the tube

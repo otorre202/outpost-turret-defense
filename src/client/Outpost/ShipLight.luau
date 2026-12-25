@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+local Fonts = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Fonts"))
 local CinematicGrade = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("CinematicGrade"))
 
 local ShipLight = {}
@@ -123,9 +124,9 @@ local function drawCurtain(seconds: number)
 	black.BackgroundColor3, black.BackgroundTransparency, black.BorderSizePixel, black.Size = Color3.new(0, 0, 0), 1, 0, UDim2.fromScale(1, 1)
 	black.Parent = gui
 	local word = Instance.new("TextLabel")
-	word.BackgroundTransparency, word.TextTransparency, word.Size = 1, 1, UDim2.fromScale(1, 1)
+	word.BackgroundTransparency, word.TextTransparency, word.Position, word.Size = 1, 1, UDim2.fromScale(0, 0.82), UDim2.fromScale(1, 0.1) -- under the mission result
 	word.Text, word.TextSize, word.TextColor3 = "RETURNING TO THE LONG WATCH", 22, Color3.fromRGB(150, 235, 255)
-	word.FontFace = Font.new("rbxasset://fonts/families/Sarpanch.json", Enum.FontWeight.Bold)
+	word.FontFace = Fonts.display()
 	word.Parent = gui
 	gui.Parent = player:WaitForChild("PlayerGui")
 	local mine = { gui = gui, parts = { [black] = "BackgroundTransparency", [word] = "TextTransparency" } :: { [GuiObject]: string }, up = nil :: number? }

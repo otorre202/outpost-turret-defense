@@ -29,17 +29,18 @@ end
 
 function Dressing.install(ship: Model, room: Model, steps: {(number, number) -> ()}, low: boolean)
 	local origin = ship:GetPivot()
+	local frame = origin -- what part, rod and cylinder measure from
 	local function part(name: string, at: Vector3, size: Vector3, color: Color3, glow: boolean?): Part
 		local p = Instance.new("Part")
 		p.Name, p.Size, p.Color = name, size, color
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true,false,false,false,false
 		p.Material = if glow then Enum.Material.Neon else Enum.Material.Metal
-		p.CFrame, p.Parent = origin * CFrame.new(at), room
+		p.CFrame, p.Parent = frame * CFrame.new(at), room
 		return p
 	end
 	local function rod(name: string, a: Vector3, b: Vector3, width: number, color: Color3): Part
 		local p = part(name,(a+b)/2,V(width,width,(a-b).Magnitude),color)
-		p.CFrame = origin * CFrame.lookAt((a+b)/2,b)
+		p.CFrame = frame * CFrame.lookAt((a+b)/2,b)
 		return p
 	end
 	local function cylinder(name: string, at: Vector3, diameter: number, height: number, color: Color3): Part
@@ -181,7 +182,10 @@ function Dressing.install(ship: Model, room: Model, steps: {(number, number) -> 
 	fill.Parent = beacon
 	-- A hard light behind each shoulder catches the contours against space.
 	local gantries: {(number) -> ()} = {}
-	for index,side in {-1,1} do
+	for index = 1,4 do
+		local turn,side = Plan.pod(index)
+		frame = origin*turn
+		local out = frame:VectorToWorldSpace(V(side,0,0))
 		local pod = ship:FindFirstChild("Pod"..index,true)
 		if pod then Dressing.number(pod,index) end
 		local hub = V(side*18,11.8,-17)
@@ -197,6 +201,12 @@ function Dressing.install(ship: Model, room: Model, steps: {(number, number) -> 
 			part("Sign mount",V(side*12+dx,0.68,-8.12),V(0.24,0.8,0.32),STEEL)
 		end
 		part("Sign brow",V(side*12,2.23,-8.12),V(5.96,0.1,0.48),STEEL)
+		if index > 2 then -- the forward two are painted on the deck
+			local plate = part("Deck number",V(side*12,0.03,-5.7),V(1.5,0.05,2.2),DARK)
+			plate.Transparency = 1
+			plate.CFrame *= CFrame.Angles(0,math.pi/2,0)
+			label(plate,"0"..index,RGB(200,205,210),Enum.NormalId.Top)
+		end
 		local sign = label(status,("0%d    /    READY"):format(index),READY,Enum.NormalId.Back)
 		if not low then
 			local lamp = Instance.new("PointLight")
@@ -219,7 +229,7 @@ function Dressing.install(ship: Model, room: Model, steps: {(number, number) -> 
 			sign.TextColor3 = lens.Color
 			sign.Text = ("0%d    /    %s"):format(index,if alert then "LAUNCH" else "READY")
 			for p,cf in moving do
-				p.CFrame = cf + origin:VectorToWorldSpace(V(side*math.max(0,progress)*1.5,0,0))
+				p.CFrame = cf + out*(math.max(0,progress)*1.5)
 			end
 		end
 	end

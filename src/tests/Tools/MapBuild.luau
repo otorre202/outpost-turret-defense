@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local Layout = require(script.Parent and script.Parent:FindFirstChild("MapLayout") or game:GetService("ServerStorage").Tests.Tools.MapLayout) :: any
 
+local Shots = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shots"))
 local Build = {}
 
 local M = Enum.Material
@@ -523,6 +524,33 @@ local function marks(arena: Instance)
 		p:SetAttribute("Lane", ({ "the Beach", "the Crash", "the Gully" })[i])
 		p.Parent = fields
 	end
+	for _, flank in Layout.FLANKS do
+		local p = fields:GetChildren()[1]:Clone()
+		p.CFrame = CFrame.new(ground(flank[1].X, flank[1].Z)) * CFrame.Angles(0, math.rad(flank[2]), 0)
+		p:SetAttribute("Lane", flank[3])
+		p:SetAttribute("Flank", true)
+		p.Parent = fields
+	end
+end
+
+-- Bolts meet what you see, feet meet a simple box (Shots). What asks for something solid sets RespectCanCollide.
+function Build.hittable(arena: Instance): string
+	local shapes, boxes = 0, 0
+	for _, p in arena:GetDescendants() do
+		if not p:IsA("BasePart") then
+			continue
+		elseif p.Transparency >= 1 then
+			p.CanQuery, p.CollisionGroup = false, Shots.BOXES
+			boxes += 1
+		elseif p:IsDescendantOf((arena :: any).Cover) then
+			p.CanQuery = true
+			if p:IsA("MeshPart") then
+				(p :: any).CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition
+			end
+			shapes += 1
+		end
+	end
+	return `{shapes} shapes stop bolts, {boxes} boxes no longer do`
 end
 
 function Build.build(coverOnly: boolean?): string
@@ -543,6 +571,7 @@ function Build.build(coverOnly: boolean?): string
 		edge(arena)
 	end
 	cover(arena)
+	Build.hittable(arena)
 	marks(arena)
 	fallen(arena)
 	carrier(arena)

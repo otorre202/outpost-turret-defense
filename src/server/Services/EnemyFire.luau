@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local TrooperRules = require(Shared:WaitForChild("Rules"):WaitForChild("TrooperRules"))
 local AirRules = require(Shared.Rules:WaitForChild("AirRules"))
+local Shots = require(Shared:WaitForChild("Shots"))
 local Domes = require(Shared:WaitForChild("Domes"))
 
 local TurretService = require(script.Parent:WaitForChild("TurretService"))
@@ -23,8 +24,7 @@ local TURRET_SIZE = 2.4 -- studs
 local bolts: { [Bolt]: true } = {}
 local paused = false
 
-local params = RaycastParams.new()
-params.FilterType = Enum.RaycastFilterType.Exclude
+local params = Shots.params()
 params.IgnoreWater = true
 
 -- Where to aim at something they hunt.
@@ -35,8 +35,6 @@ end
 
 -- Nothing solid between here and there. Players and other troopers don't count.
 function EnemyFire.clear(from: Vector3, to: Vector3): boolean
-	local see = RaycastParams.new()
-	see.FilterType, see.IgnoreWater = Enum.RaycastFilterType.Exclude, true
 	local ignore: { Instance } = params.FilterDescendantsInstances
 	for _, p in Players:GetPlayers() do
 		if p.Character then
@@ -44,7 +42,8 @@ function EnemyFire.clear(from: Vector3, to: Vector3): boolean
 			table.insert(ignore, p.Character)
 		end
 	end
-	see.FilterDescendantsInstances = ignore
+	local see = Shots.params(ignore)
+	see.IgnoreWater = true
 	return Workspace:Raycast(from, (to - from) * 0.95, see) == nil
 end
 

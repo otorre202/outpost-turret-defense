@@ -10,38 +10,38 @@ return function(Shared: any)
 				t.ok((now.place - last.place).Magnitude <= Loader.EMPTY * STEP * 1.25, `he jumps at {i * STEP}`)
 				local turn = math.abs((now.yaw - last.yaw + math.pi) % (2 * math.pi) - math.pi)
 				t.ok(turn < math.rad(14), `he snaps round at {i * STEP}: {math.deg(turn)}`)
-				t.ok(math.abs(now.door - last.door) < 0.2, `the door snaps at {i * STEP}`)
 				last = now
 			end
 		end,
-		["the door is open whenever he is in it, and shut while the boxes change"] = function(t)
-			local was = Loader.at(0).inHand
-			for i = 1, math.floor(Loader.ROUND * 6 / STEP) do
-				local now = Loader.at(i * STEP)
-				if now.place.X > -30.6 and now.place.X < -26.6 then
-					t.ok(now.door > 0.95, `door {now.door} at {i * STEP}`)
-				end
-				if now.inHand ~= was and now.place.X < -30 then
-					t.ok(now.door < 0.01, "the swap is behind a shut door")
-				end
-				was = now.inHand
-			end
-		end,
-		["he goes in with one box and comes out with another kind"] = function(t)
-			for n = 0, 5 do
-				local out, back = Loader.at(n * Loader.ROUND + 2), Loader.at((n + 1) * Loader.ROUND - Loader.DWELL - 0.2)
-				t.ok(out.inHand and back.inHand, "carrying both ways")
-				t.ok(out.inHand ~= back.inHand, "takes a different one back")
-				t.ok(Loader.at((n + 1) * Loader.ROUND + 2).inHand ~= back.inHand, "and fetches a different one")
-			end
-		end,
-		["the pile holds one or two boxes, each on its own spot, and he only lets go of a box that is standing"] = function(t)
+		["there are three boxes, and none of them ever comes from nowhere"] = function(t)
+			local where: { [number]: number } = {}
 			for i = 0, math.floor(Loader.ROUND * 6 / STEP) do
 				local now = Loader.at(i * STEP)
-				local count = (if now.pile[1] then 1 else 0) + (if now.pile[2] then 1 else 0)
-				t.ok(count + (if now.inHand then 1 else 0) >= 1 and count <= 2)
+				local seen, count = {}, 0
+				for spot, kind in now.pile do
+					t.eq(seen[kind], nil, `two of kind {kind} at {i * STEP}`)
+					seen[kind], count = spot, count + 1
+				end
+				if now.inHand then
+					t.eq(seen[now.inHand], nil, `kind {now.inHand} is in his hands and on the pile at {i * STEP}`)
+					seen[now.inHand], count = if now.held < 0.01 then now.spot else 0, count + 1
+				end
+				t.eq(count, 3, `boxes at {i * STEP}`)
+				for kind, spot in seen do -- from a spot to his hands or back, never from one spot to another
+					t.ok(where[kind] == nil or where[kind] == spot or where[kind] == 0 or spot == 0, `kind {kind} jumps from {where[kind]} to {spot} at {i * STEP}`)
+					where[kind] = spot
+				end
+			end
+		end,
+		["he only lets go of a box that is standing, and stands at its spot while he handles it"] = function(t)
+			for i = 0, math.floor(Loader.ROUND * 6 / STEP) do
+				local now = Loader.at(i * STEP)
 				if now.inHand and now.grip < 0.99 then
 					t.ok(now.held < 0.01, `half held at {i * STEP}`)
+				end
+				if now.inHand and now.held < 0.99 then
+					local off = now.place - Loader.SPOTS[now.spot]
+					t.ok(off.X > 1.9 and off.X < 2.2 and math.abs(off.Z) < 0.01, `out of reach at {i * STEP}`)
 				end
 			end
 		end,

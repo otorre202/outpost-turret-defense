@@ -18,12 +18,13 @@ DropActor.LATE = LATE
 local LIMITS = { Waist = { -35, 25 }, Neck = { -30, 30 }, Shoulder = { -60, 120 }, Elbow = { 0, 100 }, Wrist = { -20, 20 }, Hip = { -30, 95 }, Knee = { -115, 0 }, Ankle = { -25, 40 } }
 DropActor.LIMITS = LIMITS
 
-local function limit(joint: string, v: Vector3): Vector3
+function DropActor.limit(joint: string, v: Vector3): Vector3
 	local r = (LIMITS :: any)[joint:gsub("^Left", ""):gsub("^Right", "")]
 	return V(math.clamp(v.X, r[1], r[2]), v.Y, v.Z)
 end
 
-local function clip(keys: { { any } }, hits: { Hit }): Clip
+-- keys: { seconds, pose }; hits ring through the body.
+function DropActor.clip(keys: { { any } }, hits: { Hit }): Clip
 	local tracks: { [string]: Cine.Track } = {}
 	for _, j in JOINTS do
 		local own = {}
@@ -43,7 +44,7 @@ local function clip(keys: { { any } }, hits: { Hit }): Clip
 					v += kick * Cine.ring(s - late - h.at, h.hz, h.damping)
 				end
 			end
-			pose[j] = limit(j, v)
+			pose[j] = DropActor.limit(j, v)
 		end
 		return pose
 	end
@@ -59,7 +60,7 @@ local BRACE: Pose = { Waist = V(8, 0, 0), Neck = V(-4, 0, 0), LeftHip = V(87, 0,
 local B = table.freeze({ start = -6.5, plant = -5.16, over = -4.84, turn = -4.58, sat = -4.28, slam = -3.73, lock = -3.2, release = -2.85 })
 DropActor.BOARD = B
 
-local aboard = clip({
+local aboard = DropActor.clip({
 	{ B.start, {} },
 	{ B.plant - 0.2, {} },
 	{ B.plant, PLANT }, -- loads down and back before the climb
@@ -98,7 +99,7 @@ function DropActor.board(s: number): Pose
 			LeftElbow = V(72 - 14 * sin, 0, 0), RightElbow = V(72 + 14 * sin, 0, 0),
 		}
 		for _, j in JOINTS do
-			pose[j] = limit(j, pose[j]:Lerp(run[j] or Vector3.zero, k))
+			pose[j] = DropActor.limit(j, pose[j]:Lerp(run[j] or Vector3.zero, k))
 		end
 	end
 	return pose
@@ -118,7 +119,7 @@ function DropActor.sink(T: Beats): number
 end
 function DropActor.landing(T: Beats): Clip
 	local sink = DropActor.sink(T)
-	return clip({
+	return DropActor.clip({
 		{ T.jump - 0.15, LOAD },
 		{ T.jump, LOAD },
 		{ T.jump + (T.land - T.jump) * 0.42, LEAP },

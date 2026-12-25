@@ -1,7 +1,6 @@
 --!strict
--- Per-player PlasmaMG upgrades bought with points aboard the ship, saved in the
--- profile, and the turret's and the Guardian's from the Turret Workshop.
--- Mirrors <Stat>Level (DataService) and <Stat>Cost (here) as player attributes.
+-- Everything points buy aboard the ship: guns and their upgrades in the Armory, turrets, strikes and theirs in the Turret Workshop.
+-- Saved in the profile; DataService shows it to the client as player attributes.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -9,48 +8,38 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local UpgradeRules = require(Shared:WaitForChild("Rules"):WaitForChild("UpgradeRules"))
 local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
-local GunneryConfig = require(ReplicatedStorage:WaitForChild("GunneryConfig")) :: any
+local StrikeRules = require(Shared.Rules:WaitForChild("StrikeRules"))
+local GunRules = require(Shared.Rules:WaitForChild("GunRules"))
+local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local DropService = require(script.Parent:WaitForChild("DropService"))
 local LoadoutService = require(script.Parent:WaitForChild("LoadoutService"))
 
 local UpgradeService = { Priority = 40 }
 
-UpgradeService.costFor = UpgradeRules.costFor
-
-local function mirrorCosts(player: Player)
-	local d = DataService.get(player)
-	if not d then
-		return
-	end
-	for stat, info in UpgradeRules.STATS do
-		player:SetAttribute(info.costAttr, UpgradeRules.costFor(stat :: any, d.Weapons.PlasmaMG[stat]))
-	end
-end
-
-function UpgradeService.purchase(player: Player, stat: UpgradeRules.Stat): (boolean, string)
-	local d = DataService.get(player)
+function UpgradeService.purchaseGun(player: Player, id: string, stat: string): (boolean, string)
+	local gun, d = Arsenal.GUNS[id], DataService.get(player)
 	if not d then
 		return false, "Your save is still loading."
+	elseif not gun or not table.find(gun.lines, stat) then
+		return false, "There is no such upgrade."
+	elseif not GunRules.owns(d.Purchases, id) then
+		return false, "Buy the gun first."
 	end
-	local level = d.Weapons.PlasmaMG[stat]
-	local cost = UpgradeRules.costFor(stat, level)
-	local ok, msg = UpgradeRules.check(DropService.aboard(player), level, d.Points, cost)
+	local level = (d.Weapons[id] or {})[stat] or 0
+	local cost = GunRules.cost(level)
+	local ok, msg = UpgradeRules.check(DropService.aboard(player), level, d.Points, cost, GunRules.MAX)
 	if not ok then
 		return false, msg :: string
 	end
-	if not DataService.spend(player, cost) then
-		return false, "Not enough points."
-	end
 	DataService.update(player, function(data)
-		data.Weapons.PlasmaMG[stat] += 1
+		data.Points -= cost
+		data.Weapons[id] = data.Weapons[id] or {}
+		data.Weapons[id][stat] = level + 1
 		data.CareerPower += 1
 	end)
-	mirrorCosts(player)
-	if stat == "Ammo" then
-		LoadoutService.refill(player)
-	end
-	return true, `{stat} upgraded to level {level + 1}.`
+	LoadoutService.refill(player)
+	return true, `{gun.label} {stat} upgraded to level {level + 1}.`
 end
 
 function UpgradeService.purchaseTurret(player: Player, kind: string, stat: string): (boolean, string)
@@ -60,6 +49,8 @@ function UpgradeService.purchaseTurret(player: Player, kind: string, stat: strin
 		return false, "Your save is still loading."
 	elseif not shop or not shop.stats[stat] then
 		return false, "There is no such upgrade."
+	elseif kind == "LaserGun" and not d.Purchases.MG then
+		return false, "Buy the Twin MG first."
 	end
 	local level = d.Turrets[kind][stat]
 	local points, xenite = TurretRules.price(level, kind)
@@ -76,25 +67,53 @@ function UpgradeService.purchaseTurret(player: Player, kind: string, stat: strin
 	return true, `{shop.word} {stat} upgraded to level {level + 1}.`
 end
 
+-- A gun, a turret or an air strike, once and for good.
+function UpgradeService.unlock(player: Player, name: string): (boolean, string)
+	local d, strike, turret, gun = DataService.get(player), StrikeRules.KINDS[name], TurretRules.KINDS[name], Arsenal.GUNS[name]
+	local once = if turret then turret.price elseif gun then gun.price else nil
+	local price = if once then { points = once, xenite = 0 } else strike and strike.unlock
+	local key = if strike then name .. "Run" else name
+	if not d then
+		return false, "Your save is still loading."
+	elseif not price then
+		return false, "There is nothing to unlock."
+	end
+	local ok, msg = UpgradeRules.check(DropService.aboard(player), if d.Purchases[key] then 1 else 0, d.Points, price.points, 1, d.Xenite, price.xenite)
+	if not ok then
+		return false, msg :: string
+	end
+	DataService.update(player, function(data)
+		data.Points -= price.points
+		data.Xenite -= price.xenite
+		data.Purchases[key] = true
+	end)
+	if gun then
+		LoadoutService.pick(player, name) -- straight into your hands
+		return true, `The {gun.name} is yours.`
+	end
+	return true, `The {if turret then turret.title else strike.word:lower()} is yours. Call it down on the planet.`
+end
+
 local function setupPlayer(player: Player)
 	player:SetAttribute("Reloading", false)
-	mirrorCosts(player)
 end
 
 function UpgradeService:Start()
-	for stat, info in UpgradeRules.STATS do
-		Net.on(info.remote, {}, function(player)
-			local ok, msg = UpgradeService.purchase(player, stat :: any)
-			if not ok then
-				Net.fireClient(player, "UINotice", msg)
-			end
-		end, 4)
-	end
+	Net.on("UpgradeGun", { "string", "string" }, function(player, id, stat)
+		local ok, msg = UpgradeService.purchaseGun(player, id, stat)
+		if not ok then
+			Net.fireClient(player, "UINotice", msg)
+		end
+	end, 4)
 	Net.on("UpgradeTurret", { "string", "string" }, function(player, kind, stat)
 		local ok, msg = UpgradeService.purchaseTurret(player, kind, stat)
 		if not ok then
 			Net.fireClient(player, "UINotice", msg)
 		end
+	end, 4)
+	Net.on("Unlock", { "string" }, function(player, name)
+		local _, msg = UpgradeService.unlock(player, name)
+		Net.fireClient(player, "UINotice", msg)
 	end, 4)
 	DataService.onLoaded:Connect(setupPlayer)
 	for _, player in Players:GetPlayers() do

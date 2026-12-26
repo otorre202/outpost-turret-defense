@@ -11,6 +11,68 @@ return function(Shared: any)
 	end
 
 	return {
+		["the core comes before the first gunship or after the first tank, the assault last"] = function(t)
+			for i = 0, 20 do
+				local plan, E = RunRules.plan(i / 20, 1 - i / 20), RunRules.EVENTS
+				if plan.Core < 200 then
+					t.ok(plan.Core >= 30 and plan.Core + E.Core.seconds <= RunRules.THREAT_STEP, "clear of the gunship")
+				else
+					t.ok(plan.Core >= 2 * RunRules.THREAT_STEP + E.Armor.seconds and plan.Core + E.Core.seconds <= plan.Assault, "between tank and assault")
+				end
+				t.ok(plan.Assault > plan.Core)
+			end
+			local worth = 0
+			for _, name in { "Core", "Gunship", "Armor", "Assault" } do
+				t.ok(RunRules.EVENTS[name].points > worth, "the later, the richer")
+				worth = RunRules.EVENTS[name].points
+			end
+		end,
+		["marked kills pay once before expiry and only on extraction"] = function(t)
+			local r = run(0,0,0)
+			t.eq(RunRules.claim(r, "Gunship", 12, 13, 34, 35), false)
+			t.eq(RunRules.claim(r, "Gunship", 12, 12, 35, 35), false)
+			t.eq(RunRules.claim(r, "Gunship", 12, 12, 34, 35), true)
+			t.eq(RunRules.claim(r, "Gunship", 14, 14, 40, 55), false)
+			t.eq(RunRules.claim(r, "Armor", 15, 15, 69, 70), true)
+			t.eq(RunRules.preview(r, 4, 1.5), 200)
+			local p = RunRules.settle(r,"extracted",4,1.5)
+			t.eq(p.points, 200)
+			t.eq(p.xenite, 3)
+			t.eq(RunRules.settle(r,"lost",4,1), nil)
+		end,
+		["falling forfeits intercept cargo and settlement closes credit"] = function(t)
+			local r = run(100,0,100)
+			RunRules.claim(r, "Armor", 15, 15, 69, 70)
+			local p = RunRules.settle(r,"lost",4,1)
+			t.eq(p.points, 25)
+			t.eq(p.xenite, 0)
+			t.eq(RunRules.claim(r, "Gunship", 1, 1, 5, 10), false)
+		end,
+		["orders count only once and preview equals the bank"] = function(t)
+			local r = run(100, 0, 100)
+			for i = 1, 3 do RunRules.credit(r, "Trooper") end
+			t.eq(RunRules.preview(r, 2, 1), 140)
+			RunRules.credit(r, "Dropship")
+			RunRules.credit(r, "Dropship")
+			RunRules.credit(r, "Tank")
+			RunRules.credit(r, "Tank")
+			t.eq(RunRules.preview(r, 2, 1), 260)
+			local p = RunRules.settle(r, "extracted", 2, 1)
+			t.eq(p.points, 260)
+			t.eq(p.xenite, 1)
+			t.eq(p.xp, 100)
+			t.eq(RunRules.settle(r, "extracted", 2, 1), nil)
+		end,
+		["early intercept replaces infantry task and a loss forfeits orders"] = function(t)
+			local r = run(100, 0, 100)
+			RunRules.credit(r, "Dropship")
+			for i = 1, 8 do RunRules.credit(r, "Trooper") end
+			t.eq(RunRules.preview(r, 1, 1), 195)
+			RunRules.credit(r, "Tank")
+			local p = RunRules.settle(r, "lost", 3, 1)
+			t.eq(p.points, 25)
+			t.eq(p.xenite, 0)
+		end,
 		["suit armor absorbs once and passes through only excess damage"] = function(t)
 			local remaining, damage = RunRules.absorb(RunRules.SUIT_ARMOR, 9)
 			t.eq(remaining, 16)

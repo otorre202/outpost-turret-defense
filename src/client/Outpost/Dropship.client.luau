@@ -41,6 +41,7 @@ local function still(p: BasePart)
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
 end
 
+local mark = require(script.Parent:WaitForChild("InterceptMarker"))
 local function fly(folder: Instance)
 	local field, flight, born = Rules.read(folder)
 	if not field then
@@ -84,6 +85,7 @@ local function fly(folder: Instance)
 	heart.Name, heart.Size, heart.Transparency, heart.CastShadow = "Heart", Vector3.one, 1, false
 	still(heart)
 	heart.Parent = model
+	mark(folder, heart, 10)
 	local lamp = Instance.new("SpotLight")
 	lamp.Face, lamp.Angle, lamp.Range, lamp.Brightness, lamp.Color, lamp.Shadows = Enum.NormalId.Bottom, 100, 60, 0, Color3.fromRGB(255, 196, 170), #(folder.Parent :: Instance):GetChildren() == 1 -- one of them throws shadows
 	lamp.Parent = heart
@@ -172,7 +174,7 @@ local function fly(folder: Instance)
 			task.delay(0.25 * i + 0.2 * math.random(), blast, at + Vector3.new(math.random(-9, 9), 2, math.random(-9, 9)), 9, false, true)
 		end
 		for i = 1, 3 do
-			Burning.leave(at + CFrame.Angles(0, i * 2.1, 0).LookVector * 7, if i == 1 then 9 else 6, BURNS + i)
+			Burning.leave(at + CFrame.Angles(0, i * 2.1, 0).LookVector * 7, if i == 1 then 9 else 6, BURNS + i, i == 1)
 		end
 	end
 

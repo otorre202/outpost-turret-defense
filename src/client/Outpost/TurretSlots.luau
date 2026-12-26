@@ -35,17 +35,19 @@ local DISPLAY = Fonts.display()
 local BODY = Fonts.body(Enum.FontWeight.Bold)
 local ORDER = {
 	{ kind = "MG", word = "TWIN MG", key = Enum.KeyCode.T, pad = Enum.KeyCode.DPadLeft },
-	{ kind = "Mortar", word = "MORTAR", key = Enum.KeyCode.G, pad = Enum.KeyCode.DPadUp },
+	{ kind = "Mortar", word = "MORTAR", key = Enum.KeyCode.Y, pad = Enum.KeyCode.DPadUp },
 	{ kind = "Shield", word = "SHIELD", key = Enum.KeyCode.B, pad = Enum.KeyCode.DPadRight },
 	{ kind = "Sam", word = "SAM", key = Enum.KeyCode.H, pad = Enum.KeyCode.DPadDown },
-	{ kind = "Air", word = "GUARDIAN", key = Enum.KeyCode.J, pad = Enum.KeyCode.ButtonR3, wait = "AirWait" }, -- not a turret: it flies in by itself
-	{ kind = "Strafe", word = "STRAFE", key = Enum.KeyCode.K, pad = Enum.KeyCode.ButtonR1, wait = "StrafeWait" },
-	{ kind = "Bomb", word = "BOMBS", key = Enum.KeyCode.L, pad = Enum.KeyCode.ButtonR1, wait = "BombWait" }, -- the same button, held
+	{ kind = "Air", word = "GUARDIAN", key = Enum.KeyCode.J, pad = Enum.KeyCode.DPadLeft, wait = "AirWait", hold = true }, -- not a turret: it flies in by itself
+	{ kind = "Strafe", word = "STRAFE", key = Enum.KeyCode.K, pad = Enum.KeyCode.DPadUp, wait = "StrafeWait", hold = true },
+	{ kind = "Bomb", word = "BOMBS", key = Enum.KeyCode.L, pad = Enum.KeyCode.DPadRight, wait = "BombWait", hold = true },
 	{ kind = "Gadget", word = "", key = Enum.KeyCode.Q, pad = Enum.KeyCode.ButtonL1, wait = "GadgetWait" }, -- your class's own (ClassRules)
-} :: { { kind: string, word: string, key: Enum.KeyCode, pad: Enum.KeyCode, wait: string? } }
+} :: { { kind: string, word: string, key: Enum.KeyCode, pad: Enum.KeyCode, wait: string?, hold: boolean? } } -- hold: on a controller you hold the button; a tap is the turret that shares it
 
 TurretSlots.KEYS, TurretSlots.PADS = {} :: { [string]: Enum.KeyCode }, {} :: { [string]: Enum.KeyCode } -- for whoever tells you about them
+local shared: { [Enum.KeyCode]: boolean } = {}
 for _, it in ORDER do
+	shared[it.pad] = shared[it.pad] or it.hold == true
 	TurretSlots.KEYS[it.kind], TurretSlots.PADS[it.kind] = it.key, it.pad
 end
 
@@ -149,14 +151,15 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 		local picture: GuiObject
 		local ink: (color: Color3, clear: number) -> ()
 		if it.kind == "Gadget" then
-			local sign = H.icon("eye", 34, button, true) :: TextLabel
+			local sign = H.icon("eye", 40, button)
 			picture = sign
 			ink = function(color, clear)
-				sign.TextColor3, sign.TextTransparency = color, clear
+				sign.ImageColor3, sign.ImageTransparency = color, clear
 			end
 			local function mineNow()
 				local gadget = ShopRules.GADGETS[ClassRules.of(player).gadget]
-				sign.Text, word.Text = gadget.icon, gadget.word
+				HudIcons.show(sign, gadget.icon)
+				word.Text = gadget.word
 			end
 			player:GetAttributeChangedSignal("Class"):Connect(mineNow)
 			mineNow()
@@ -187,17 +190,16 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 			rounds[n] = r
 		end
 		H.shortcut(button, { key = it.key, gamepad = it.pad, hint = hint }, function()
-			local other = if it.kind == "Strafe" then "Bomb" elseif it.kind == "Bomb" then "Strafe" else nil
-			if other and H.inputMode() == "Gamepad" and not locked(other) then -- one button for both: a tap strafes, holding it bombs
+			if H.inputMode() == "Gamepad" and (shared[it.pad] or it.kind == "Gadget") then -- a tap or a hold? The gadget's button aims the EMP when held (Grenades.client)
 				local from, down = os.clock(), true
 				local up = UserInputService.InputEnded:Connect(function(input)
 					down = down and input.KeyCode ~= it.pad
 				end)
-				while down and os.clock() - from < PadRules.HOLD do
+				while down and os.clock() - from < (if it.kind == "Gadget" then PadRules.TAP else PadRules.HOLD) do
 					task.wait()
 				end
 				up:Disconnect()
-				if down ~= (it.kind == "Bomb") then
+				if down ~= (it.hold == true) then
 					return
 				end
 			end
@@ -225,8 +227,8 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 			ink(if standing then CYAN else PALE, if ready then 0 elseif standing then 0.15 else 0.72)
 			back.ImageColor3, back.ImageTransparency = color, if ready then 0.7 - 0.6 * flare elseif standing then 0.82 else 0.88
 			word.TextColor3 = if stowed then MUTED else PALE
-			local held = it.kind == "Bomb" and H.inputMode() == "Gamepad" and not stowed and not locked("Strafe") -- shares its button, so that has to stay readable
-			word.Text = if held then "HOLD" elseif it.kind == "Bomb" then it.word else word.Text
+			local held = it.hold and H.inputMode() == "Gamepad" and not stowed -- shares its button, so that has to stay readable
+			word.Text = if held then "HOLD" elseif it.hold then it.word else word.Text
 			local faded = if stowed or held then 0 else math.clamp(os.clock() - landed - NAMES, 0, 1) -- by then you know them: the drawing and its key are enough
 			word.TextTransparency = math.max(faded, if ready or standing then 0 else 0.4)
 			word.TextStrokeTransparency = math.max(faded, 0.5)

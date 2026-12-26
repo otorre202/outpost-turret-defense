@@ -1,7 +1,10 @@
 --!strict
 -- GunClient — first-person (R15) controller for whichever gun is in your hands (Arsenal; the server says which).
 --
---  * Locked first-person camera; the player walks freely.
+--  * Locked first-person camera; the player walks freely. X looks over your soldier's shoulder instead, Z over the other one
+--    (CameraRules; the switches Third, Left and Close in the save): the camera script still thinks it is first person, this only moves
+--    the picture, shows your body and aims the shot at what the crosshair is on. GunHold poses the soldier then.
+--    Local player attribute Shoulder: how far the picture is from your eyes, in the camera's space; nil in first person.
 --  * You see copies of the soldier's arms and of the gun (Shared.GunView), placed from the camera. The gun on your
 --    body is hidden on your own screen: it moves with physics and shakes against the view when you walk.
 --    Other players see your character hold the gun, posed by GunHold.client.
@@ -9,6 +12,8 @@
 --  * Fire: muzzle flash/sparks/light and the gun's own motion locally; the server ammo, cooldown, spread, projectile and
 --    damage. The crosshair opens by the same rule the server rolls the shot with (SpreadRules).
 --  * Right mouse aims; 1, 2 and 3 take the gun, the pistol and the launcher.
+--  * The local attribute Throwing: a grenade is in your left hand (Outpost/Grenades), so the gun waits beside it. Knifing (the server's):
+--    the camera is Outpost/Takedown's.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -24,10 +29,13 @@ local GunReload = require(RS:WaitForChild("GunReload"))
 local GunView = require(RS:WaitForChild("Shared"):WaitForChild("GunView"))
 local KitView = require(RS.Shared:WaitForChild("KitView"))
 local Net = require(RS.Shared:WaitForChild("Net"))
+local Fonts = require(RS.Shared:WaitForChild("Config"):WaitForChild("Fonts"))
 local Arsenal = require(RS.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local SpreadRules = require(RS.Shared:WaitForChild("Rules"):WaitForChild("SpreadRules"))
 local GunRules = require(RS.Shared.Rules:WaitForChild("GunRules"))
 local PadRules = require(RS.Shared.Rules:WaitForChild("PadRules"))
+local CameraRules = require(RS.Shared.Rules:WaitForChild("CameraRules"))
+local Shots = require(RS.Shared:WaitForChild("Shots"))
 local AmmoPanel = require(script.Parent:WaitForChild("Outpost"):WaitForChild("AmmoPanel"))
 local UIHelpers = require(RS:WaitForChild("UIHelpers"))
 local Remotes = RS:WaitForChild("Remotes")
@@ -48,6 +56,7 @@ local DRAW = 0.38 -- seconds for the next gun to come up
 -- running: the gun comes down across the chest. sliding: canted in, one-handed look
 local RUN_POSE = CFrame.new(-0.1, -0.16, 0.06) * CFrame.Angles(math.rad(-16), math.rad(34), math.rad(12))
 local SLIDE_POSE = CFrame.new(-0.05, -0.02, 0.03) * CFrame.Angles(math.rad(2), 0, math.rad(17))
+local THROW_POSE = CFrame.new(0.13, -0.17, 0.05) * CFrame.Angles(math.rad(-14), math.rad(-9), math.rad(-15)) -- one-handed, out of the way
 local UP_ENOUGH = 0.3 -- how far down the gun may still be when it fires
 -- ===== per-equip state =====
 type Equipped = {
@@ -128,16 +137,20 @@ lensRound.CornerRadius, lensRound.Parent = UDim.new(1, 0), lens
 lens.BackgroundColor3 = Color3.fromRGB(190, 250, 255)
 lensRing.Color, lensRing.Thickness, lensRing.Transparency, lensRing.Parent = Color3.fromRGB(0, 120, 160), 1, 1, lens
 lensGlow.Color, lensGlow.Transparency, lensGlow.BlurRadius, lensGlow.Offset, lensGlow.Spread, lensGlow.Parent = Color3.fromRGB(70, 225, 255), 1, UDim.new(0, 8), UDim2.new(), UDim2.fromOffset(3, 3), lens
-local function openCrosshair(cone: number, camera: Camera)
+local CLEAR, STOPPED = Color3.new(1, 1, 1), Color3.fromRGB(255, 175, 80)
+-- body: over the shoulder there are no sights to look through. blocked: something is in the way of the gun.
+local function openCrosshair(cone: number, camera: Camera, body: boolean, blocked: boolean)
+	local color = if blocked then STOPPED else CLEAR
+	for _, l in hairs do l.BackgroundColor3 = color end
 	local far = math.tan(math.rad(cone)) / math.tan(math.rad(camera.FieldOfView / 2)) * camera.ViewportSize.Y / 2
 	for way, l in hairs do
 		if way ~= Vector2.zero then
 			local at = way * (far + 6)
 			l.Position = UDim2.new(0.5, at.X, 0.5, at.Y)
-			l.BackgroundTransparency = math.clamp(aim * 1.6 - 0.4, 0, 1) -- on the sights the dot is enough
+			l.BackgroundTransparency = if body then 0 else math.clamp(aim * 1.6 - 0.4, 0, 1) -- on the sights the dot is enough
 		end
 	end
-	local lit = if gun.hold and gun.hold.dot then math.clamp((aim - 0.7) / 0.25, 0, 1) else 0
+	local lit = if gun.hold and gun.hold.dot and not body then math.clamp((aim - 0.7) / 0.25, 0, 1) else 0
 	local wide = math.max(6, math.round(camera.ViewportSize.Y * 0.0095))
 	lens.Size = UDim2.fromOffset(wide, wide)
 	lens.BackgroundTransparency, lensRing.Transparency, lensGlow.Transparency = 1 - lit, 1 - 0.6 * lit, 1 - 0.75 * lit
@@ -185,10 +198,11 @@ local reloadButton: TextButton? = nil
 local lowButton: TextButton? = nil
 local aimButton: TextButton? = nil
 local swapButton: TextButton? = nil
+local throwButtons: { TextButton } = {}
 local firing = false
 
 local function isAiming(): boolean
-	return player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Mortar") and not player:GetAttribute("Menu")
+	return player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Mortar") and not player:GetAttribute("Menu") and not player:GetAttribute("Knifing")
 end
 
 local function ammo(): number return (player:GetAttribute("CurrentAmmo") :: number?) or 0 end
@@ -257,8 +271,8 @@ if UserInputService.TouchEnabled then
 		round.CornerRadius, round.Parent = UDim.new(1, 0), b
 		local rim = Instance.new("UIStroke")
 		rim.Color, rim.Thickness, rim.Transparency, rim.ApplyStrokeMode, rim.Parent = color, 2, 0.15, Enum.ApplyStrokeMode.Border, b
-		local glyph = UIHelpers.icon(icon, 30, b, true)
-		glyph.TextColor3, glyph.AnchorPoint, glyph.Position = color, Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+		local glyph = UIHelpers.icon(icon, 34, b)
+		glyph.ImageColor3, glyph.AnchorPoint, glyph.Position = color, Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
 		b.Parent = gunGui
 		return b
 	end
@@ -274,7 +288,13 @@ if UserInputService.TouchEnabled then
 	rb.Size = UDim2.fromOffset(56, 56)
 	rb.Activated:Connect(doReload)
 	reloadButton = rb
-	local lb = thumbButton("LowButton", "person-crouching", FRIENDLY) -- crouch, or slide out of a run
+	local lb = thumbButton("LowButton", "person-crouching", FRIENDLY) -- a slide while you move, a crouch while you don't: it says which
+	local word = Instance.new("TextLabel")
+	word.Name, word.BackgroundTransparency, word.FontFace, word.TextColor3 = "Word", 1, Fonts.display(), FRIENDLY
+	word.AnchorPoint, word.Position, word.Size, word.TextScaled, word.Parent = Vector2.new(0.5, 1), UDim2.fromScale(0.5, 0.9), UDim2.fromScale(0.8, 0.22), true, lb
+	local function say() word.Text = if player:GetAttribute("Dashes") then "SLIDE" else "CROUCH" end
+	player:GetAttributeChangedSignal("Dashes"):Connect(say)
+	say()
 	lb.Size = UDim2.fromOffset(56, 56)
 	lb.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch then player:SetAttribute("LowAsked", os.clock()) end
@@ -288,12 +308,20 @@ if UserInputService.TouchEnabled then
 	local sb = thumbButton("SwapButton", "two-arrows-left-right", FRIENDLY)
 	sb.Activated:Connect(takeNext)
 	swapButton = sb
+	for _, it in { { "PlasmaButton", "Plasma", FRIENDLY }, { "EmpButton", "Emp", Color3.fromRGB(165, 135, 255) }, { "KnifeButton", "Knife", HEAT } } :: { any } do -- Outpost/Grenades and Outpost/Takedown listen to them
+		local b = thumbButton(it[1], it[2], it[3])
+		b.Size, b.Visible = UDim2.fromOffset(56, 56), false
+		if it[1] ~= "KnifeButton" then
+			table.insert(throwButtons, b)
+		end
+	end
 	-- TouchLayout.client puts them, and the ammo plate, in their places
 end
 
 local function applyInputMode()
 	local aiming = isAiming()
-	local armed = aiming and not player:GetAttribute("Placing") -- placing a turret keeps the camera but not the trigger
+	local free = aiming and not player:GetAttribute("Placing") -- placing a turret keeps the camera but not the trigger
+	local armed = free and not player:GetAttribute("Throwing")
 	unlockButton.Visible = not aiming and (player:GetAttribute("Aboard") == false or player:GetAttribute("Dropping") == true)
 	crosshair.Visible = aiming
 	panel.frame.Visible = not player:GetAttribute("Dropping") and not player:GetAttribute("Placing") and not player:GetAttribute("Mortar")
@@ -302,9 +330,10 @@ local function applyInputMode()
 	if lowButton then lowButton.Visible = armed end
 	if aimButton then aimButton.Visible = armed end
 	if swapButton then swapButton.Visible = armed end
+	for _, b in throwButtons do b.Visible = free end
 	if not armed then firing, sighting = false, false end
 end
-for _, name in { "Aboard", "Dropping", "Placing", "Mortar", "Menu" } do
+for _, name in { "Aboard", "Dropping", "Placing", "Mortar", "Menu", "Throwing", "Knifing" } do
 	player:GetAttributeChangedSignal(name):Connect(applyInputMode)
 end
 applyInputMode()
@@ -334,7 +363,7 @@ local lastClock = os.clock()
 local lastView: CFrame? = nil
 local turn = Vector2.zero -- how fast you are looking around, smoothed
 local stride, gait = 0, 0
-local lowered, canted = 0, 0 -- how far into RUN_POSE and SLIDE_POSE
+local lowered, canted, aside = 0, 0, 0 -- how far into RUN_POSE, SLIDE_POSE and THROW_POSE
 
 player:GetAttributeChangedSignal("Reloading"):Connect(function()
 	if reloading() and not reloadActive then
@@ -385,6 +414,7 @@ local function carry(camera: CFrame, humanoid: Humanoid?, dt: number, now: numbe
 	local pace = player:GetAttribute("Pace")
 	lowered += ((if pace == "run" and not reloadActive then 1 else 0) - lowered) * (1 - math.exp(-(if pace == "run" then 9 else 15) * dt))
 	canted += ((if pace == "slide" then 1 else 0) - canted) * (1 - math.exp(-14 * dt))
+	aside += ((if player:GetAttribute("Throwing") then 1 else 0) - aside) * (1 - math.exp(-15 * dt))
 	if pace == "slide" then speed = 0 end
 	stride = (stride + speed * dt * 0.63) % (2 * math.pi)
 	gait += (speed / 20 - gait) * (1 - math.exp(-10 * dt))
@@ -393,18 +423,21 @@ local function carry(camera: CFrame, humanoid: Humanoid?, dt: number, now: numbe
 	local lift = 0.009 * math.sin(now * 1.9) + 0.023 * math.sin(2 * stride - 0.6) * gait
 	drawing = math.max(0, drawing - dt / DRAW)
 	local down = drawing * drawing * (3 - 2 * drawing)
-	return CFrame.new(0, -0.75 * down, 0.1 * down) * CFrame.Angles(-0.7 * down, 0, 0.2 * down) * CFrame.identity:Lerp(RUN_POSE, lowered) * CFrame.identity:Lerp(SLIDE_POSE, canted) * CFrame.new(Vector3.new(walk * 0.03, lift, 0) * scale)
+	return CFrame.new(0, -0.75 * down, 0.1 * down) * CFrame.Angles(-0.7 * down, 0, 0.2 * down) * CFrame.identity:Lerp(RUN_POSE, lowered) * CFrame.identity:Lerp(SLIDE_POSE, canted) * CFrame.identity:Lerp(THROW_POSE, aside) * CFrame.new(Vector3.new(walk * 0.03, lift, 0) * scale)
 		* CFrame.Angles(-turn.X * 0.006 * scale, -turn.Y * 0.007 * scale, (walk * 0.014 - turn.Y * 0.008) * scale)
 end
 
 local function playMuzzleEffects()
 	local e = equipped
 	if not e then return end
-	local share = math.min(3 / gun.rate, 1) * (1 - 0.7 * aim) -- a fast gun, or one at your eye, must not blind you
-	if e.flash then e.flash:Emit(math.ceil(6 * share)) end
-	if e.smoke then e.smoke:Emit(math.floor(4 * share + 0.3)) end
-	if e.sparks then e.sparks:Emit(math.ceil(8 * share)) end
-	local light = e.flashLight
+	local body = player:GetAttribute("Shoulder") ~= nil
+	local held = if body then e.tool:FindFirstChild("Muzzle", true) else nil
+	local function fx(name: string, own: Instance?): any return if held then held:FindFirstChild(name) else own end
+	local flash, smoke, sparks, light = fx("Flash", e.flash), fx("Smoke", e.smoke), fx("PlasmaSparks", e.sparks), fx("FlashLight", e.flashLight)
+	local share = math.min(3 / gun.rate, 1) * (if body then 1 else 1 - 0.7 * aim) -- a fast gun, or one at your eye, must not blind you
+	if flash then flash:Emit(math.ceil(6 * share)) end
+	if smoke then smoke:Emit(math.floor(4 * share + 0.3)) end
+	if sparks then sparks:Emit(math.ceil(8 * share)) end
 	if light then
 		light.Brightness = 7
 		task.delay(0.05, function() light.Brightness = 0 end)
@@ -415,6 +448,83 @@ local function playMuzzleEffects()
 	shots += 1
 end
 
+-- ===== over the shoulder =====
+local EYE = Vector3.new(0, 0.68, 0) -- a shot leaves from there (OutpostGunnery)
+local over = 0 -- 0: your own eyes, 1: over the shoulder
+local side = 1 -- 1 right, -1 left, and in between while it changes
+local away = 0 -- how far back it is now: in at once, out in its own time
+local bodyParts: { any }, undressed: { [any]: boolean }, listAt = {}, {}, -math.huge
+
+local function eyes(): Vector3?
+	local head = player.Character and player.Character:FindFirstChild("Head")
+	return if head and head:IsA("BasePart") then head.Position + EYE else nil
+end
+
+-- what neither the camera nor the crosshair stops at
+local function throughMe(): { Instance }
+	local list = { Workspace.CurrentCamera :: Instance }
+	for _, p in Players:GetPlayers() do
+		if p.Character then table.insert(list, p.Character) end
+	end
+	return list
+end
+
+-- see: how much of your soldier and its gun you see. Every frame: the camera script hides them again each time.
+local function showBody(e: Equipped, see: number)
+	if os.clock() > listAt then -- again soon: another gun, a new helmet
+		listAt = os.clock() + 0.25
+		table.clear(bodyParts)
+		table.clear(undressed)
+		local character = e.tool.Parent
+		local kit = e.tool:FindFirstChild("Kit")
+		for _, d in if character then character:GetDescendants() else {} do
+			if d:IsA("BasePart") or d:IsA("Decal") then
+				table.insert(bodyParts, d)
+				undressed[d] = kit ~= nil and d.Parent == e.tool and d.Name:find("_Tideline") ~= nil -- HeldGun shows another gun in its place
+			end
+		end
+	end
+	for _, d in bodyParts do
+		d.LocalTransparencyModifier = if undressed[d] then 1 else 1 - see
+	end
+end
+
+-- Moves the camera from your eyes to the shoulder, short of any wall: first to the side, then back.
+local function shoulder(camera: Camera, dt: number)
+	local from = camera.CFrame
+	local want = CameraRules.offset(aim, false) * over
+	side += ((if player:GetAttribute("LookLeft") == true then -1 else 1) - side) * (1 - math.exp(-12 * dt))
+	local params = Shots.params(throughMe())
+	params:AddToFilter(Workspace:WaitForChild("ActiveRobots"))
+	local function free(at: Vector3, way: Vector3): number
+		if way.Magnitude < 0.01 then return 0 end
+		local hit = Workspace:Spherecast(at, CameraRules.WIDE, way.Unit * (way.Magnitude + CameraRules.GAP), params)
+		return CameraRules.reach(way.Magnitude, if hit then hit.Distance else nil)
+	end
+	local out = Vector3.new(want.X * side, want.Y, 0)
+	local shift = if out.Magnitude > 0.01 then out.Unit * free(from.Position, from:VectorToWorldSpace(out)) else Vector3.zero
+	local tight = 1 - math.min(1, math.abs(shift.X) / math.max(0.01, math.abs(out.X)))
+	shift += Vector3.new(0, free(from * shift, from.UpVector * CameraRules.OVER * tight * over), 0) -- a wall beside you: look over your head instead of through it
+	local room = free(from * shift, from.LookVector * -want.Z)
+	away = if room < away then room else away + (room - away) * (1 - math.exp(-10 * dt))
+	shift += Vector3.new(0, 0, away)
+	player:SetAttribute("Shoulder", shift)
+	camera.CFrame = from * CFrame.new(shift)
+end
+
+-- Where the crosshair is, and whether the gun can get there from your eyes.
+local function mark(camera: Camera): (Vector3, boolean)
+	local from, look = camera.CFrame.Position, camera.CFrame.LookVector
+	local eye = eyes() or from
+	local params = Shots.params(throughMe())
+	local start = from + look * math.max(0, (eye - from):Dot(look)) -- nothing beside or behind you counts
+	local hit = Workspace:Raycast(start, look * 600, params)
+	local at = if hit then hit.Position else start + look * 600
+	local way = at - eye
+	local first = if hit then Workspace:Raycast(eye, way, params) else nil
+	return at, CameraRules.blocked(way.Magnitude, if first then first.Distance else nil)
+end
+
 -- ===== per-frame: after the camera, before render =====
 local hiddenForDrop = false -- ammo UI hidden by the capsule drop, shown again once landed
 local function onRender()
@@ -422,10 +532,16 @@ local function onRender()
 	local camera = Workspace.CurrentCamera
 	if not (e and camera) then return end
 	-- in the capsule drop and over a mortar the camera isn't your eyes: keep the gun and arms out of shot
-	if player:GetAttribute("Dropping") or player:GetAttribute("Mortar") then
+	if player:GetAttribute("Dropping") or player:GetAttribute("Mortar") or player:GetAttribute("Knifing") or player:GetAttribute("Watching") then
 		gunGui.Enabled = false
 		hiddenForDrop = true
 		e.view.model.Parent = nil
+		if player:GetAttribute("Knifing") then
+			showBody(e, 1)
+		elseif player:GetAttribute("Dropping") and player:GetAttribute("Shoulder") then
+			player:SetAttribute("Shoulder", nil)
+			showBody(e, 0)
+		end
 		lastView = nil
 		if aim > 0 then -- the zoom goes with the gun
 			aim = 0
@@ -436,6 +552,7 @@ local function onRender()
 	end
 	if hiddenForDrop then
 		hiddenForDrop = false
+		if not player:GetAttribute("Shoulder") then showBody(e, 0) end
 		gunGui.Enabled = true
 	end
 	local now = os.clock()
@@ -447,6 +564,21 @@ local function onRender()
 	if (player:GetAttribute("Aiming") == true) ~= eye then player:SetAttribute("Aiming", eye) end -- it ends a run and slows your walk (Movement)
 	player:SetAttribute("Zoom", 1 + (gun.zoom - 1) * aim)
 	UserInputService.MouseDeltaSensitivity = 1 + (gun.zoom - 1) * aim -- as far on the screen as without the zoom
+	local third = player:GetAttribute("LookThird") == true and not (eye and player:GetAttribute("LookClose") == true)
+	over += ((if third then 1 else 0) - over) * (if GuiService.ReducedMotionEnabled then 1 else 1 - math.exp(-14 * dt))
+	if math.abs(over - (if third then 1 else 0)) < 0.01 then over = if third then 1 else 0 end
+	local body, blocked = over > 0, false
+	local straight = camera.CFrame -- from your eyes
+	if body then
+		shoulder(camera, dt)
+		local _, stopped = mark(camera)
+		blocked = stopped
+		showBody(e, CameraRules.seen((camera.CFrame.Position - straight.Position).Magnitude))
+	elseif player:GetAttribute("Shoulder") then
+		player:SetAttribute("Shoulder", nil)
+		away = 0
+		showBody(e, 0) -- the gun stays hidden, the camera script sees to the rest
+	end
 	local view = camera.CFrame * carry(camera.CFrame, e.humanoid, dt, now)
 	local aboard = player:GetAttribute("Aboard") == true
 	if aboard then
@@ -454,7 +586,7 @@ local function onRender()
 	end
 	local root = e.humanoid and e.humanoid.RootPart
 	local speed = if root then (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude else 0
-	openCrosshair(SpreadRules.cone(bloom, now, GunRules.spread(player, gunId), aim, speed, player:GetAttribute("Pace") == "crouch"), camera)
+	openCrosshair(SpreadRules.cone(bloom, now, GunRules.spread(player, gunId), aim, speed, player:GetAttribute("Pace") == "crouch"), camera, body, blocked and isAiming())
 
 	-- camera recoil kick: an additive offset the camera module overwrites next
 	-- frame, so it recovers on its own as recoilPitch decays
@@ -466,7 +598,10 @@ local function onRender()
 	end
 
 	e.view.pose(view, { since = now - shotTime, shots = shots, reload = stepReload(), aim = aim, dim = if aboard then CABIN_DIM else 0 })
-	e.view.model.Parent = camera
+	for _, p in e.view.model:GetChildren() do -- the hand that has the grenade is not on the gun
+		if p:IsA("BasePart") and p.Name:find("_Left$") then p.LocalTransparencyModifier = if player:GetAttribute("Throwing") then 1 else 0 end
+	end
+	e.view.model.Parent = if body then nil else camera
 end
 
 -- ===== firing =====
@@ -481,14 +616,26 @@ local function tryFireOnce()
 	end
 	playMuzzleEffects()
 	SpreadRules.shot(bloom, os.clock(), GunRules.spread(player, gunId), aim > 0.6)
-	FireGun:FireServer(camera.CFrame.LookVector, aim > 0.6)
+	local way = camera.CFrame.LookVector
+	local eye = eyes()
+	if eye and player:GetAttribute("Shoulder") then way = (mark(camera) - eye).Unit end
+	FireGun:FireServer(way, aim > 0.6)
 	if not gun.auto then firing = false end -- one pull, one shot
 	if maxAmmo() == 1 then task.delay(0.55, doReload) end -- a launcher takes its next cell by itself
 end
 
+local function flip(name: string)
+	local on = player:GetAttribute("Look" .. name) ~= true
+	player:SetAttribute("Look" .. name, on)
+	Net.fire("SaveLook", name, on)
+end
+
 local swapping = 0
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed or not equipped or not isAiming() or player:GetAttribute("Placing") then return end
+	if equipped and not gameProcessed and not (player:GetAttribute("Dropping") or player:GetAttribute("Menu") or player:GetAttribute("Mortar")) then
+		if input.KeyCode == Enum.KeyCode.X then flip("Third") elseif input.KeyCode == Enum.KeyCode.Z then flip("Left") end
+	end
+	if gameProcessed or not equipped or not isAiming() or player:GetAttribute("Placing") or player:GetAttribute("Throwing") then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		firing = true
 	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
@@ -515,7 +662,7 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 RunService.Heartbeat:Connect(function()
-	local pulled = firing and equipped ~= nil and isAiming() and not player:GetAttribute("Reviving") -- not with your hands full
+	local pulled = firing and equipped ~= nil and isAiming() and not player:GetAttribute("Reviving") and not player:GetAttribute("Throwing") -- not with your hands full
 	if (player:GetAttribute("Trigger") == true) ~= pulled then player:SetAttribute("Trigger", pulled) end
 	if not pulled or lowered > UP_ENOUGH or drawing > UP_ENOUGH then return end -- it ends a run (Movement); the gun has to come up first
 	local now = time()
@@ -606,6 +753,7 @@ local function onEquip(tool: Tool, character: Model)
 	if humanoid then
 		humanoid.CameraOffset = FPS_CAMERA_OFFSET
 	end
+	over, away, listAt = 0, 0, -math.huge
 	local e: Equipped = { tool = tool, root = root, humanoid = humanoid, view = view }
 	useView(e, view)
 	equipped = e
@@ -625,6 +773,7 @@ local function onUnequip()
 	equipped = nil
 	firing, sighting, aim = false, false, 0
 	player:SetAttribute("Aiming", false)
+	player:SetAttribute("Shoulder", nil)
 	player:SetAttribute("Zoom", 1)
 	UserInputService.MouseDeltaSensitivity = 1
 	gunGui.Enabled = false

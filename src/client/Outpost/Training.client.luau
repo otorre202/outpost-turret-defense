@@ -67,7 +67,6 @@ dialog = H.dialog(panel, {
 	onOpen = function()
 		dimGui.Enabled = true
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-		UserInputService.MouseIconEnabled = true
 	end,
 	onClose = function()
 		dimGui.Enabled = false

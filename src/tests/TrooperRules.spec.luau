@@ -6,6 +6,15 @@ return function(Shared: any)
 		return ((p - prey) * Vector3.new(1, 0, 1)).Magnitude
 	end
 	return {
+		["heavy or head hit interrupts a standard burst with cooldown"] = function(t)
+			t.eq(Rules.interrupt(true,false,false,"head",0.1,3), true)
+			t.eq(Rules.interrupt(true,false,false,"body",0.25,3), true)
+			t.eq(Rules.interrupt(true,false,false,"body",0.1,3), false)
+			t.eq(Rules.interrupt(true,false,false,"head",0.4,0.3), false)
+			t.eq(Rules.interrupt(false,false,false,"head",0.4,3), false)
+			t.eq(Rules.interrupt(true,true,false,"head",0.4,3), false)
+			t.eq(Rules.interrupt(true,false,true,"head",0.4,3), false)
+		end,
 		["it closes in between bursts, and stops at its ring"] = function(t)
 			t.near(away(Rules.step(prey + Vector3.new(0, 0, 50), prey, 0)), 50 - Rules.ADVANCE, 1e-3)
 			t.near(away(Rules.step(prey + Vector3.new(0, 0, 20), prey, 0)), Rules.RING, 1e-3)

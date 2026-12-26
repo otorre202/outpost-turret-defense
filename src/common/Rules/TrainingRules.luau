@@ -37,6 +37,11 @@ function TrainingRules.name(s: State): string
 	return if step then step.name else "offer"
 end
 
+-- Equipment follows the individual even when the server is running a normal encounter.
+function TrainingRules.loan(step: string?): string?
+	return if step and step ~= "offer" then "MG" else nil
+end
+
 -- Down on the planet, or on the way.
 function TrainingRules.below(s: State): boolean
 	return s.step >= SHOOT and not TrainingRules.done(s)
@@ -60,7 +65,7 @@ function TrainingRules.event(s: State, what: string): boolean
 			to(s, 1)
 		end
 		return what == "start"
-	elseif what == "back" then -- home without the craft: that part again
+	elseif what == "back" or (what == "home" and s.step < #TrainingRules.STEPS) then -- home without the craft: that part again
 		local was = TrainingRules.below(s)
 		if was then
 			s.placed = false

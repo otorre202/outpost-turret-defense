@@ -76,14 +76,17 @@ local marking: RBXScriptConnection? = nil
 local function mark(dt: number)
 	local open = typeof(state:GetAttribute("PickupAt")) == "Vector3"
 	level = math.clamp(level + (if open then dt else -dt), 0, 1)
-	smoke.Rate, spit.Rate, glow.Brightness = if open then 9 else 0, if open then 30 else 0, 2.2 * level * (0.85 + 0.15 * math.noise(os.clock() * 9))
-	ring.fade(0.7 * level * (1 + 0.2 * math.sin(os.clock() * 3)))
 	local camera = Workspace.CurrentCamera
-	sign.Enabled = open and player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and camera ~= nil and (camera.CFrame.Position - zone.Position).Magnitude > 34 -- closer, you see it
+	local distance = if camera then (camera.CFrame.Position - zone.Position).Magnitude else math.huge
+	local visibility = math.clamp((distance - 9) / 25, 0.08, 1)
+	smoke.LocalTransparencyModifier, spit.LocalTransparencyModifier = 1 - visibility, 1 - visibility
+	smoke.Rate, spit.Rate, glow.Brightness = if open then 9 else 0, if open then 30 else 0, 2.2 * visibility * level * (0.85 + 0.15 * math.noise(os.clock() * 9))
+	ring.fade(0.7 * level * (1 + 0.2 * math.sin(os.clock() * 3)))
+	sign.Enabled = open and player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and camera ~= nil and distance > 15
 	if camera and sign.Enabled then
 		local at = Marker.place(camera:WorldToViewportPoint(zone.Position + V(0, 9, 0)), camera.ViewportSize, Vector2.new(110, 70))
 		words.Position = UDim2.fromOffset(at.X, at.Y)
-		words.Text = string.format("RIDE HOME  %d m", math.floor((camera.CFrame.Position - zone.Position).Magnitude * 0.28 + 0.5)) -- a stud is 0.28 m
+		words.Text = string.format("RIDE HOME  %d m", math.floor(distance * 0.28 + 0.5)) -- a stud is 0.28 m
 	end
 	if level == 0 and not open and marking then
 		marking:Disconnect()
@@ -267,6 +270,14 @@ local function add(folder: Instance)
 	local look = GuardianLook(nil)
 	local model = look.model
 	model.Name = "FerryLook"
+	-- Only the local camera can walk under the keel. Cache panels once per arrival.
+	local hull: { BasePart } = {}
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") and part.Transparency < 1 then
+			table.insert(hull, part)
+		end
+	end
+	local fading = false
 
 	-- its seats, and who is in them
 	local seats: { BasePart } = {}
@@ -348,11 +359,22 @@ local function add(folder: Instance)
 			r.dummy.root.CFrame = ship * Rules.soldier(t - r.since, r.seat)
 			Dummy.pose(r.dummy.joints, Rules.pose(t - r.since, w, r.seat))
 		end
+		local camera = Workspace.CurrentCamera
+		local eye = if camera then camera.CFrame.Position else ship.Position
+		local under = camera ~= nil and not film[1] and not far and (eye - ship.Position).Magnitude < 22
+		if under or fading then
+			for _, panel in hull do
+				local d = panel.CFrame:PointToObjectSpace(eye):Abs() - panel.Size * 0.5
+				local gap = math.max(d.X, d.Y, d.Z)
+				panel.LocalTransparencyModifier = if under then 0.92 * math.clamp(1 - gap / 3, 0, 1) else 0
+			end
+			fading = under
+		end
 		local up = ship.Position.Y - spot.Y
 		local near = math.clamp(1 - up / WASH_FROM, 0, 1)
 		floor.CFrame = CFrame.new(ship.X, spot.Y + 0.6, ship.Z) * turn(0, 0, 0)
 		wash.Rate = (if low then 10 else 22) * near * (if w > 0 then 1.6 else 1)
-		lamp.Brightness = 5 * near
+		lamp.Brightness = (if under then 1.6 else 5) * near
 		jolt(0.12 * near + 0.03, ship.Position, 90)
 		once("over", "GuardianPass", Rules.COMES - Rules.FLIES * 0.62, t)
 		if leaves then

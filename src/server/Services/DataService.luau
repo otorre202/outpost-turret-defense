@@ -63,9 +63,9 @@ local function mirror(player: Player)
 		player:SetAttribute("Owns" .. name, d.Purchases[name] == true)
 	end
 	player:SetAttribute("Class", if ClassRules.CLASSES[d.Class] then d.Class else ClassRules.START)
-	player:SetAttribute("LookBlur", d.Look.Blur)
-	player:SetAttribute("LookMarks", d.Look.Marks)
-	player:SetAttribute("LookMusic", d.Look.Music)
+	for name, on in d.Look do
+		player:SetAttribute("Look" .. name, on)
+	end
 	for _, name in TouchRules.NAMES do
 		local at = d.Touch[name]
 		player:SetAttribute("Touch" .. name, if at then Vector3.new(at[1], at[2], at[3] or 1) else nil)

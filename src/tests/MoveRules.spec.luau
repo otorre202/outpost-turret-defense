@@ -65,6 +65,31 @@ return function(Shared: any)
 			go(m, Rules.SLIDE_TIME, { run = true })
 			t.eq(m.stance, "run")
 		end,
+		["a phone's button slides from a walk too, ahead or aside, even with the gun up"] = function(t)
+			for _, way in { AHEAD, Vector3.xAxis, (AHEAD + Vector3.xAxis).Unit, AHEAD * 0.7 } do
+				local m = Rules.new()
+				go(m, 0.3, { move = way, aim = true })
+				go(m, 1 / 60, { move = way, aim = true, trigger = true, low = true, dash = true })
+				t.eq(m.stance, "slide")
+				t.near((m.dir - way.Unit).Magnitude, 0, 1e-5)
+			end
+		end,
+		["it crouches when you stand, creep or back off"] = function(t)
+			for _, way in { Vector3.zero, AHEAD * 0.3, -AHEAD } do
+				local m = Rules.new()
+				go(m, 1 / 60, { move = way, low = true, dash = true })
+				t.eq(m.stance, "crouch")
+			end
+		end,
+		["a phone's button can't chain slides, and mashing it doesn't crouch you"] = function(t)
+			local m, slid = Rules.new(), 0
+			for _ = 1, 600 do
+				go(m, 1 / 60, { low = true, dash = true })
+				t.ok(m.stance ~= "crouch")
+				slid += if m.stance == "slide" then 1 else 0
+			end
+			t.ok(slid / 600 < 0.65, `share of time sliding {slid / 600}`)
+		end,
 		["you cannot chain slides without running in between"] = function(t)
 			local m = Rules.new()
 			go(m, 0.5, { run = true })

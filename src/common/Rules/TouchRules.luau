@@ -7,12 +7,13 @@ local TouchRules = {}
 export type Spot = { center: Vector2, size: number } -- pixels
 export type Saved = { [string]: { number } } -- name -> { x, y, times the usual size }, only the changed ones; Fade -> { 0 to FADE }
 
-TouchRules.NAMES = { "Fire", "Aim", "Reload", "Low", "Swap", "Jump", "Calls" }
+TouchRules.NAMES = { "Fire", "Aim", "Reload", "Low", "Swap", "Jump", "Calls", "Plasma", "Emp", "Knife" }
 TouchRules.LEAST, TouchRules.MOST, TouchRules.STEP = 0.7, 2, 0.1 -- times the usual size, and one press of + or -
 TouchRules.FADE, TouchRules.FADE_STEP = 0.8, 0.1 -- how see-through the buttons can get
 local SMALL, GAP = 56, 12
 
--- jump: the middle and size of Roblox's own jump button. Fire sits beside it with Aim and Reload above; over jump, crouch and the next gun.
+-- jump: the middle and size of Roblox's own jump button. Fire sits beside it with Aim and Reload above; over jump, crouch and the next gun;
+-- the grenades left of Aim and Reload, and the knife over them all: that one only comes up next to an enemy.
 function TouchRules.usual(jump: Vector2, size: number): { [string]: Spot }
 	local fire = math.clamp(math.floor(size * 1.15), 72, 110)
 	local bottom = jump.Y + size / 2
@@ -24,6 +25,9 @@ function TouchRules.usual(jump: Vector2, size: number): { [string]: Spot }
 		Reload = { center = Vector2.new(fireAt.X, bottom - fire - 10 - SMALL * 1.5 - GAP), size = SMALL },
 		Low = { center = Vector2.new(jump.X, jump.Y - size / 2 - GAP - SMALL / 2), size = SMALL },
 		Swap = { center = Vector2.new(jump.X, jump.Y - size / 2 - GAP * 2 - SMALL * 1.5), size = SMALL },
+		Plasma = { center = Vector2.new(fireAt.X - SMALL - GAP, bottom - fire - 10 - SMALL / 2), size = SMALL },
+		Emp = { center = Vector2.new(fireAt.X - SMALL - GAP, bottom - fire - 10 - SMALL * 1.5 - GAP), size = SMALL },
+		Knife = { center = Vector2.new(fireAt.X, bottom - fire - 10 - SMALL * 2.5 - GAP * 2), size = SMALL },
 	}
 end
 
@@ -31,6 +35,40 @@ end
 function TouchRules.inside(center: Vector2, size: number | Vector2, screen: Vector2): Vector2
 	local half = (if typeof(size) == "Vector2" then size else Vector2.one * (size :: number)) / 2
 	return Vector2.new(math.clamp(center.X, half.X, math.max(half.X, screen.X - half.X)), math.clamp(center.Y, half.Y, math.max(half.Y, screen.Y - half.Y)))
+end
+
+-- The nearest place to `center` for a round button of this size that covers no other button (round too) and no panel. None: where it was.
+-- For the buttons that came later than somebody's own layout.
+function TouchRules.free(center: Vector2, size: number, buttons: { Spot }, panels: { Rect }, screen: Vector2): Vector2
+	local function clear(at: Vector2): boolean
+		if TouchRules.inside(at, size, screen) ~= at then
+			return false
+		end
+		for _, b in buttons do
+			if (b.center - at).Magnitude < (b.size + size) / 2 + 3 then
+				return false
+			end
+		end
+		for _, p in panels do
+			if at.X + size / 2 > p.Min.X and at.X - size / 2 < p.Max.X and at.Y + size / 2 > p.Min.Y and at.Y - size / 2 < p.Max.Y then
+				return false
+			end
+		end
+		return true
+	end
+	if clear(center) then
+		return center
+	end
+	for far = 8, 400, 8 do
+		for i = 0, 23 do
+			local a = math.pi - (i + 1) // 2 * (if i % 2 == 0 then 1 else -1) * math.pi / 12 -- left first: right is the edge of the screen
+			local at = center + Vector2.new(math.cos(a), math.sin(a)) * far
+			if clear(at) then
+				return at
+			end
+		end
+	end
+	return center
 end
 
 -- One press bigger (by 1) or smaller (by -1).

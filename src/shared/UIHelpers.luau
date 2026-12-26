@@ -9,8 +9,8 @@
 --   H.rule(sheetOrRule, ".Panel", props, priority?)   H.pad(rule, "$PadMd")
 --   H.screen(name, displayOrder?, insets?, sheet?)   H.new(class, name, parent?, tags?, props?)
 --   H.list(parent, horizontal?, gap?)   H.label(parent, name, text, { tag, order, wrap })
---   local b, hint, word = H.button(parent, name, { text, icon, filled, tag, order, height, key, gamepad, onPress })
---   local chip, value = H.chip(parent, name, { icon, filled, text, tag, order })
+--   local b, hint, word = H.button(parent, name, { text, icon, tag, order, height, key, gamepad, onPress })
+--   local chip, value = H.chip(parent, name, { icon, text, tag, order })
 --   H.overlapsTouch(obj)   H.keepClearOfTouch(obj, function(over) end)
 --   H.inputMode()                      "Touch" | "Gamepad" | "KeyboardMouse"
 --   H.onInputChanged(fn)               fn(mode) when the player switches input
@@ -25,7 +25,7 @@
 --   local strip = H.topBar(sheet, underBar)   the strip made ready: strip.row, readouts 1-49, buttons 51-99;
 --                                             what doesn't fit moves under the bar, readouts left, buttons right
 --   H.touchZones()                     the thumbstick's, Jump's and action slots' screen rectangles
---   H.icon("gear", 24, parent, filled)  a Builder Icons label that never truncates to "..."
+--   H.icon("gear", 24, parent)         one of our own signs (HudIcons)
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -33,6 +33,7 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
+local HudIcons = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("HudIcons"))
 local PadRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("PadRules"))
 
 local H = {}
@@ -40,7 +41,6 @@ local H = {}
 -- The sheet H.sheet made last; H.screen and H.topBar link to it when they aren't given one.
 local currentSheet: StyleSheet? = nil
 
-local ICON_FONT = "rbxasset://LuaPackages/Packages/_Index/BuilderIcons/BuilderIcons/BuilderIcons.json"
 
 local player = Players.LocalPlayer
 
@@ -604,22 +604,13 @@ end
 
 -- Icons ---------------------------------------------------------------------------------------------------
 
--- A Builder Icons icon as a TextLabel tagged "Icon" (so the StyleSheet colors it): square, `size` px (24 by
--- default), never truncated or scaled; `filled` draws the filled glyph (Bold) instead of the outline (Regular).
--- A Builder Icons name is drawn as one glyph, but Roblox measures the word first, so a box narrower than the
--- word truncates it to "..." unless TextTruncate is None.
-function H.icon(name: string, size: number?, parent: Instance?, filled: boolean?): TextLabel
+-- One of our own signs (HudIcons.SIGNS) as an ImageLabel tagged "Icon", so the StyleSheet colors it: square, `size` px, 24 by default.
+-- To change it later: HudIcons.show(label, name).
+function H.icon(name: string, size: number?, parent: Instance?): ImageLabel
 	local px = size or 24
-	local label = Instance.new("TextLabel")
-	label.Name = "Icon"
-	label.Text = name
-	label.FontFace = Font.new(ICON_FONT, if filled then Enum.FontWeight.Bold else Enum.FontWeight.Regular)
-	label.TextSize = px
-	label.TextScaled = false
-	label.TextTruncate = Enum.TextTruncate.None
-	label.TextWrapped = false
-	label.BackgroundTransparency = 1
-	label.Size = UDim2.fromOffset(px, px)
+	local label = Instance.new("ImageLabel")
+	label.Name, label.BackgroundTransparency, label.Size = "Icon", 1, UDim2.fromOffset(px, px)
+	HudIcons.show(label, name)
 	label:AddTag("Icon")
 	if parent then
 		label.Parent = parent
@@ -1097,7 +1088,6 @@ end
 type ButtonOptions = {
 	text: string?,
 	icon: string?,
-	filled: boolean?,
 	tag: (string | { string })?,
 	order: number?,
 	height: number?,
@@ -1122,7 +1112,7 @@ function H.button(parent: Instance?, name: string, opts: ButtonOptions): (TextBu
 	min.Parent = button
 	H.list(button, true, 8).HorizontalAlignment = Enum.HorizontalAlignment.Center
 	if opts.icon then
-		H.icon(opts.icon, 22, button, opts.filled).LayoutOrder = 1
+		H.icon(opts.icon, 22, button).LayoutOrder = 1
 	end
 	local word = if opts.text and opts.text ~= "" then H.label(button, "Word", opts.text, { order = 2 }) else nil
 	local hint = H.label(button, "Hint", "", { tag = "Hint", order = 3 })
@@ -1136,7 +1126,7 @@ function H.button(parent: Instance?, name: string, opts: ButtonOptions): (TextBu
 	return button, hint, word
 end
 
-type ChipOptions = { icon: string?, filled: boolean?, text: string?, tag: (string | { string })?, order: number? }
+type ChipOptions = { icon: string?, text: string?, tag: (string | { string })?, order: number? }
 
 -- A readout chip for the top-bar strip or the HUD: a frame 44 px tall (the height of Roblox's buttons) and as
 -- wide as its icon and value, tagged `opts.tag` ("Chip" by default); the value is tagged "Value". Returns the
@@ -1148,7 +1138,7 @@ function H.chip(parent: Instance?, name: string, opts: ChipOptions): (Frame, Tex
 	chip.LayoutOrder = opts.order or 0
 	H.list(chip, true, 8)
 	if opts.icon then
-		H.icon(opts.icon, 22, chip, opts.filled).LayoutOrder = 1
+		H.icon(opts.icon, 22, chip).LayoutOrder = 1
 	end
 	local value = H.label(chip, "Value", opts.text or "", { tag = "Value", order = 2 })
 	chip.Parent = parent

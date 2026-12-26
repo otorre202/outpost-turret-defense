@@ -83,7 +83,7 @@ RunService:BindToRenderStep("Visor", Enum.RenderPriority.Camera.Value + 4, funct
 	if wearing and not worn and not aboard then
 		landed = os.clock()
 	end
-	worn, gui.Enabled = wearing, wearing
+	worn, gui.Enabled = wearing, wearing and not player:GetAttribute("Shoulder") -- over your shoulder there is no helmet round the picture
 	seal.Visible = wearing and player:GetAttribute("LookMarks") ~= false
 	if blur.Parent ~= camera then
 		blur.Parent = camera

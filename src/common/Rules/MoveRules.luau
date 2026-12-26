@@ -12,6 +12,7 @@ export type Input = {
 	run: boolean, low: boolean, -- low: the crouch/slide key went down
 	jump: boolean, trigger: boolean, grounded: boolean,
 	aim: boolean?, -- on the sights
+	dash: boolean?, -- low came from the phone's button: that slides from a walk as well, your thumb has no run key (owner, 2026-12-24)
 }
 
 MoveRules.WALK, MoveRules.RUN, MoveRules.CROUCH, MoveRules.CRAWL = 16, 24, 9, 3
@@ -34,6 +35,11 @@ function MoveRules.new(): Move
 	return { stance = "stand", speed = START, left = 0, rest = 0, dir = Vector3.zAxis }
 end
 
+-- What the phone's button does now: a slide with the stick pushed ahead or aside, a crouch otherwise.
+function MoveRules.dashes(move: Vector3, look: Vector3): boolean
+	return move.Magnitude > 0.5 and move.Unit:Dot(look) > -0.1
+end
+
 function MoveRules.step(m: Move, i: Input, dt: number)
 	local moving = i.move.Magnitude > 0.1
 	local ahead = if moving then i.move.Unit:Dot(i.look) else 0
@@ -43,6 +49,10 @@ function MoveRules.step(m: Move, i: Input, dt: number)
 		m.left -= dt
 		if m.left <= 0 or i.jump or not i.grounded then
 			m.stance, m.rest = if i.run and ahead > 0.5 then "run" else "stand", MoveRules.SLIDE_REST
+		end
+	elseif i.low and i.dash and MoveRules.dashes(i.move, i.look) then
+		if i.grounded and m.rest == 0 then
+			m.stance, m.left, m.dir = "slide", MoveRules.SLIDE_TIME, i.move.Unit
 		end
 	elseif i.low and canRun then
 		if m.stance == "run" and i.grounded and m.rest == 0 then

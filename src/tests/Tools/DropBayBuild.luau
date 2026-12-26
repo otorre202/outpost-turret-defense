@@ -214,11 +214,12 @@ function Build.holos(kitRoot: Instance): number
 	return n
 end
 
--- The armory's props (Armory_Kit_v01.fbx), true to size, each with its pivot where the drawing had it, in the ship's own surfaces (Outpost/ArmoryHall).
-function Build.armory(import: Instance): number
-	local plan, surfaces = require(script.Parent.ArmoryKit) :: any, require(script.Parent.ShipSurfaces) :: any
+-- A kit of props true to size, each with its pivot where the drawing had it, in the ship's own surfaces, as Assets.<kitName>. Its plan is the
+-- module of that name beside this one; one and other are two of its meshes, far apart.
+local function props(import: Instance, kitName: string, one: string, other: string): number
+	local plan, surfaces = (require :: any)(script.Parent[kitName]) :: any, require(script.Parent.ShipSurfaces) :: any
 	local home = ReplicatedStorage.Assets
-	local old = home:FindFirstChild("ArmoryKit")
+	local old = home:FindFirstChild(kitName)
 	if old then
 		old:Destroy()
 	end
@@ -230,8 +231,8 @@ function Build.armory(import: Instance): number
 		end
 	end
 	-- every mesh was drawn about one origin, so where two of them are shows the scale and the turn
-	local a, b = kit.Ammo_Shelf_Yellow, kit.Arms_Lid_Olive
-	local ma, mb = plan.Ammo_Shelf_Yellow, plan.Arms_Lid_Olive
+	local a, b = kit[one], kit[other]
+	local ma, mb = plan[one], plan[other]
 	local scale = Vector3.new(ma[4], ma[5], ma[6]).Magnitude / a.Size.Magnitude
 	local best, off = CFrame.identity, math.huge
 	for q = 0, 3 do
@@ -257,12 +258,33 @@ function Build.armory(import: Instance): number
 			p.Material, p.MaterialVariant, p.Color = Enum.Material.Metal, look[1], look[2]
 		else
 			p.Material = if kind == "Paint" then Enum.Material.SmoothPlastic else Enum.Material.Neon
-			p.Color = if kind == "Cyan" then Color3.fromRGB(70, 225, 255) elseif kind == "Lamp" then Color3.fromRGB(255, 236, 205) else Color3.fromRGB(196, 194, 184)
+			p.Color = if kind == "Cyan" or kind == "Edge" or kind == "Lines" then Color3.fromRGB(70, 225, 255) elseif kind == "Violet" then Color3.fromRGB(150, 110, 255) elseif kind == "Lamp" then Color3.fromRGB(255, 236, 205) else Color3.fromRGB(196, 194, 184)
 		end
 		p.Parent = folder
 		n += 1
 	end
-	folder.Name, folder.Parent = "ArmoryKit", home
+	folder.Name, folder.Parent = kitName, home
+	return n
+end
+function Build.armory(import: Instance): number -- Armory_Kit_v01.fbx: Outpost/ArmoryHall
+	return props(import, "ArmoryKit", "Ammo_Shelf_Yellow", "Arms_Lid_Olive")
+end
+function Build.field(import: Instance): number -- Field_Kit_v01.fbx: grenades, knife, the lobby's holo projector and the beachhead it shows
+	local n = props(import, "FieldKit", "Holo_Base_Steel", "Knife_Edge") -- one that isn't in the middle, or half a turn looks the same
+	for _, p in (ReplicatedStorage :: any).Assets.FieldKit:GetChildren() do -- small things in your hand: the ship's plates are far too coarse on them
+		local thing, kind = p.Name:match("^(%a+)_(%a+)$")
+		if kind == "Land" then
+			p.Material, p.Color = Enum.Material.SmoothPlastic, Color3.fromRGB(116, 96, 74)
+		elseif thing ~= "Plasma" and thing ~= "Emp" and thing ~= "Knife" then
+			continue
+		elseif kind == "Dark" or kind == "Hull" then
+			p.MaterialVariant, p.Color = "MAT_Polymer", if kind == "Hull" then Color3.fromRGB(58, 60, 66) else Color3.fromRGB(34, 35, 38)
+		elseif kind == "Steel" then
+			p.MaterialVariant, p.Color = "", if thing == "Knife" then Color3.fromRGB(70, 73, 79) else Color3.fromRGB(104, 108, 114)
+		elseif kind == "Olive" or kind == "Yellow" then
+			p.MaterialVariant, p.Material = "", Enum.Material.SmoothPlastic
+		end
+	end
 	return n
 end
 

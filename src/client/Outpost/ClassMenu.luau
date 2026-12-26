@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local HudIcons = require(Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
 local Net = require(Shared:WaitForChild("Net"))
 local ShopRules = require(Shared:WaitForChild("Rules"):WaitForChild("ShopRules"))
 local ShopFrame = require(script.Parent:WaitForChild("ShopFrame"))
@@ -57,7 +58,8 @@ function ClassMenu.build(sheet: StyleSheet, aboard: () -> boolean): () -> ()
 		local item = shop.chosen :: any
 		for i, row in rows do
 			local r = item.rows[i]
-			row.icon.Text, row.title.Text, row.what.Text = r.icon, r.word, r.line
+			HudIcons.show(row.icon, r.icon)
+			row.title.Text, row.what.Text = r.word, r.line
 		end
 		local held = item.id == mine
 		take.BackgroundColor3, take.AutoButtonColor, take.Interactable = if held then ShopFrame.RAISED else ShopFrame.GOLD, not held, not held

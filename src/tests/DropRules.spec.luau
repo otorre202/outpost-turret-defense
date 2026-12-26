@@ -2,28 +2,9 @@
 return function(Shared: any)
 	local DropRules = require(Shared.Rules.DropRules) :: any
 	return {
-		["first drop ever is the full drop, even when joining mid-wave"] = function(t)
-			t.eq(DropRules.kind(false, "join", "OnPlanet"), "full")
-			t.eq(DropRules.kind(false, "join", "Ship"), "full")
-		end,
-		["returning players: full between waves, short mid-wave and after Play again"] = function(t)
-			t.eq(DropRules.kind(true, "join", "Ship"), "full")
-			t.eq(DropRules.kind(true, "join", "Deploying"), "full")
-			t.eq(DropRules.kind(true, "join", "OnPlanet"), "short")
-			t.eq(DropRules.kind(true, "restart", "Ship"), "short")
-		end,
-		["a restart before the intro was ever seen still plays the full drop"] = function(t)
-			t.eq(DropRules.kind(false, "restart", "Ship"), "full")
-		end,
 		["only the first drop is unskippable"] = function(t)
 			t.eq(DropRules.canSkip(false), false)
 			t.eq(DropRules.canSkip(true), true)
-		end,
-		["leaving mid-drop keeps the next join unskippable and full"] = function(t)
-			-- "seen" is saved only on landing, so a player who left mid-drop rejoins with seenIntro == false
-			local seenIntro = false
-			t.eq(DropRules.kind(seenIntro, "join", "Ship"), "full")
-			t.eq(DropRules.canSkip(seenIntro), false)
 		end,
 		["durations match the spec and stay under the control limit"] = function(t)
 			t.eq(DropRules.DURATION.full, 22.5)

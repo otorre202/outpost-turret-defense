@@ -5,7 +5,7 @@
 -- accepted DropDone (skip, or the client finished), so a frozen or slow client can
 -- never hold anyone up. Clients only animate (Outpost/Drop.client).
 -- Player attributes: Dropping (true while held, and on the ride home), DropSkippable (skip button allowed),
--- DropKind ("full" | "short"), DropStart (server time the drop began) and Aboard (on the
+-- DropStart (server time the drop began) and Aboard (on the
 -- Long Watch, waiting to deploy). Players arrive aboard, and wake up aboard after dying; PhaseService decides when they deploy.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -29,10 +29,8 @@ local STEP_OUT = 6 -- studs in front of the hatch where the soldier lands
 type Drop = { kind: string, start: number, land: number, index: number, seen: boolean, carved: boolean? }
 
 local drops: { [Player]: Drop } = {}
-local joined: { [Player]: boolean } = {} -- has deployed at least once this session
 local aboard: { [Player]: boolean } = {} -- on the Long Watch, not deployed
 local spotOf: { [Player]: number } = {} -- each player keeps one spot for the session
-local state: Folder
 
 local function tagged(tag: string, index: number): CFrame?
 	for _, p in CollectionService:GetTagged(tag) do
@@ -141,18 +139,17 @@ local function land(player: Player, d: Drop)
 	end
 end
 
--- Start a drop for a loaded player: "join" for the first deploy of the session, "restart" after.
-local function drop(player: Player, reason: "join" | "restart")
+-- Start a drop for a loaded player: the whole film, every time.
+local function drop(player: Player)
 	local data = DataService.get(player)
 	if not data or player.Parent ~= Players then
 		return
 	end
-	local kind = DropRules.kind(data.SeenIntro, reason, (state:GetAttribute("Phase") :: string?) or "Ship")
+	local kind: DropRules.Kind = "full"
 	local now = Workspace:GetServerTimeNow()
 	local d: Drop = { kind = kind, start = now, land = now + DropRules.DURATION[kind], index = indexOf(player), seen = data.SeenIntro }
 	drops[player] = d
 	player:SetAttribute("DropSkippable", DropRules.canSkip(data.SeenIntro))
-	player:SetAttribute("DropKind", kind)
 	player:SetAttribute("DropStart", now) -- server time; a client that loads late can still sync
 	player:SetAttribute("Dropping", true)
 	hold(player)
@@ -175,9 +172,15 @@ function DropService.deploy(player: Player): boolean
 	end
 	aboard[player] = nil
 	player:SetAttribute("Aboard", false)
-	drop(player, if joined[player] then "restart" else "join")
-	joined[player] = true
+	drop(player)
 	return true
+end
+
+-- Off the ship and onto this place, without a pod: Studio's test map.
+function DropService.place(player: Player, at: CFrame)
+	aboard[player] = nil
+	player:SetAttribute("Aboard", false)
+	standAt(player, at)
 end
 
 -- The drop pods on the ship: E at one takes it down (owner, 2026-12-24). Their prompts, by index.
@@ -277,7 +280,6 @@ function DropService:Start()
 	if ship and ship:IsA("Model") then
 		BayPlan.apply(ship)
 	end
-	state = ReplicatedStorage:WaitForChild("GameState") :: Folder
 	local function added(player: Player)
 		aboard[player] = true -- everyone arrives on the Long Watch
 		player:SetAttribute("Aboard", true)
@@ -294,7 +296,6 @@ function DropService:Start()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		drops[player] = nil -- not landed, so SeenIntro stays false
-		joined[player] = nil
 		aboard[player] = nil
 		spotOf[player] = nil
 	end)

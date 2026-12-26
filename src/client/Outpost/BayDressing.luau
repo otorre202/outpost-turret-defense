@@ -2,6 +2,7 @@
 -- Client set dressing. All parts share the ship's lifetime and never affect movement.
 local Plan = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("BayPlan"))
 local Dressing = {}
+local Fonts = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Fonts"))
 local V, RGB = Vector3.new, Color3.fromRGB
 local STEEL, DARK, GOLD = RGB(102,111,120), RGB(32,39,47), RGB(203,135,40)
 local ICE, READY, HOT = RGB(65,166,193), RGB(96,212,159), RGB(255,146,41)
@@ -11,7 +12,7 @@ local function label(p: BasePart, text: string, color: Color3, face: Enum.Normal
 	gui.Name, gui.Face, gui.LightInfluence, gui.Brightness = "Marking", face, 0.12, 1.05
 	gui.SizingMode, gui.PixelsPerStud = Enum.SurfaceGuiSizingMode.PixelsPerStud, 52
 	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency, l.Font, l.TextScaled = 1, Enum.Font.GothamBold, true
+	l.BackgroundTransparency, l.FontFace, l.TextScaled = 1, Fonts.display(), true
 	l.Size, l.Position = UDim2.fromScale(0.9,0.76), UDim2.fromScale(0.05,0.12)
 	l.Text, l.TextColor3, l.Parent = text, color, gui
 	gui.Parent = p

@@ -51,7 +51,7 @@ local function add(folder: Instance)
 		blast(at, Rules.CRASH, false, true)
 		SoundRecipes.play("DropshipCrash", at)
 		jolt(1.3, at, 220)
-		Burning.leave(at, 6, BURNS)
+		Burning.leave(at, 6, BURNS, true)
 	end
 	local passed = { false, false }
 	local fell: CFrame? = nil -- how it stood when it was shot down

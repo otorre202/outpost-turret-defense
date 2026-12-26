@@ -42,7 +42,7 @@ function Chunky.plate(parent: Instance, name: string): Frame
 end
 
 -- Returns the button, its face (what you put things on), its word and its sign.
-function Chunky.button(parent: Instance, name: string, o: Look): (TextButton, Frame, TextLabel?, TextLabel?)
+function Chunky.button(parent: Instance, name: string, o: Look): (TextButton, Frame, TextLabel?, ImageLabel?)
 	local color, ink = o.color or Chunky.KEY, o.ink or Chunky.PALE
 	local b = Instance.new("TextButton")
 	b.Name, b.Text, b.AutoButtonColor, b.BorderSizePixel, b.Size, b.LayoutOrder = name, "", false, 0, o.size, o.order or 0
@@ -57,10 +57,10 @@ function Chunky.button(parent: Instance, name: string, o: Look): (TextButton, Fr
 	inside.Name, inside.BackgroundTransparency, inside.Size, inside.Parent = "Inside", 1, UDim2.fromScale(1, 1), face
 	H.list(inside, true, 10).HorizontalAlignment = Enum.HorizontalAlignment.Center
 	local size = o.textSize or 18
-	local sign: TextLabel? = nil
+	local sign: ImageLabel? = nil
 	if o.icon then
-		local i = H.icon(o.icon, math.round(size * 1.25), inside, true) :: TextLabel
-		i.TextColor3, i.LayoutOrder, sign = ink, 1, i
+		local i = H.icon(o.icon, math.round(size * 1.5), inside)
+		i.ImageColor3, i.LayoutOrder, sign = ink, 1, i
 	end
 	local word: TextLabel? = nil
 	if o.text then

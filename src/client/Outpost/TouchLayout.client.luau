@@ -13,6 +13,7 @@ if not UserInputService.TouchEnabled then
 end
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local HudIcons = require(Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
 local Net = require(Shared:WaitForChild("Net"))
 local TouchRules = require(Shared:WaitForChild("Rules"):WaitForChild("TouchRules"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
@@ -22,7 +23,7 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local hud = playerGui:WaitForChild("GunnerHUD") :: ScreenGui
 local plate = hud:WaitForChild("Float"):WaitForChild("Weapon") :: GuiObject
-local real = { Fire = hud:WaitForChild("FireButton"), Reload = hud:WaitForChild("ReloadButton"), Low = hud:WaitForChild("LowButton"), Aim = hud:WaitForChild("AimButton"), Swap = hud:WaitForChild("SwapButton") } :: { [string]: GuiObject }
+local real = { Fire = hud:WaitForChild("FireButton"), Reload = hud:WaitForChild("ReloadButton"), Low = hud:WaitForChild("LowButton"), Aim = hud:WaitForChild("AimButton"), Swap = hud:WaitForChild("SwapButton"), Plasma = hud:WaitForChild("PlasmaButton"), Emp = hud:WaitForChild("EmpButton"), Knife = hud:WaitForChild("KnifeButton") } :: { [string]: GuiObject }
 local jump = playerGui:WaitForChild("TouchGui"):WaitForChild("TouchControlFrame"):WaitForChild("JumpButton") :: ImageButton
 local callsGui = playerGui:WaitForChild("TurretHUD") :: ScreenGui
 local calls = callsGui:WaitForChild("Float"):WaitForChild("Calls") :: GuiObject
@@ -47,6 +48,7 @@ local function usual(): { [string]: Place }
 	return all
 end
 
+local LATER = { Plasma = true, Emp = true, Knife = true }
 local function chosen(): { [string]: Place }
 	local all = usual()
 	for name, place in all do
@@ -54,6 +56,27 @@ local function chosen(): { [string]: Place }
 		if typeof(own) == "Vector3" then
 			place.times = own.Z
 			place.center = TouchRules.inside(Vector2.new(own.X, own.Y) * hud.AbsoluteSize, place.size * own.Z, hud.AbsoluteSize)
+		end
+	end
+	-- the newest ones step aside for a layout made before they were there, for the crosshair and for what you carry
+	local buttons, middle = {}, hud.AbsoluteSize / 2
+	for name, place in all do
+		if name ~= "Calls" and (not LATER[name] or player:GetAttribute("Touch" .. name)) then
+			table.insert(buttons, { center = place.center, size = place.size.X * place.times })
+		end
+	end
+	local panels = { Rect.new(middle - Vector2.one * 44, middle + Vector2.one * 44) }
+	local outpost = playerGui:FindFirstChild("OutpostHUD")
+	local loot = outpost and outpost:FindFirstChild("Haul", true)
+	if loot and loot:IsA("GuiObject") then
+		local at = loot.AbsolutePosition - hud.AbsolutePosition
+		table.insert(panels, Rect.new(at, at + loot.AbsoluteSize))
+	end
+	for _, name in { "Plasma", "Emp", "Knife" } do
+		if not player:GetAttribute("Touch" .. name) then
+			local place = all[name]
+			place.center = TouchRules.free(place.center, place.size.X, buttons, panels, hud.AbsoluteSize)
+			table.insert(buttons, { center = place.center, size = place.size.X })
 		end
 	end
 	return all
@@ -66,8 +89,12 @@ end
 
 -- Dresses one of GunClient's round buttons.
 local function dress(button: GuiObject, times: number, clear: number)
-	local glyph, rim = button:FindFirstChild("Icon") :: TextLabel, button:FindFirstChildOfClass("UIStroke") :: UIStroke
-	glyph.TextSize, glyph.Size, glyph.TextTransparency = 30 * times, UDim2.fromOffset(30 * times, 30 * times), clear
+	local glyph, rim = button:FindFirstChild("Icon") :: ImageLabel, button:FindFirstChildOfClass("UIStroke") :: UIStroke
+	glyph.Size, glyph.ImageTransparency = UDim2.fromOffset(34 * times, 34 * times), clear
+	local word = button:FindFirstChild("Word")
+	if word and word:IsA("TextLabel") then -- the picture makes room for it
+		glyph.Position, word.TextTransparency = UDim2.fromScale(0.5, 0.4), clear
+	end
 	button.BackgroundTransparency, rim.Transparency = 0.35 + 0.65 * clear, 0.15 + 0.85 * clear
 end
 
@@ -128,7 +155,7 @@ end
 layout()
 
 -- ===== the editor =====
-local LABELS = { Fire = "FIRE", Reload = "RELOAD", Low = "CROUCH", Aim = "AIM", Swap = "NEXT GUN", Jump = "JUMP", Calls = "TURRETS" }
+local LABELS = { Fire = "FIRE", Reload = "RELOAD", Low = "SLIDE / CROUCH", Aim = "AIM", Swap = "NEXT GUN", Jump = "JUMP", Calls = "TURRETS", Plasma = "GRENADE", Emp = "EMP", Knife = "KNIFE" }
 local AMBER = Color3.fromRGB(255, 175, 80)
 local WIDE, TALL = 290, 172
 local editor: ScreenGui? = nil
@@ -194,7 +221,8 @@ local function edit()
 		else
 			local round = (real[name] or real.Low):Clone() -- jump is Roblox's own picture: ours stands in for it
 			if not real[name] then
-				(round:FindFirstChild("Icon") :: TextLabel).Text = "arrow-large-up"
+				HudIcons.show(round:FindFirstChild("Icon") :: ImageLabel, "arrow-large-up");
+				(round:FindFirstChild("Word") :: TextLabel):Destroy()
 			end
 			frame, draw = round, function(times)
 				dress(round, times, 0)

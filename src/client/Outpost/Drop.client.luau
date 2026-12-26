@@ -265,6 +265,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local landCF = spot * CFrame.new(0, -GROUND_OFFSET, 0)
 	local front, right, up = spot.LookVector, spot.RightVector, Vector3.yAxis
 	local ground = spot.Position -- spots sit on the ground
+	local terrainOnly = RaycastParams.new()
+	terrainOnly.FilterType, terrainOnly.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { Workspace.Terrain }
 	local emitters: { ParticleEmitter } = {}
 	local lastS = -1
 	local timeline = CineTimeline.new("Drop")
@@ -1171,6 +1173,14 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				pos = landPos + front * dist + right * (1.2 + 4.1 * u) + up * (0.48 + 3.1 * u)
 				look = landPos + up * (0.76 + 3.13 * u)
 				mm, focus, dof, hand, lag = 43 - 2 * u, landPos + up * (0.3 + 4.1 * u), { 1 + 1.5 * u, 0.55, 0 }, 0.1, 12
+			end
+			if id == "slam" or id == "hatch" or id == "hero" then
+				-- Leave headroom for handheld shake on uneven landing sites.
+				local floor = Workspace:Raycast(pos + up * 15, -up * 30, terrainOnly)
+				if floor then
+					local clearance = if id == "hero" then 0.65 else 1.85
+					pos += up * math.max(0, floor.Position.Y + clearance - pos.Y)
+				end
 			end
 			local dt = math.max(ds / math.max(speed, 0.05), 1 / 240)
 			-- the engine culls and lights around the Focus: left on the ground, low graphics never drew the pod in space

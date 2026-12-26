@@ -34,6 +34,9 @@ local activeFolder: Folder
 local frozen: { [Model]: any } = {}
 local alive: { [Model]: boolean } = {}
 local paused = false
+local stunned: { [Model]: number } = {} -- frozen by an EMP, or held for a knife: which time
+local stuns = 0
+local startled: { [Model]: () -> () } = {} -- one next to it was just shot down
 local generation = 0 -- bumped by clear(); stale robot loops exit
 
 local ELITE = { size = 1.3, health = 3, damage = 1.5, tint = Color3.fromRGB(255, 96, 84) } -- red reads as "tougher" at a glance
@@ -51,11 +54,12 @@ local AGENT = { AgentRadius = 2.6, AgentHeight = 6, AgentCanJump = false, Waypoi
 local solid, hills = RaycastParams.new(), RaycastParams.new()
 
 -- Waits `seconds` of unpaused time; false if clear() ran meanwhile.
-local function activeWait(seconds: number, run: number): boolean
+-- robot: whose wait it is; a stunned one's stands still too.
+local function activeWait(seconds: number, run: number, robot: Model?): boolean
 	return (Timing.activeWait(seconds, function()
 		return generation ~= run
 	end, function()
-		return paused
+		return paused or (robot ~= nil and stunned[robot] ~= nil)
 	end))
 end
 
@@ -132,8 +136,43 @@ function RobotSpawner.setPaused(value: boolean)
 	paused = value
 	EnemyFire.setPaused(value)
 	for _, robot in activeFolder:GetChildren() do
-		if robot:IsA("Model") then
+		if robot:IsA("Model") and (value or not stunned[robot]) then
 			setRobotFrozen(robot, value)
+		end
+	end
+end
+
+-- Stands where it is, sees nothing and does nothing, but can be hurt. Clients show it from the attribute Stunned.
+function RobotSpawner.hold(robot: Model, seconds: number)
+	local run = generation
+	stuns += 1
+	local this = stuns
+	stunned[robot] = this
+	setRobotFrozen(robot, true)
+	local data = frozen[robot]
+	if data and data.shield then
+		data.shield:Destroy()
+		data.shield = nil
+	end
+	task.spawn(function()
+		if activeWait(seconds, run) and stunned[robot] == this then
+			RobotSpawner.free(robot)
+		end
+	end)
+end
+function RobotSpawner.free(robot: Model)
+	stunned[robot] = nil
+	robot:SetAttribute("Stunned", nil)
+	setRobotFrozen(robot, false)
+end
+
+-- An EMP: everyone this near stands frozen. elite: the share of the time that works on a big red one.
+function RobotSpawner.stun(at: Vector3, radius: number, seconds: number, elite: number)
+	for robot in alive do
+		local root = robot.PrimaryPart
+		if root and (root.Position - at).Magnitude <= radius and not robot:GetAttribute("Knifed") then
+			robot:SetAttribute("Stunned", true)
+			RobotSpawner.hold(robot, seconds * (if robot:GetScale() > 1.1 then elite else 1))
 		end
 	end
 end
@@ -187,8 +226,25 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 
 	local struck, dodged, dodges, before = false, -math.huge, 0, humanoid.Health
 	humanoid.HealthChanged:Connect(function(health)
-		struck = struck or (health < before and not humanoid:GetAttribute("ByTurret"))
+		local auto = humanoid:GetAttribute("ByTurret") == true
+		local now = os.clock()
+		if health > 0 and health < before and TrooperRules.interrupt(robot:GetAttribute("Aiming") == true,
+			elite, auto, humanoid:GetAttribute("Zone"), (before - health) / humanoid.MaxHealth, now - dodged) then
+			-- Invalidate the current volley, including bolts still waiting in its burst.
+			dodges, dodged, struck = dodges + 1, now, false
+			robot:SetAttribute("Aiming", nil)
+			robot:SetAttribute("Reeling", now) -- clients throw him back; he stands there for the rest of the time he would have aimed
+		else
+			struck = struck or (health < before and not auto)
+		end
 		before = health
+	end)
+
+	startled[robot] = function()
+		struck = true
+	end
+	robot.Destroying:Once(function()
+		startled[robot] = nil
 	end)
 
 	local function gone(): boolean
@@ -268,7 +324,7 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 			if marching then
 				walk()
 			end
-			if not activeWait(math.min(0.1, seconds), run) or gone() then
+			if not activeWait(math.min(0.1, seconds), run, robot) or gone() then
 				return false
 			end
 			if dodge(prey) then
@@ -290,6 +346,7 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 			return false
 		end
 		side, dodges, marching = -side, dodges + 1, false
+		robot:SetAttribute("Aiming", nil)
 		kneel(false)
 		local pace = humanoid.WalkSpeed
 		humanoid.WalkSpeed = TrooperRules.DODGE_FAR / TrooperRules.DODGE_TIME
@@ -441,14 +498,15 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 			end
 			lastPos = root.Position
 		end
-		if not activeWait(waitFor, run) then
+		if not activeWait(waitFor, run, robot) then
 			return
 		end
 	end
 end
 
 -- out: it stands on something above the land at `at` (a dropship's bay), and walks to here before it looks for prey.
-function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Hooks, out: Vector3?): Model?
+-- still: something to shoot at; it only stands there.
+function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Hooks, out: Vector3?, still: boolean?): Model?
 	local robot = template:Clone()
 	local humanoid = robot:FindFirstChildOfClass("Humanoid")
 	if not humanoid then
@@ -511,6 +569,15 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 			return
 		end
 		alive[robot] = nil
+		RobotSpawner.free(robot) -- or it comes apart anchored
+		if root and not humanoid:GetAttribute("ByTurret") then -- the ones beside it look for somewhere else to stand
+			for other, startle in startled do
+				local at = if alive[other] then other.PrimaryPart else nil
+				if at and (at.Position - root.Position).Magnitude < TrooperRules.STARTLES then
+					startle()
+				end
+			end
+		end
 		if generation == run then
 			hooks.onDied(lastGunner or shooterOf(humanoid), elite)
 		end
@@ -531,18 +598,19 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 	end)
 	robot.Destroying:Connect(function()
 		frozen[robot] = nil
+		stunned[robot] = nil
 		alive[robot] = nil
 	end)
 	if paused then
 		setRobotFrozen(robot, true)
 	end
 
-	if root then
+	if root and not still then
 		task.spawn(function()
 			local left = 4 -- seconds to get off; then it fights from wherever it is
 			while out and left > 0 and humanoid.Health > 0 and ((out - root.Position) * Vector3.new(1, 0, 1)).Magnitude > 2.5 do
 				humanoid:MoveTo(out)
-				if not activeWait(0.1, run) then
+				if not activeWait(0.1, run, robot) then
 					return
 				end
 				left -= 0.1
@@ -574,6 +642,7 @@ function RobotSpawner.clear()
 	paused = false
 	table.clear(alive)
 	table.clear(frozen)
+	table.clear(stunned)
 	table.clear(aimed)
 	table.clear(taken)
 	EnemyFire.reset()

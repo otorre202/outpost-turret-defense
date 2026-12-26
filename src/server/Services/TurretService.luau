@@ -162,7 +162,7 @@ local function watch(t: Turret)
 	t.online = true
 	local move = Instance.new("ProximityPrompt") -- only its owner sees it (Placing.client)
 	move.Name, move.ActionText, move.ObjectText, move.HoldDuration = "Move", "Move", `{TurretRules.KINDS[t.kind].title}`, 0.25
-	move.KeyboardKeyCode, move.GamepadKeyCode, move.Exclusivity = Enum.KeyCode.V, Enum.KeyCode.ButtonY, Enum.ProximityPromptExclusivity.AlwaysShow
+	move.KeyboardKeyCode, move.GamepadKeyCode, move.Exclusivity = Enum.KeyCode.U, Enum.KeyCode.ButtonY, Enum.ProximityPromptExclusivity.AlwaysShow
 	move.UIOffset = Vector2.new(0, if t.kind == "Mortar" then 78 else 0) -- under its other one
 	move.MaxActivationDistance, move.RequiresLineOfSight, move.Parent = TurretRules.MOVE - 4, false, t.body
 	if t.kind == "Mortar" then -- it does nothing until somebody aims it

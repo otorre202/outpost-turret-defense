@@ -7,6 +7,18 @@ return function(Shared: any)
 		end
 	end
 	return {
+		["mixed squad loan follows the trainee and resets after an early flight home"] = function(t)
+			local s = R.new()
+			t.eq(R.loan(R.name(s)), nil)
+			t.eq(R.loan(nil), nil)
+			play(s, {"start", "landed"})
+			t.eq(R.loan(R.name(s)), "MG")
+			play(s, {"placed", "kill", "kill", "kill"})
+			t.eq(R.name(s), "hold")
+			play(s, {"home"})
+			t.eq(R.name(s), "deploy")
+			t.eq(s.placed, false)
+		end,
 		["the whole training, in order, ends once"] = function(t)
 			local s = R.new()
 			t.eq(R.name(s), "offer")

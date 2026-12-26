@@ -5,7 +5,9 @@ local PadRules = {}
 -- What each button does in the fight. The D-pad and the shoulder buttons are in TurretSlots.
 PadRules.FIRE, PadRules.AIM, PadRules.RELOAD, PadRules.SWAP = Enum.KeyCode.ButtonR2, Enum.KeyCode.ButtonL2, Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonY
 PadRules.RUN, PadRules.LOW, PadRules.MENU = Enum.KeyCode.ButtonL3, Enum.KeyCode.ButtonB, Enum.KeyCode.ButtonSelect
-PadRules.HOLD = 0.6 -- seconds SWAP is held to call the ride home
+PadRules.PLASMA, PadRules.EMP, PadRules.KNIFE = Enum.KeyCode.ButtonR1, Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR3 -- held, held and pressed; a tap on EMP's is the class gadget
+PadRules.HOLD = 0.6 -- seconds SWAP is held to call the ride home, B to skip a film, and the D-pad for an aircraft instead of a turret
+PadRules.TAP = 0.2 -- seconds: held longer, it aims the EMP
 
 local XBOX: { [string]: string } = {
 	ButtonA = "A", ButtonB = "B", ButtonX = "X", ButtonY = "Y", ButtonL1 = "LB", ButtonR1 = "RB", ButtonL2 = "LT", ButtonR2 = "RT",

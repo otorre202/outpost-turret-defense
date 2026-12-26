@@ -21,11 +21,11 @@ export type Data = {
 	Weapons: { [string]: { [string]: number } }, -- gun (Arsenal) -> its levels by stat (GunRules); what is missing is 0
 	Class: string, -- one of ClassRules.CLASSES
 	Loadout: { [string]: string }, -- slot -> gun, as picked at the Gun Locker (Arsenal); what is missing: Arsenal.START
-	Turrets: { [string]: { [string]: number } }, -- workshop levels (TurretRules.SHOP)
+	Turrets: { [string]: { [string]: number } }, -- levels of what TurretRules.SHOP sells: the turret, the Guardian, the grenades
 	Armor: { Durability: number, Current: number },
 	Purchases: { [string]: boolean }, -- bought for good: StrafeRun, BombRun, turrets by their name in TurretRules.KINDS, guns by theirs in Arsenal.GUNS
 	Touch: { [string]: { number } }, -- phone buttons they moved or resized (TouchRules)
-	Look: { Blur: boolean, Marks: boolean, Music: boolean }, -- depth of field, the wear on the visor, the score
+	Look: { [string]: boolean }, -- Blur: depth of field. Marks: the wear on the visor. Music: the score. Third: over the shoulder; Left: the left one; Close: aim in first person
 }
 
 ProfileTemplate.TEMPLATE = table.freeze({
@@ -46,11 +46,11 @@ ProfileTemplate.TEMPLATE = table.freeze({
 	Weapons = table.freeze({}),
 	Class = "Raider",
 	Loadout = table.freeze({}),
-	Turrets = table.freeze({ LaserGun = table.freeze({ Damage = 0, Health = 0, Recall = 0 }), Guardian = table.freeze({ Damage = 0, Health = 0, Recall = 0 }) }),
+	Turrets = table.freeze({ LaserGun = table.freeze({ Damage = 0, Health = 0, Recall = 0 }), Guardian = table.freeze({ Damage = 0, Health = 0, Recall = 0 }), Plasma = table.freeze({ Damage = 0, Radius = 0 }), Emp = table.freeze({ Strength = 0, Radius = 0 }) }),
 	Armor = table.freeze({ Durability = 0, Current = 0 }),
 	Purchases = table.freeze({}),
 	Touch = table.freeze({}),
-	Look = table.freeze({ Blur = true, Marks = true, Music = true }),
+	Look = table.freeze({ Blur = true, Marks = true, Music = true, Third = false, Left = false, Close = false }),
 })
 
 local function count(v: any): number

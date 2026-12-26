@@ -47,6 +47,17 @@ function GunRig.restC0(upperTorso: BasePart): CFrame
 	return CFrame.new(butt + bore * STOCK_TO_PIVOT) * CFrame.Angles(0, GunRig.BLADE, 0)
 end
 
+-- The same hold looking up or down, in radians: for poseHold the waist's and the neck's base and the gun. The chest goes along halfway,
+-- the head and the gun all the way; the gun turns about its stock. rest: what is on top of the held pose (breath, a gun's own place).
+function GunRig.pitched(upperTorso: BasePart, pitch: number, rest: CFrame): (CFrame, CFrame, CFrame)
+	local lean = pitch * 0.45
+	local blade = CFrame.Angles(0, GunRig.BLADE, 0)
+	local more = blade * CFrame.Angles(pitch - lean, 0, 0) * blade:Inverse()
+	local ready = GunRig.restC0(upperTorso)
+	local butt = CFrame.new(ready * Vector3.new(0, 0, STOCK_TO_PIVOT))
+	return CFrame.Angles(lean, 0, 0), more, butt * more * butt:Inverse() * ready * rest
+end
+
 -- Pull a target back along the shoulder-to-wrist ray only when needed.
 function GunRig.reachCorrection(origin: Vector3, target: Vector3, limit: number): Vector3
 	local delta = target - origin

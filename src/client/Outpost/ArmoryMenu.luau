@@ -1,6 +1,6 @@
 --!strict
--- The Armory: every gun with what it is good and bad at, bought once and kept, and its own three upgrades (ShopFrame, ShopRules, GunRules).
--- The server decides (Unlock, PickGun, UpgradeGun). build returns what opens it.
+-- The Armory: every gun with what it is good and bad at, bought once and kept, and its own three upgrades (ShopFrame, ShopRules, GunRules);
+-- and the two grenades everybody has, with theirs. The server decides (Unlock, PickGun, UpgradeGun, UpgradeTurret). build returns what opens it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local GunRules = require(Shared:WaitForChild("Rules"):WaitForChild("GunRules"))
 local ShopRules = require(Shared.Rules:WaitForChild("ShopRules"))
+local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
 local ShopFrame = require(script.Parent:WaitForChild("ShopFrame"))
 
 local ArmoryMenu = {}
@@ -22,8 +23,15 @@ function ArmoryMenu.build(sheet: StyleSheet, aboard: () -> boolean): () -> ()
 			table.insert(watch, id .. stat)
 		end
 	end
+	local items = table.clone(ShopRules.GUNS) :: { any }
+	for _, gear in ShopRules.GEAR do
+		table.insert(items, gear)
+		for _, info in gear.stats do
+			table.insert(watch, TurretRules.SHOP[gear.id].word .. info.stat)
+		end
+	end
 	local shop = ShopFrame.new({
-		name = "Armory", order = 34, title = "ARMORY", items = ShopRules.GUNS :: any, apart = 3, watch = watch, aboard = aboard, sheet = sheet,
+		name = "Armory", order = 34, title = "ARMORY", items = items, apart = 3, watch = watch, aboard = aboard, sheet = sheet,
 		stations = { "Armory", "Gunsmith", "ArmoryBench" }, picture = 0.62,
 		first = function()
 			return (player:GetAttribute("Primary") :: string?) or Arsenal.START.Primary
@@ -59,6 +67,17 @@ function ArmoryMenu.build(sheet: StyleSheet, aboard: () -> boolean): () -> ()
 		rows[id] = { frame = frame, sets = sets }
 	end
 
+	for _, gear in ShopRules.GEAR do
+		local frame, sets = shop.box(better, gear.id), {}
+		shop.at(frame, { 0, 0, 584, 280 }, { 0, 0, 418, 118 })
+		for i, info in gear.stats do
+			sets[i] = shop.upgrade(frame, info, { 0, (i - 1) * 94, 584, 86 }, { 0, (i - 1) * 40, 418, 37 }, TurretRules.MAX_LEVEL, function()
+				(remotes:WaitForChild("UpgradeTurret") :: RemoteEvent):FireServer(gear.id, info.stat)
+			end)
+		end
+		rows[gear.id] = { frame = frame, sets = sets }
+	end
+
 	local function owns(id: string): boolean
 		return player:GetAttribute("Owns" .. id) == true
 	end
@@ -73,8 +92,26 @@ function ArmoryMenu.build(sheet: StyleSheet, aboard: () -> boolean): () -> ()
 				tile.amount(cost.points, if points >= cost.points then ShopFrame.GOLD else ShopFrame.MUTED)
 			end
 		end
+		for _, gear in ShopRules.GEAR do
+			local tile = shop.tiles[gear.id]
+			tile.price.Visible, tile.own.Visible, tile.own.Text, tile.own.TextColor3 = false, true, "WITH YOU", ShopFrame.GREEN
+		end
 		local item = shop.chosen :: any
 		local id: string = item.id
+		for other, row in rows do
+			row.frame.Visible = other == id
+		end
+		if item.stats then
+			shop.facts(item.pro, item.con)
+			sell(nil)
+			bars(nil)
+			better.Visible, take.Visible = true, false
+			for i, info in item.stats do
+				local level = shop.num(TurretRules.SHOP[id].word .. info.stat)
+				rows[id].sets[i](level, TurretRules.MAX_LEVEL, TurretRules.stat(info.stat, level, id) .. info.unit, TurretRules.stat(info.stat, level + 1, id) .. info.unit, TurretRules.price(level, id))
+			end
+			return
+		end
 		local gun, yours = Arsenal.GUNS[id], owns(id)
 		local held = player:GetAttribute(gun.slot) == id
 		shop.facts(item.pro, item.con)
@@ -87,9 +124,6 @@ function ArmoryMenu.build(sheet: StyleSheet, aboard: () -> boolean): () -> ()
 			local level = GunRules.level(player, id, stat)
 			levels[stat], most[stat] = level, GunRules.MAX
 			rows[id].sets[i](level, GunRules.MAX, ShopRules.gunStat(id, stat, level), ShopRules.gunStat(id, stat, level + 1), GunRules.cost(level), 0)
-		end
-		for other, row in rows do
-			row.frame.Visible = other == id
 		end
 		bars(GunRules.bars(id, levels), GunRules.bars(id, most))
 	end

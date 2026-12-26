@@ -39,12 +39,12 @@ local LOSS_KEEP_POINTS = 25 -- %
 local LOSS_KEEP_XP = 75 -- %
 local STREAK_MIN, STREAK_MAX = 10, 15 -- x1.0 .. x1.5 in tenths
 
-export type Run = { haul: number, xenite: number, xp: number, settled: boolean }
+export type Run = { haul: number, xenite: number, xp: number, settled: boolean, infantry: number, intercept: boolean, armor: boolean, claimed: { [string]: boolean }, bounty: number, crystals: number }
 export type Outcome = "extracted" | "lost" -- "lost" covers going down for good and leaving mid-run
 export type Payout = { points: number, xenite: number, xp: number, streak: number }
 
 function RunRules.newRun(): Run
-	return { haul = 0, xenite = 0, xp = 0, settled = false }
+	return { haul = 0, xenite = 0, xp = 0, settled = false, infantry = 0, intercept = false, armor = false, claimed = {}, bounty = 0, crystals = 0 }
 end
 
 function RunRules.threatAt(elapsed: number): number
@@ -112,6 +112,59 @@ local function whole(n: number): number
 	return math.max(0, math.floor(n))
 end
 
+-- Each participant counts squad actions from their own landing until boarding.
+-- A ship destroyed before unloading also repels the landing.
+RunRules.LANDING, RunRules.SHIP, RunRules.TANK = 30, 60, 60
+function RunRules.credit(run: Run, kind: string)
+	if run.settled then return end
+	if kind == "Trooper" then
+		run.infantry = math.min(3, run.infantry + 1)
+	elseif kind == "Dropship" then
+		run.infantry, run.intercept = 3, true
+	elseif kind == "Tank" then
+		run.armor = true
+	end
+end
+
+-- The big ones: against the clock, one at a time, each paid once a run and only if you get home. They stack with the orders above.
+-- Core: the stolen plasma core lies somewhere out there. Gunship, Armor: the marked one goes down in time. Assault: still standing at the end.
+RunRules.EVENTS = {
+	Core = { seconds = 60, points = 60, xenite = 1 },
+	Gunship = { seconds = 45, points = 80, xenite = 1 },
+	Armor = { seconds = 50, points = 120, xenite = 2 },
+	Assault = { seconds = 45, points = 200, xenite = 3 },
+} :: { [string]: { seconds: number, points: number, xenite: number } }
+RunRules.CORE_FALL, RunRules.CORE_HOLD = 1.6, 2.5 -- seconds: down from the sky, and holding E at it
+
+-- When the two that nobody sends come, in mission seconds. No two runs alike: half of them open with the core, before the first gunship;
+-- in the others it comes when the first tank is through. a, b: random, 0 to 1.
+function RunRules.plan(a: number, b: number): { Core: number, Assault: number }
+	return { Core = if a < 0.5 then 40 + 30 * a else 270 + 60 * a, Assault = 420 + 60 * b }
+end
+
+function RunRules.claim(run: Run, kind: string, marked: number, killed: number?, now: number, deadline: number): boolean
+	local reward = RunRules.EVENTS[kind]
+	if not reward or run.settled or run.claimed[kind] or marked ~= killed or now >= deadline then
+		return false
+	end
+	run.claimed[kind] = true
+	run.bounty += reward.points
+	run.crystals += reward.xenite
+	return true
+end
+
+function RunRules.orders(run: Run): number
+	return (if run.infantry == 3 then RunRules.LANDING else 0)
+		+ (if run.intercept then RunRules.SHIP else 0)
+		+ (if run.armor then RunRules.TANK else 0)
+end
+
+function RunRules.preview(run: Run, threat: number, streak: number): number
+	local level = math.clamp(math.floor(threat), 1, RunRules.THREAT_MAX)
+	local tenths = math.clamp(math.round(streak * 10), STREAK_MIN, STREAK_MAX)
+	return whole(run.haul) * (100 + BONUS_PER_THREAT * level) * tenths // 1000 + RunRules.orders(run) + run.bounty
+end
+
 -- Settles a run once. Returns nil for a run already settled or an unknown outcome,
 -- so a second outcome (death after extraction, leave after defeat) can never pay twice.
 function RunRules.settle(run: Run, outcome: string, threat: number, streak: number): Payout?
@@ -129,10 +182,9 @@ function RunRules.settle(run: Run, outcome: string, threat: number, streak: numb
 			streak = STREAK_MIN / 10,
 		}
 	end
-	local level = math.clamp(math.floor(threat), 1, RunRules.THREAT_MAX)
 	return {
-		points = haul * (100 + BONUS_PER_THREAT * level) * tenths // 1000,
-		xenite = whole(run.xenite),
+		points = RunRules.preview(run, threat, streak),
+		xenite = whole(run.xenite) + run.crystals + (if run.armor then 1 else 0),
 		xp = xp,
 		streak = math.min(tenths + 1, STREAK_MAX) / 10,
 	}

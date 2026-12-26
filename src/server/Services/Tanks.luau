@@ -2,7 +2,7 @@
 -- The enemy's hover tanks: they come down a lane's road, stop to charge and fire at turrets and players, and push on to the edge of
 -- the landing zone. Clients draw them (Outpost/Tank.client) from a model in Workspace.EnemyArmor: two unseen boxes to shoot at (Body is
 -- the hull), Health (its share left), Charge (server time its next salvo leaves, nil otherwise), Spot (where, once the line holds still),
--- Target (ObjectValue) and Dead.
+-- Target (ObjectValue), Stunned and Dead.
 -- Rockets do the same wherever they hit; bolts and mortar shells scratch it (TankRules).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,7 +18,7 @@ local Roads = require(Shared.Config:WaitForChild("TankRoads"))
 local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("TankRules"))
 
 local Tanks = {}
-Tanks.onLost = nil :: ((by: Player, at: Vector3) -> ())? -- PhaseService pays for it, and hurts who stood by
+Tanks.onLost = nil :: ((by: Player, at: Vector3, target: Model) -> ())? -- PhaseService pays for it, and hurts who stood by
 
 export type Hooks = { targets: () -> { Model }, hit: (prey: Model, damage: number, from: Vector3) -> () }
 
@@ -28,7 +28,7 @@ local state = ReplicatedStorage:WaitForChild("GameState")
 
 type Tank = {
 	model: Model, body: BasePart, top: BasePart, road: number, points: { Vector3 }, far: number, s: number, speed: number, goal: number, at: CFrame,
-	yaw: number, tilt: number, prey: Model?, aim: Vector3, charge: number?, frozen: boolean, rest: number, look: number, health: number, most: number, aimed: ObjectValue,
+	yaw: number, tilt: number, prey: Model?, aim: Vector3, charge: number?, frozen: boolean, rest: number, look: number, stun: number, health: number, most: number, aimed: ObjectValue,
 }
 type Shell = { from: Vector3, at: Vector3, left: number, dome: Model? }
 
@@ -110,7 +110,7 @@ local function lose(t: Tank, by: Player)
 	t.model:SetAttribute("Dead", true)
 	task.delay(WRECKED, t.model.Destroy, t.model)
 	if Tanks.onLost then
-		Tanks.onLost(by, t.at.Position)
+		Tanks.onLost(by, t.at.Position, t.model)
 	end
 end
 
@@ -145,6 +145,18 @@ function Tanks.blast(by: Player, at: Vector3, radius: number, damage: number?)
 		local share = Arsenal.burst(damage or Rules.ROCKET, Rules.away(t.at, at), radius)
 		if share > 0 then
 			harm(t, by, share, 0)
+		end
+	end
+end
+
+-- An EMP went off here: they stand still, and what they were charging is lost.
+function Tanks.stun(at: Vector3, radius: number, seconds: number)
+	for t in tanks do
+		if Rules.away(t.at, at) <= radius then
+			t.stun, t.charge, t.frozen = math.max(t.stun, seconds), nil, false
+			t.model:SetAttribute("Charge", nil)
+			t.model:SetAttribute("Spot", nil)
+			t.model:SetAttribute("Stunned", true)
 		end
 	end
 end
@@ -186,17 +198,20 @@ function Tanks.count(): number
 	return n
 end
 
--- Sends one down a road no other tank is on. Returns its lane.
-function Tanks.call(threat: number, coop: number): string?
+-- Sends one down a road no other tank is on. Returns its lane. only: down this one, which isn't on the map's list.
+function Tanks.call(threat: number, coop: number, only: { Vector3 }?): (string?, Model?)
 	local free = {}
 	for i in Roads do
 		table.insert(free, i)
 	end
 	for t in tanks do
-		table.remove(free, table.find(free, t.road) :: number)
+		local taken = table.find(free, t.road)
+		if taken then
+			table.remove(free, taken)
+		end
 	end
 	if #free == 0 then
-		return nil
+		return nil, nil
 	end
 	local i = free[math.random(#free)]
 	local model, health = Instance.new("Model"), Rules.health(threat, coop)
@@ -212,17 +227,17 @@ function Tanks.call(threat: number, coop: number): string?
 	local aimed = Instance.new("ObjectValue")
 	aimed.Name, aimed.Parent = "Target", model
 	model:SetAttribute("Health", 1)
-	local points = Roads[i].points
+	local points = only or Roads[i].points
 	local far = Rules.length(points)
 	local t: Tank = {
-		model = model, body = body, top = top, road = i, points = points, far = far, s = 0, speed = 0, goal = far, at = CFrame.identity,
-		yaw = 0, tilt = 0, prey = nil, aim = Vector3.zero, charge = nil, frozen = false, rest = 0, look = 0, health = health, most = health, aimed = aimed,
+		model = model, body = body, top = top, road = if only then 0 else i, points = points, far = far, s = 0, speed = 0, goal = far, at = CFrame.identity,
+		yaw = 0, tilt = 0, prey = nil, aim = Vector3.zero, charge = nil, frozen = false, rest = 0, look = 0, stun = 0, health = health, most = health, aimed = aimed,
 	}
 	t.at = stand(t)
 	body.CFrame, top.CFrame = t.at * CFrame.new(Rules.HULL.at), t.at * CFrame.new(Rules.TOP.at)
 	model.Parent = folder
 	tanks[t] = true
-	return Roads[i].lane
+	return Roads[i].lane, model
 end
 
 -- ===== driving and shooting
@@ -275,6 +290,14 @@ local function blocked(t: Tank): boolean
 end
 
 local function step(t: Tank, dt: number)
+	if t.stun > 0 then
+		t.stun -= dt
+		t.speed = 0
+		if t.stun <= 0 then
+			t.model:SetAttribute("Stunned", nil)
+		end
+		return
+	end
 	t.look -= dt
 	t.rest -= dt
 	if t.look <= 0 and not t.charge then

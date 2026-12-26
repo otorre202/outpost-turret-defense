@@ -48,10 +48,30 @@ return function(Shared: any)
 			points, xenite = Shop.short(5000, 9, { points = 1500, xenite = 3 })
 			t.eq(points + xenite, 0)
 		end,
+		["every sign the shops ask for is on the sheet"] = function(t)
+			local signs = (require(Shared.Config.HudIcons) :: any).SIGNS
+			local function look(it: any)
+				for k, v in it do
+					if k == "icon" then
+						t.ok(signs[v], v)
+					elseif type(v) == "table" then
+						look(v)
+					end
+				end
+			end
+			look(Shop)
+		end,
 		["the words stay short enough to read at a glance"] = function(t)
 			for _, item in Shop.ITEMS do
 				t.ok(#item.line <= 54, item.id)
 				t.ok(#item.title <= 13, item.id)
+			end
+			for _, item in Shop.GEAR do
+				t.ok(#item.line <= 54 and #item.title <= 17, item.id)
+				t.ok(#item.pro <= 24 and #item.con <= 24, item.id)
+				for _, info in item.stats do
+					t.ok(Turrets.SHOP[item.id].stats[info.stat], item.id .. info.stat)
+				end
 			end
 			for _, item in Shop.GUNS do
 				t.ok(#item.line <= 54, item.id)

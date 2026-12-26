@@ -1,7 +1,7 @@
 --!strict
 -- Your own soldier's movement (MoveRules): Shift runs, C or Ctrl crouches, or slides out of a run. On a phone, pushing the
--- stick all the way forward runs. On a controller the left stick runs when you press it, B crouches. (Roblox's own Shift Lock is off in StarterPlayer.) The Humanoid does the walking; this sets its speed, height and, in a slide, its direction.
--- Local player attributes: Pace (the stance now, for GunClient), LowAsked (set by the phone's button), Trigger, Aiming, Zoom (GunClient: firing, on the sights, and how far in).
+-- stick all the way forward runs, and the button slides whenever the stick is pushed. On a controller the left stick runs when you press it, B crouches. (Roblox's own Shift Lock is off in StarterPlayer.) The Humanoid does the walking; this sets its speed, height and, in a slide, its direction.
+-- Local player attributes: Pace (the stance now, for GunClient), LowAsked (set by the phone's button), Dashes (that button would slide now), Trigger, Aiming, Zoom (GunClient: firing, on the sights, and how far in).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -22,10 +22,12 @@ local player = Players.LocalPlayer
 local FLAT = Vector3.new(1, 0, 1)
 local FOV: { [string]: number } = { stand = 70, crouch = 68, run = 77, slide = 83 }
 local PUSHED = 0.3 -- seconds the stick is all the way forward before a phone runs
+local FULL, EASED = 0.95, 0.8 -- that far is all the way; once you run a thumb may slip back to this
 local BUFFER = 0.25 -- a crouch pressed in the air counts when you land
 
 local move = MoveRules.new()
 local held, latched, pushed, asked, jumped = false, false, 0, -math.huge, false
+local thumb = false -- the last crouch was asked for with the phone's button
 local humanoid: Humanoid? = nil
 local tall, drop = 2, 0 -- HipHeight standing, and how far down now
 local dip, dipping = 0, 0 -- the camera's knees after a landing
@@ -82,7 +84,7 @@ UserInputService.InputBegan:Connect(function(input, taken)
 	elseif input.KeyCode == PadRules.RUN then
 		latched = true
 	elseif input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.LeftControl or input.KeyCode == PadRules.LOW then
-		asked = os.clock()
+		asked, thumb = os.clock(), false
 	end
 end)
 UserInputService.InputEnded:Connect(function(input)
@@ -91,7 +93,7 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 player:GetAttributeChangedSignal("LowAsked"):Connect(function()
-	asked = os.clock()
+	asked, thumb = os.clock(), true
 end)
 
 -- After the default controls have set the direction, before the body moves.
@@ -111,15 +113,19 @@ RunService:BindToRenderStep("OutpostMovement", Enum.RenderPriority.Input.Value +
 		end
 	else
 		local push, touch = h.MoveDirection * FLAT, UserInputService.PreferredInput == Enum.PreferredInput.Touch
-		pushed = if touch and push.Magnitude > 0.95 then pushed + dt else 0
+		pushed = if touch and push.Magnitude > (if pushed > PUSHED then EASED else FULL) then pushed + dt else 0
 		local look = camera.CFrame.LookVector * FLAT
 		local grounded = h.FloorMaterial ~= Enum.Material.Air
 		local low = grounded and os.clock() - asked < BUFFER
 		if low then
 			asked = -math.huge
 		end
+		look = if look.Magnitude > 0.01 then look.Unit else root.CFrame.LookVector
+		if (player:GetAttribute("Dashes") == true) ~= MoveRules.dashes(push, look) then
+			player:SetAttribute("Dashes", MoveRules.dashes(push, look))
+		end
 		MoveRules.step(move, {
-			move = push, look = if look.Magnitude > 0.01 then look.Unit else root.CFrame.LookVector,
+			move = push, look = look, dash = thumb,
 			run = (held or latched or pushed > PUSHED) and not player:GetAttribute("Reviving"),
 			aim = player:GetAttribute("Aiming") == true, low = low, jump = jumped, trigger = player:GetAttribute("Trigger") == true, grounded = grounded,
 		}, dt)

@@ -59,7 +59,7 @@ RunService:BindToRenderStep("PadAim", Enum.RenderPriority.Camera.Value + 1, func
 		return
 	end
 	local camera = Workspace.CurrentCamera :: Camera
-	local cf = camera.CFrame
+	local cf = camera.CFrame * CFrame.new((player:GetAttribute("Shoulder") :: Vector3?) or Vector3.zero) -- where it looks from in a moment (GunClient)
 	if os.clock() - checked > 0.1 then
 		checked = os.clock()
 		local now = find(cf)
@@ -86,6 +86,6 @@ RunService:BindToRenderStep("PadAim", Enum.RenderPriority.Camera.Value + 1, func
 		seen = to
 	end
 	if more ~= 0 or up ~= 0 then
-		camera.CFrame = CFrame.new(cf.Position) * CFrame.Angles(0, more, 0) * cf.Rotation * CFrame.Angles(up, 0, 0)
+		camera.CFrame = CFrame.new(camera.CFrame.Position) * CFrame.Angles(0, more, 0) * cf.Rotation * CFrame.Angles(up, 0, 0)
 	end
 end)

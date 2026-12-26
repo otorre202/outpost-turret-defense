@@ -19,7 +19,8 @@ local state = ReplicatedStorage:WaitForChild("GameState")
 local V, turn = Vector3.new, CFrame.Angles
 local RED, WHITE = Color3.fromRGB(255, 62, 38), Color3.fromRGB(255, 214, 190)
 local PUFF = "rbxasset://textures/particles/smoke_main.dds"
-local WRECK, BURNS = 22, 16 -- seconds the pieces lie there, and the fire on the hull
+local WRECK, BURNS = 22, 22 -- seconds the pieces lie there, and the fire on the hull: it burns until it sinks
+local FLIGHT = 2.7 -- seconds the turret is in the air
 local BACK = 1.1 -- studs a gun slides back
 
 type Group = { parts: { BasePart }, rel: { CFrame }, at: CFrame, gone: boolean? } -- at: from the hull, the turret or a gun
@@ -100,6 +101,7 @@ local function throw(list: { Group }, speed: Vector3, spin: number, life: number
 	end
 end
 
+local mark = require(script.Parent:WaitForChild("InterceptMarker"))
 local function add(model: Instance)
 	local body = model:WaitForChild("Body", 5)
 	local top = model:WaitForChild("Top", 5)
@@ -112,6 +114,7 @@ local function add(model: Instance)
 	heart.Name, heart.Size, heart.Transparency, heart.CastShadow, heart.CFrame = "Heart", V(9, 1, 16), 1, false, body.CFrame
 	still(heart)
 	heart.Parent = look.model
+	mark(model, heart, 9)
 	local lamp = Instance.new("PointLight")
 	lamp.Color, lamp.Range, lamp.Brightness, lamp.Parent = RED, 16, 0.8, heart
 	local wash = Instance.new("ParticleEmitter")
@@ -172,12 +175,13 @@ local function finish(t: Tank)
 	end
 	local floor = at.Position - V(0, Rules.HOVER, 0)
 	throw({ look.hull, look.engine, table.unpack(look.lifts) }, Vector3.zero, 0.01, WRECK) -- it drops where it stands
-	Burning.leave(floor + V(0, 3.2, 0), 7, BURNS)
+	Burning.leave(floor + V(0, 3.2, 0), 7, BURNS, true)
 	task.delay(0.35, function() -- and now the ammunition
 		blast(at * V(0, 4.5, 0.5), 16, false, true)
 		jolt(1.8, at.Position, 200)
 		local lean = at:VectorToWorldSpace(V(math.random() - 0.5, 0, 0.6)).Unit
 		throw({ look.turret, look.guns[-1], look.guns[1], look.pods[1], look.pods[2] }, V(0, 56, 0) + lean * 8, 3.2, WRECK - 2)
+		Burning.trail(look.turret.parts[1], 4.5, FLIGHT)
 		for i = 1, 3 do
 			task.delay(0.5 * i + 0.3 * math.random(), blast, at * V(math.random(-4, 4), 3, math.random(-6, 6)), 6, false, true)
 		end

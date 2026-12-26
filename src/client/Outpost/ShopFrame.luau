@@ -82,9 +82,9 @@ function ShopFrame.new(o: Options)
 		return t
 	end
 	local text = shop.text
-	function shop.icon(parent: Instance, name: string, color: Color3): TextLabel -- as tall as its spot
-		local i = H.icon(name, 24, parent, true)
-		i.TextColor3 = color
+	function shop.icon(parent: Instance, name: string, color: Color3): ImageLabel
+		local i = H.icon(name, 24, parent)
+		i.ImageColor3 = color
 		return i
 	end
 	function shop.row(parent: Instance, gap: number)
@@ -278,7 +278,8 @@ function ShopFrame.new(o: Options)
 	-- The two are what it is good at and what it is bad at.
 	function shop.judge()
 		for i, look in { { "check", GREEN }, { "x", GOLD } } :: { any } do
-			facts[i].sign.Text, facts[i].sign.TextColor3 = look[1], look[2]
+			HudIcons.show(facts[i].sign, look[1])
+			facts[i].sign.ImageColor3 = look[2]
 		end
 	end
 
@@ -324,19 +325,24 @@ function ShopFrame.new(o: Options)
 			setGem(cost.xenite, if rich then INK else MUTED)
 		end
 	end
-	-- Bars at the foot of the stage. set(what it is now, what it can become with every upgrade), each 0 to 1.
-	function shop.bars(words: { string }): (now: { number }, most: { number }) -> ()
+	-- Bars at the foot of the stage. set(what it is now, what it can become with every upgrade), each 0 to 1; set(nil): none for this one.
+	function shop.bars(words: { string }): (now: { number }?, most: { number }?) -> ()
 		local bars = {}
 		for i, word in words do
 			local y, z = 272 + (i - 1) * 32, 124 + (i - 1) * 14.6
-			at(text(stage, "Bar" .. i, BODY, PALE, word, true), { 22, y, 150, 26, 20 }, { 8, z, 76, 13, 12 })
+			local label = text(stage, "Bar" .. i, BODY, PALE, word, true)
+			at(label, { 22, y, 150, 26, 20 }, { 8, z, 76, 13, 12 })
 			local track = box(stage, "Track" .. i, DEEP, 99)
 			at(track, { 168, y + 6, 330, 14 }, { 84, z + 3, 154, 7 })
-			bars[i] = { more = box(track, "More", GREEN, 99), now = box(track, "Now", EDGE, 99) }
+			bars[i] = { more = box(track, "More", GREEN, 99), now = box(track, "Now", EDGE, 99), label = label, track = track }
 			bars[i].more.BackgroundTransparency = 0.55
 		end
 		return function(now, most)
 			for i, bar in bars do
+				bar.label.Visible, bar.track.Visible = now ~= nil, now ~= nil
+				if not now or not most then
+					continue
+				end
 				bar.now.Size, bar.more.Size = UDim2.fromScale(now[i], 1), UDim2.fromScale(math.max(now[i], most[i]), 1)
 			end
 		end
@@ -396,7 +402,7 @@ function ShopFrame.new(o: Options)
 				local r = if little then s.small else s.big
 				s.o.Position, s.o.Size = UDim2.fromOffset(r[1], r[2]), UDim2.fromOffset(r[3], r[4])
 				if r[5] and s.o:IsA("TextLabel") then
-					s.o.TextSize = math.round(r[5] * 0.88) -- the sizes were set for a narrower face
+					s.o.TextSize = math.round(r[5] * (if s.o.FontFace == ShopFrame.DISPLAY then 0.84 else 1.08)) -- the big face is a wide one
 				end
 			end
 		end
@@ -408,7 +414,7 @@ function ShopFrame.new(o: Options)
 	dialog = H.dialog(panel, {
 		scrim = scrim, first = shop.tiles[o.items[1].id].button, freeze = true,
 		onOpen = function() -- the first-person camera locks the mouse
-			UserInputService.MouseBehavior, UserInputService.MouseIconEnabled = Enum.MouseBehavior.Default, true
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 			fit()
 			refresh()
 			show()

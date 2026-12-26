@@ -3,8 +3,7 @@
 -- Pure: no services, so the server, the client and the tests share one source of truth.
 local DropRules = {}
 
-export type Kind = "full" | "short"
-export type Reason = "join" | "restart"
+export type Kind = "full" | "short" -- a soldier's drop is always full; short: a supply pod
 
 -- Board and transfer before flight story zero. Observer, crater and watchdog share this clock.
 DropRules.BOARD = 6.5
@@ -83,18 +82,7 @@ function DropRules.crater(center: Vector3, front: Vector3): { TerrainEdit }
 	return edits
 end
 
--- First drop ever is always full. After that, joining a mission under way, or deploying again, is short.
-function DropRules.kind(seenIntro: boolean, reason: Reason, phase: string): Kind
-	if not seenIntro then
-		return "full"
-	end
-	if reason == "restart" or phase == "OnPlanet" or phase == "Extracting" then
-		return "short"
-	end
-	return "full"
-end
-
--- Only the very first drop must be watched.
+-- Every drop plays the whole film; only the player cuts it short, with SKIP (owner, 2026-12-24). The very first one must be watched.
 function DropRules.canSkip(seenIntro: boolean): boolean
 	return seenIntro
 end

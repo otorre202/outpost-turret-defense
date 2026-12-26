@@ -1,11 +1,12 @@
 --!strict
 -- What a player sets up for themselves, kept in their save. Where their phone buttons are (TouchRules), and what they
--- see through: depth of field and the wear on the visor (Outpost/Visor). Look.Music: the score, on or off (OutpostSound).
+-- see and hear: the switches in ProfileTemplate's Look (Visor, OutpostSound, GunClient).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local ProfileTemplate = require(Shared:WaitForChild("Data"):WaitForChild("ProfileTemplate"))
 local TouchRules = require(Shared:WaitForChild("Rules"):WaitForChild("TouchRules"))
 
 local SettingsService = {}
@@ -20,7 +21,7 @@ function SettingsService:Start()
 		end
 	end, 2)
 	Net.on("SaveLook", { "string", "boolean" }, function(player, key, on)
-		if key == "Blur" or key == "Marks" or key == "Music" then
+		if ProfileTemplate.TEMPLATE.Look[key] ~= nil then
 			DataService.update(player, function(d)
 				d.Look[key] = on
 			end)

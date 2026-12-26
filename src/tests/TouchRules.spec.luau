@@ -13,6 +13,22 @@ return function(Shared: any)
 				end
 			end
 		end,
+		["a later button finds room in your own layout"] = function(t)
+			local mine = { { center = Vector2.new(445, 290), size = 116 }, { center = Vector2.new(471, 190), size = 80 }, { center = Vector2.new(471, 95), size = 80 }, { center = Vector2.new(593, 105), size = 80 }, { center = Vector2.new(593, 201), size = 80 }, { center = Vector2.new(593, 306), size = 90 } }
+			local panels = { Rect.new(485, 62, 652, 118), Rect.new(290, 145, 376, 231) }
+			for _, want in { Vector2.new(452, 179), Vector2.new(452, 111), Vector2.new(520, 43) } do
+				local at = Rules.free(want, 56, mine, panels, PHONE)
+				t.eq(Rules.inside(at, 56, PHONE), at)
+				for _, b in mine do
+					t.ok((b.center - at).Magnitude >= (b.size + 56) / 2, "covers another button")
+				end
+				for _, p in panels do
+					t.ok(at.X + 28 <= p.Min.X or at.X - 28 >= p.Max.X or at.Y + 28 <= p.Min.Y or at.Y - 28 >= p.Max.Y, "covers a panel")
+				end
+				table.insert(mine, { center = at, size = 56 })
+			end
+			t.eq(Rules.free(Vector2.new(200, 200), 56, mine, panels, PHONE), Vector2.new(200, 200), "nothing in the way: it stays")
+		end,
 		["a button dragged off the edge stays whole"] = function(t)
 			t.eq(Rules.inside(Vector2.new(-50, 900), 80, PHONE), Vector2.new(40, 335))
 			t.eq(Rules.inside(Vector2.new(300, 200), 80, PHONE), Vector2.new(300, 200))

@@ -6,6 +6,7 @@ local AirRules = require(script.Parent:WaitForChild("AirRules"))
 local ClassRules = require(script.Parent:WaitForChild("ClassRules"))
 local StrikeRules = require(script.Parent:WaitForChild("StrikeRules"))
 local TurretRules = require(script.Parent:WaitForChild("TurretRules"))
+local GrenadeRules = require(script.Parent:WaitForChild("GrenadeRules"))
 local Arsenal = require(script.Parent.Parent:WaitForChild("Config"):WaitForChild("Arsenal"))
 local GunRules = require(script.Parent:WaitForChild("GunRules"))
 
@@ -36,13 +37,22 @@ ShopRules.GUNS = table.freeze({
 	{ id = "P02", title = "SKIPPER PISTOL", line = "Your backup. Out in a flash, and you run faster.", pro = "Fast feet, fast reload", con = "Weak from far away" },
 	{ id = "RL04", title = "BREAKER LAUNCHER", line = "Rockets that explode! Your pack makes new ones.", pro = "Blows up tanks and ships", con = "Few rockets, slow reload" },
 })
+-- What everybody carries besides: the grenades, by their name in GrenadeRules. stats: what gets better, sold as a turret's is (TurretRules.SHOP).
+ShopRules.GEAR = table.freeze({
+	{ id = "Plasma", title = "PLASMA GRENADE", line = "Boom! You see where it lands before you let go.", pro = "Hits a whole group", con = `New one every {GrenadeRules.KINDS.Plasma.every} seconds`, stats = {
+		{ stat = "Damage", word = "HITS HARDER", icon = "crosshairs", unit = "" }, { stat = "Radius", word = "BIGGER BLAST", icon = "radius", unit = " studs" },
+	} },
+	{ id = "Emp", title = "EMP GRENADE", line = "Zap! Everyone near it freezes for a moment.", pro = "Stops tanks too", con = "Does no damage", stats = {
+		{ stat = "Strength", word = "LONGER FREEZE", icon = "snow", unit = " s" }, { stat = "Radius", word = "WIDER WAVE", icon = "radius", unit = " studs" },
+	} },
+})
 -- What an upgrade does, by its stat in GunRules.
 ShopRules.GUN_STATS = table.freeze({
 	Damage = { word = "HITS HARDER", icon = "crosshairs", show = "%.4g" },
 	FireRate = { word = "SHOOTS FASTER", icon = "lightning-bolt", show = "%.1f/s" },
 	Ammo = { word = "MORE AMMO", icon = "cube", show = "%d" },
 	Reload = { word = "FASTER RELOAD", icon = "arrow-rotate-right", show = "%.1f s" },
-	Carry = { word = "MORE ROCKETS", icon = "cube", show = "%d" },
+	Carry = { word = "MORE ROCKETS", icon = "rocket", show = "%d" },
 	Aim = { word = "STEADIER", icon = "eye", show = "+%d%%" },
 }) :: { [string]: { word: string, icon: string, show: string } }
 -- What it is at this level, for the shop.
@@ -79,7 +89,7 @@ ShopRules.CLASSES = table.freeze({
 	} },
 })
 function ShopRules.item(id: string): any
-	for _, list in { ShopRules.ITEMS, ShopRules.GUNS, ShopRules.CLASSES } :: { any } do
+	for _, list in { ShopRules.ITEMS, ShopRules.GUNS, ShopRules.GEAR, ShopRules.CLASSES } :: { any } do
 		for _, item in list do
 			if item.id == id then
 				return item

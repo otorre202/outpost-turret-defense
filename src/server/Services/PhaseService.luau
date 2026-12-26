@@ -31,6 +31,9 @@ local Guardians = require(script.Parent:WaitForChild("Guardians"))
 local Strikes = require(script.Parent:WaitForChild("Strikes"))
 local Tanks = require(script.Parent:WaitForChild("Tanks"))
 local Gadgets = require(script.Parent:WaitForChild("Gadgets"))
+local Grenades = require(script.Parent:WaitForChild("Grenades"))
+local Takedown = require(script.Parent:WaitForChild("Takedown"))
+local PlasmaCore = require(script.Parent:WaitForChild("PlasmaCore"))
 local ClassRules = require(Shared.Rules:WaitForChild("ClassRules"))
 local Ferry = require(script.Parent:WaitForChild("Ferry"))
 local FerryRules = require(Shared.Rules:WaitForChild("FerryRules"))
@@ -53,6 +56,11 @@ local mission = 0 -- bumped when a mission starts or ends
 local elapsed = 0 -- unpaused seconds since the first landing
 local lastPickup: number? = nil
 local drill: { TrainingRules.State }? = nil -- how far each of them is, while they are all in training
+local range = false -- on Studio's test map (TestRange): nobody is sent, nothing is paid, nobody dies
+
+type Event = { kind: string, target: Instance, serial: number, deadline: number, participants: { [Player]: RunRules.Run } }
+local event: Event? = nil
+local serial = 0
 
 local function phase(): string
 	return state:GetAttribute("Phase") :: string
@@ -99,14 +107,102 @@ local function showRun(player: Player)
 	local run = runs[player]
 	player:SetAttribute("Haul", if run then run.haul else nil)
 	player:SetAttribute("RunXP", if run then run.xp else nil)
-	player:SetAttribute("RunXenite", if run then run.xenite else nil)
+	player:SetAttribute("RunXenite", if run then run.xenite + run.crystals + (if run.armor then 1 else 0) else nil)
+	local save = run and DataService.get(player)
+	player:SetAttribute("ExtractPoints", if run and save then RunRules.preview(run, threatNow(), save.Streak) else nil)
+	-- What it says on the visor (Outpost/ObjectiveCard): the next small order that isn't done.
+	local order: string? = nil
+	if run and not drill and not range and not TrainingRules.loan(player:GetAttribute("Training")) then
+		order = if not run.armor and Tanks.count() > 0 then "Tank" elseif run.infantry < 3 then "Trooper" elseif not run.intercept then "Dropship" elseif not run.armor then "TankSoon" else nil
+	end
+	player:SetAttribute("FieldOrder", order)
+	player:SetAttribute("FieldCount", if order == "Trooper" and run then run.infantry else nil)
+end
+
+-- Who a timed event can still pay: everybody down here who has finished the training and hasn't had this one. nil: nobody, or not now.
+local function eligible(kind: string): { [Player]: RunRules.Run }?
+	if event or drill or phase() ~= "OnPlanet" then
+		return nil
+	end
+	local participants: { [Player]: RunRules.Run } = {}
+	for player, run in runs do
+		if not run.claimed[kind] and not TrainingRules.loan(player:GetAttribute("Training")) then
+			participants[player] = run
+		end
+	end
+	return if next(participants) then participants else nil
+end
+
+local function unmark(player: Player)
+	for _, name in { "Intercept", "InterceptEnd", "InterceptId", "InterceptAt" } do
+		player:SetAttribute(name, nil)
+	end
+end
+
+-- One timed event at a time. Who takes part is settled here, never at the kill. at: where it is, if it stands still.
+local function offer(kind: string, target: Instance, at: Vector3?)
+	local participants = eligible(kind)
+	if not participants then
+		return
+	end
+	serial += 1
+	local deadline = math.floor(elapsed) + RunRules.EVENTS[kind].seconds
+	event = { kind = kind, target = target, serial = serial, deadline = deadline, participants = participants }
+	target:SetAttribute("Intercept", serial)
+	for player in participants do
+		player:SetAttribute("InterceptEnd", deadline)
+		player:SetAttribute("InterceptId", serial)
+		player:SetAttribute("InterceptAt", at)
+		player:SetAttribute("Intercept", kind) -- last: the visor waits for this one
+	end
+end
+
+-- target: what was done. nil: time is up, or it got away. held: the assault is over and they are still there.
+local MISSED = { Core = "The core burned out.", Gunship = "The gunship got away.", Armor = "The tank got through." }
+local function resolve(target: Instance?, held: boolean?)
+	local active = event
+	if not active or (target and active.target ~= target) then return end
+	event = nil
+	local id = if target then target:GetAttribute("Intercept") :: number? else nil
+	local when = if held then active.deadline - 1 else elapsed
+	active.target:SetAttribute("Intercept", nil)
+	if active.kind == "Core" and active.target:IsA("BasePart") then
+		PlasmaCore.close(active.target, target ~= nil)
+	end
+	for player, run in active.participants do
+		if runs[player] ~= run then continue end
+		unmark(player)
+		if RunRules.claim(run, active.kind, active.serial, id, when, active.deadline) then
+			showRun(player)
+			local loot = RunRules.EVENTS[active.kind]
+			player:SetAttribute("InterceptWon", active.serial)
+			Net.fireClient(player, "UINotice", `Well done! +{loot.points} points and {loot.xenite} Xenite if you get home alive.`)
+		else
+			Net.fireClient(player, "UINotice", MISSED[active.kind] or "Time is up.")
+		end
+	end
+end
+
+local function creditSquad(kind: string)
+	if drill then return end
+	for player, run in runs do
+		if not TrainingRules.loan(player:GetAttribute("Training")) then
+			local before, kills = RunRules.orders(run), run.infantry
+			RunRules.credit(run, kind)
+			if before ~= RunRules.orders(run) or kills ~= run.infantry then
+				showRun(player)
+			end
+		end
+	end
 end
 
 local function endMission()
 	mission += 1
 	table.clear(ready)
 	table.clear(beenDown)
-	elapsed, lastPickup, drill = 0, nil, nil
+	event = nil
+	PlasmaCore.clear()
+	elapsed, lastPickup, drill, range = 0, nil, nil, false
 	RobotSpawner.clear()
 	Dropships.clear()
 	Tanks.clear()
@@ -114,6 +210,8 @@ local function endMission()
 	Strikes.clear()
 	Guardians.clear()
 	Gadgets.clear()
+	Grenades.clear()
+	Takedown.clear()
 	Ferry.clear()
 	state:SetAttribute("Drill", nil)
 	state:SetAttribute("Paused", false)
@@ -146,11 +244,17 @@ local function settle(player: Player, outcome: RunRules.Outcome, data: any?)
 	local threat = threatNow()
 	local payout = RunRules.settle(run, outcome, threat, save.Streak)
 	runs[player] = nil
+	unmark(player)
 	beenDown[player] = true
 	TurretService.disarm(player)
 	Guardians.disarm(player)
 	Strikes.disarm(player)
 	Gadgets.disarm(player)
+	Grenades.disarm(player)
+	if range then
+		showRun(player)
+		return
+	end
 	if not payout then
 		return
 	end
@@ -164,7 +268,7 @@ local function settle(player: Player, outcome: RunRules.Outcome, data: any?)
 	showRun(player)
 	Net.fireClient(player, "RunResult", {
 		outcome = outcome, seconds = math.floor(elapsed), threat = threat,
-		haul = run.haul, points = payout.points,
+		haul = run.haul, points = payout.points, claimed = run.claimed,
 		foundXenite = run.xenite, xenite = payout.xenite,
 		foundXP = run.xp, xp = payout.xp, streak = payout.streak,
 	})
@@ -176,6 +280,7 @@ local function onKilled(killer: Player?, elite: boolean)
 		return
 	end
 	local worth = RunRules.addKill(run, GameConfig.KILL_REWARD.Trooper, threatNow(), elite)
+	creditSquad("Trooper")
 	showRun(killer)
 	Net.fireClient(killer, "PointsGained", worth, "Kill")
 	local back = ClassRules.of(killer).armor
@@ -190,19 +295,22 @@ local function payFor(by: Player, kind: string)
 	local run = runs[by]
 	if run then
 		local worth = RunRules.addKill(run, (GameConfig.KILL_REWARD :: any)[kind], threatNow(), false)
+		creditSquad(kind)
 		showRun(by)
 		Net.fireClient(by, "PointsGained", worth, kind)
 	end
 end
 
-local function onShipLost(by: Player)
+local function onShipLost(by: Player, target: Model)
 	notifyAll("Enemy dropship shot down")
 	payFor(by, "Dropship")
+	resolve(target)
 end
 
-local function onTankLost(by: Player, at: Vector3)
+local function onTankLost(by: Player, at: Vector3, target: Model)
 	notifyAll("Enemy tank destroyed")
 	payFor(by, "Tank")
+	resolve(target)
 	RobotSpawner.blast(by, at, DropshipRules.CRUSH / 2, 16) -- its ammunition goes up
 end
 
@@ -233,13 +341,13 @@ local function onHit(prey: Model, damage: number, from: Vector3)
 	if not player or not humanoid or not fighting(player) then
 		return
 	end
-	if prey:FindFirstChildOfClass("ForceField") then return end
+	if prey:FindFirstChildOfClass("ForceField") or Takedown.busy(player) then return end -- nothing touches you while the knife is out (owner, 2026-12-24)
 	Net.fireClient(player, "Hurt", from)
 	local armor, spill = RunRules.absorb(player:GetAttribute("SuitArmor") or 0, damage)
 	player:SetAttribute("SuitArmor", armor)
 	if spill <= 0 then return end
 	damage = spill
-	if drill then
+	if drill or range then
 		damage = math.clamp(humanoid.Health - TrainingRules.FLOOR, 0, damage)
 	end
 	if damage < humanoid.Health or not canHelp(player) then
@@ -266,6 +374,7 @@ local hooks: RobotSpawner.Hooks = {
 	end,
 	air = Guardians.overhead,
 }
+PhaseService.hooks = hooks
 
 -- ===== turrets =====
 -- The hologram already asked TurretSpot; the server asks again, because the client could say anything.
@@ -303,8 +412,15 @@ end
 
 -- ===== the ride home =====
 -- One of the map's own places for it (tag PortalSpot), out along a lane. Without any: somewhere flat, dry and empty that far away.
+-- Not where the plasma core stands: two things to hold E at.
 local function pickupSpot(): Vector3
-	local spots = CollectionService:GetTagged("PortalSpot")
+	local core = event and event.kind == "Core" and event.target
+	local spots = {}
+	for _, spot in CollectionService:GetTagged("PortalSpot") do
+		if not core or not core:IsA("BasePart") or not spot:IsA("BasePart") or (spot.Position - core.Position).Magnitude > 30 then
+			table.insert(spots, spot)
+		end
+	end
 	local chosen = if #spots > 0 then spots[math.random(#spots)] else nil
 	if chosen and chosen:IsA("BasePart") then
 		return chosen.Position
@@ -358,6 +474,8 @@ local function seat(player: Player, lifted: boolean?): boolean
 	DownService.clear(player)
 	DropService.ride(player, state:GetAttribute("PickupAt") :: Vector3)
 	settle(player, "extracted")
+	-- A squadmate may have called the ferry before this trainee finished the hold.
+	TrainingService.event(player, "portal")
 	TrainingService.event(player, "home")
 	return true
 end
@@ -388,6 +506,10 @@ local function onLeave()
 end
 
 local function onCallPickup(player: Player)
+	if range and runs[player] then
+		DropService.returnToShip(player)
+		return
+	end
 	if not fighting(player) or phase() ~= "OnPlanet" or paused() then
 		return
 	end
@@ -407,12 +529,13 @@ local function onCallPickup(player: Player)
 	for down in runs do
 		TrainingService.event(down, "portal")
 	end
-	notifyAll(`Your ride home is on its way! Get to the smoke. It lands in {FerryRules.COMES} seconds.`)
+	notifyAll("Follow blue smoke. Board either side.")
 end
 
 -- ===== a mission =====
 local function runMission(id: number)
 	local nextShip, nextCircle, nextTank, threat = DropshipRules.FIRST_AT, DropshipRules.CIRCLE_FROM, 0, 1
+	local plan = RunRules.plan(math.random(), math.random())
 	while mission == id do
 		local running, waited = Timing.activeWait(STEP, function()
 			return mission ~= id
@@ -424,11 +547,28 @@ local function runMission(id: number)
 		TurretService.tick(waited)
 		Guardians.tick(waited)
 		Strikes.tick(waited)
+		if range then
+			Dropships.tick(waited, function(at, out)
+				RobotSpawner.spawn(at, RunRules.director(1, 1, false), false, hooks, out)
+			end)
+			Gadgets.tick(waited, squad())
+			Grenades.tick(waited)
+			continue
+		end
 		if RunService:IsStudio() then
 			waited *= (state:GetAttribute("QA_TimeScale") :: number?) or 1 -- QA only: run the mission clock faster
 		end
 		elapsed += waited
+		local active = event
+		if active and active.kind == "Assault" and elapsed >= active.deadline then
+			resolve(active.target, true)
+		elseif active and (elapsed >= active.deadline or not active.target.Parent) then
+			resolve(nil)
+		end
 		local now = threatNow()
+		if now ~= threat then
+			for player in runs do showRun(player) end
+		end
 		if now > threat then
 			notifyAll(`Threat level {now}`)
 		end
@@ -441,7 +581,15 @@ local function runMission(id: number)
 		for _ in squad() do
 			players += 1
 		end
-		local surge = phase() == "Extracting"
+		if elapsed >= plan.Core and eligible("Core") then -- and somebody else wants it too
+			local spot = pickupSpot()
+			offer("Core", PlasmaCore.drop(spot), spot)
+			plan.Core, nextShip = math.huge, math.min(nextShip, elapsed + 3)
+		elseif elapsed >= plan.Assault and eligible("Assault") then
+			offer("Assault", state)
+			plan.Assault, nextShip = math.huge, math.min(nextShip, elapsed)
+		end
+		local surge = phase() == "Extracting" or (event ~= nil and event.kind == "Assault")
 		local d = RunRules.director(threat, players, surge and not drill)
 		if drill then
 			d.cap, d.every = TrainingRules.cap(drill), TrainingRules.EVERY
@@ -452,10 +600,18 @@ local function runMission(id: number)
 		if players > 0 and elapsed >= nextShip then -- nobody comes any other way; and not for one or two
 			local squad = DropshipRules.squad(d.every, d.cap - RobotSpawner.aliveCount() - Dropships.aboard())
 			local circles = not drill and threat >= DropshipRules.CIRCLES and elapsed >= nextCircle
-			local lane = if squad > 0 and squad >= math.min(3, d.cap) then Dropships.call(squad, threat, circles) else nil
+			local lane: string?, craft: Model? = nil, nil
+			if squad > 0 and squad >= math.min(3, d.cap) then
+				lane, craft = Dropships.call(squad, threat, circles)
+			end
 			if lane then
 				if circles or nextShip == DropshipRules.FIRST_AT then -- not every one: they keep coming
 					notifyAll(if circles then `Enemy gunship inbound: {lane}. It will circle us!` else `Enemy dropship inbound: {lane}`)
+				end
+				-- Reserve the first armor arrival so a late flight cannot mask the bigger opportunity.
+				local armorAt = (TankRules.FROM - 1) * RunRules.THREAT_STEP
+				if circles and craft and (elapsed + RunRules.EVENTS.Gunship.seconds < armorAt or (elapsed >= armorAt and nextTank > elapsed)) then
+					offer("Gunship", craft)
 				end
 				nextShip = elapsed + squad * d.every
 				nextCircle = if circles then elapsed + DropshipRules.CIRCLE_EVERY else nextCircle
@@ -464,12 +620,15 @@ local function runMission(id: number)
 		Dropships.tick(waited, add)
 		if players > 0 and not drill and elapsed >= nextTank and Tanks.count() < TankRules.most(threat) then
 			nextTank = elapsed + TankRules.AGAIN
-			local lane = Tanks.call(threat, GameConfig.coopScale(players).health)
+			local lane, tank = Tanks.call(threat, GameConfig.coopScale(players).health)
 			if lane then
+				for player in runs do showRun(player) end
 				notifyAll(`Enemy tank on the road: {lane}`)
+				if tank then offer("Armor", tank) end
 			end
 		end
 		Gadgets.tick(waited, squad())
+		Grenades.tick(waited)
 		if next(runs) == nil and #Ferry.riders() > 0 then -- the last one it waited for is out, or has left the game
 			Ferry.leaveIn(FerryRules.CLIMB)
 		end
@@ -486,26 +645,41 @@ local function onLanded(player: Player)
 	end
 	runs[player] = RunRules.newRun()
 	player:SetAttribute("SuitArmor", RunRules.SUIT_ARMOR)
-	TrainingService.event(player, "landed")
-	drill = TrainingService.drill(Players:GetPlayers())
+	if not range then
+		TrainingService.event(player, "landed")
+		drill = TrainingService.drill(Players:GetPlayers())
+	end
 	state:SetAttribute("Drill", if drill then true else nil)
-	TurretService.arm(player, if drill then "MG" else nil)
+	TurretService.arm(player, TrainingRules.loan(player:GetAttribute("Training")))
 	if not drill then
 		Guardians.arm(player)
 		Strikes.arm(player)
 		Gadgets.arm(player)
+		Grenades.arm(player)
 	end
-	showRun(player)
+	for member in runs do showRun(member) end
 	LoadoutService.refill(player)
 	if phase() == "Ship" or phase() == "Deploying" then
 		mission += 1
 		elapsed = 0
 		state:SetAttribute("Phase", "OnPlanet")
-		if not drill then
+		if not drill and not range then
 			notifyAll("Hold the beachhead. You can call your ride home after 3 minutes.")
 		end
 		task.spawn(runMission, mission)
 	end
+end
+
+-- Straight from the ship to a place on the test map, no pod. false: not now.
+function PhaseService.practice(player: Player, at: CFrame): boolean
+	if not RunService:IsStudio() or not (phase() == "Ship" or range) or not DropService.aboard(player) or not DataService.isLoaded(player) then
+		return false
+	end
+	range = true
+	DropService.place(player, at)
+	onLanded(player)
+	state:SetAttribute("PickupWait", 0) -- calling the ride home just takes you back
+	return true
 end
 
 local function onDied(player: Player)
@@ -559,7 +733,9 @@ local function onDeploy(player: Player)
 	if answer == "wait" then
 		Net.fireClient(player, "UINotice", "Your squad is still down there. You can deploy again when they're back.")
 	elseif answer == "join" then
-		if phase() ~= "Deploying" then -- their own pod is already on its way
+		if phase() == "Deploying" then
+			Net.fireClient(player, "UINotice", "Launch in progress. Wait for touchdown to join.")
+		else
 			DropService.deploy(player)
 		end
 	else
@@ -598,6 +774,12 @@ function PhaseService:Start()
 	Guardians.targets, Strikes.squad = hooks.targets, squad
 	Ferry.onBoard, Ferry.onLeave, Ferry.onHome = onBoard, onLeave, bringHome
 	DownService.setup(fighting)
+	PlasmaCore.onHeld = function(player, core)
+		local char = fighting(player)
+		if char and not paused() and (char:GetPivot().Position - core.Position).Magnitude < 16 then -- a client can say it held E from anywhere
+			resolve(core)
+		end
+	end
 	endMission()
 
 	for index, prompt in DropService.doors() do
@@ -634,6 +816,18 @@ function PhaseService:Start()
 			Gadgets.use(player, char)
 		end
 	end, 2)
+	Net.on("ThrowGrenade", { "string", "Vector3", "Vector3" }, function(player, kind, from, look)
+		local char = fighting(player)
+		if char and not paused() and phase() ~= "Ship" and not player:GetAttribute("Reviving") and not Takedown.busy(player) then
+			Grenades.throw(player, char, kind, from, look)
+		end
+	end, 4)
+	Net.on("Knife", {}, function(player)
+		local char = fighting(player)
+		if char and not paused() and phase() ~= "Ship" and not player:GetAttribute("Reviving") then
+			Takedown.start(player, char)
+		end
+	end, 4)
 	Net.on("FireMortar", { "Instance", "Vector3" }, function(player, model, spot)
 		if fighting(player) and not paused() and phase() ~= "Ship" then
 			TurretService.fire(player, model, spot)

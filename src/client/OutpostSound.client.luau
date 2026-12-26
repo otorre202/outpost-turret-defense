@@ -58,8 +58,8 @@ local BOLT_CONVERGE_DISTANCE = 220
 local TOOL_NAME = "PlasmaMG"
 
 local function gunMuzzle(shooter: Player?, character: Model?): Attachment?
-    -- your own gun is drawn on the camera (GunView), not on your body
-    local tool = if shooter == Players.LocalPlayer then workspace.CurrentCamera else character and character:FindFirstChild(TOOL_NAME)
+    -- your own gun is drawn on the camera (GunView), not on your body, unless you look over your shoulder
+    local tool = if shooter == Players.LocalPlayer and not player:GetAttribute("Shoulder") then workspace.CurrentCamera else character and character:FindFirstChild(TOOL_NAME)
     local muzzle = tool and tool:FindFirstChild("Muzzle", true)
     if muzzle and muzzle:IsA("Attachment") then return muzzle end
     return nil

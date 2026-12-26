@@ -153,10 +153,10 @@ RunService.RenderStepped:Connect(function()
 			dot((Marker.track(look, off, RANGE)), RED, 20, "diamond", if os.clock() % 0.8 < 0.4 then 0 else 0.35, true)
 		end
 	end
-	readings.Visible = count > 0 and UserInputService.PreferredInput ~= Enum.PreferredInput.Touch
+	readings.Visible = count > 0 and not UserInputService.TouchEnabled
 	if count > 0 then
 		contacts.Text, contacts.TextColor3 = tostring(count), RED
-		nearest.Text, nearest.TextColor3 = `{math.floor(close)} m`, if close < 30 then RED else WHITE
+		nearest.Text, nearest.TextColor3 = `{math.floor(close * 0.28 + 0.5)} m`, if close < 30 then RED else WHITE
 	end
 	local air = Workspace:FindFirstChild("EnemyAir")
 	for _, ship in if air then air:GetChildren() else {} do

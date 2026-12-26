@@ -1,7 +1,7 @@
 --!strict
 -- Calling a turret (owner's flow, ship loop spec): a hologram at its real size follows your aim. Light blue: it can stand here.
 -- Amber: it can't, and the line above the buttons says why. Place sends the pod; the server checks the spot again.
--- V at one of your turrets moves it: the same hologram, and it flies over with the health and power it has left.
+-- U at one of your turrets moves it: the same hologram, and it flies over with the health and power it has left.
 -- The local attribute Placing keeps the gun quiet meanwhile (GunClient).
 local Players = game:GetService("Players")
 local PromptService = game:GetService("ProximityPromptService")

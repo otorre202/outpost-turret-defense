@@ -1,6 +1,7 @@
 --!strict
 -- The gun on your visor: a line drawing of the one in your hands that drains with the drum, the count, a row of rounds, and the three
 -- you carry with their keys, which in a fight only come up while you swap. GunClient tells it what to show; phones get it smaller, without the keys (TouchLayout places it).
+local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -11,6 +12,7 @@ local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local HudIcons = require(Shared.Config:WaitForChild("HudIcons"))
 local Marker = require(Shared:WaitForChild("Rules"):WaitForChild("Marker"))
+local GrenadeRules = require(Shared.Rules:WaitForChild("GrenadeRules"))
 
 local PadRules = require(Shared.Rules:WaitForChild("PadRules"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
@@ -93,6 +95,59 @@ function AmmoPanel.new(parent: Instance): Panel
 		minis[slot] = { box = box, picture = picture, key = key, line = line }
 	end
 
+	-- the grenades under it: a pip for each one, and the next filling up. Phones have them on the buttons
+	local throws = Instance.new("Frame")
+	throws.Name, throws.BackgroundTransparency, throws.Position, throws.Size, throws.Parent = "Throws", 1, UDim2.new(0, 20, 1, 12), UDim2.fromOffset(WIDE - 38, 34), frame
+	local pips: { () -> () } = {}
+	for i, kind in { "Plasma", "Emp" } do
+		local info, tint = GrenadeRules.KINDS[kind], if kind == "Emp" then Color3.fromRGB(165, 135, 255) else FRIENDLY
+		local box = Instance.new("Frame")
+		box.Name, box.BackgroundTransparency, box.Size, box.Position, box.Parent = kind, 1, UDim2.new(0.5, -6, 1, 0), UDim2.fromScale((i - 1) / 2, 0), throws
+		local haze = Holo.haze(box, 0.45)
+		haze.Size = UDim2.new(1.2, 0, 1.7, 0)
+		local picture = HudIcons.new(kind, box, tint, 0)
+		HudIcons.light(picture, kind, 0.8)
+		picture.Size = UDim2.fromOffset(30, 34)
+		local key = text(box, "Key", BODY, 13, PALE, UDim2.new(1, -4, 0.5, 0), Vector2.new(1, 0.5))
+		key.Text = GrenadeRules.KEYS[kind].Name
+		local glyph = H.padGlyph(if kind == "Emp" then PadRules.EMP else PadRules.PLASMA, 24, box)
+		glyph.AnchorPoint, glyph.Position = Vector2.new(1, 0.5), UDim2.new(1, 0, 0.5, 0)
+		local lights: { Frame } = {}
+		for n = 1, info.carry do
+			local back = Instance.new("Frame")
+			back.BorderSizePixel, back.BackgroundColor3, back.BackgroundTransparency, back.Size, back.Position, back.Parent = 0, tint, 0.75, UDim2.fromOffset(20, 7), UDim2.new(0, 34 + (n - 1) * 24, 0.5, -3), box
+			local full = back:Clone()
+			full.BackgroundTransparency, full.Position, full.Parent = 0, UDim2.new(), back
+			lights[n] = full
+		end
+		table.insert(pips, function()
+			local name = GrenadeRules.attribute(kind)
+			local left, wait = Players.LocalPlayer:GetAttribute(name) :: number?, Players.LocalPlayer:GetAttribute(name .. "Next") :: number?
+			box.Visible = left ~= nil
+			local ready = (left or 0) > 0
+			picture.ImageColor3, picture.ImageTransparency = if ready then tint else MUTED, if ready then 0 else 0.5
+			for n, light in lights do
+				local share = if n <= (left or 0) then 1 elseif n == (left or 0) + 1 and wait then 1 - wait / info.every else 0
+				light.Size = UDim2.fromScale(math.clamp(share, 0, 1), 1)
+				light.BackgroundTransparency = if n <= (left or 0) then 0 else 0.45
+			end
+			key.Visible, glyph.Visible = H.inputMode() == "KeyboardMouse", H.inputMode() == "Gamepad"
+		end)
+	end
+	local function count()
+		throws.Visible = not UserInputService.TouchEnabled
+		for _, pip in pips do
+			pip()
+		end
+	end
+	for kind in GrenadeRules.KINDS do
+		for _, tail in { "", "Next" } do
+			Players.LocalPlayer:GetAttributeChangedSignal(GrenadeRules.attribute(kind) .. tail):Connect(count)
+		end
+	end
+	H.onInputChanged(count)
+	count()
+
 	local swap = H.padGlyph(PadRules.SWAP, 24, belt) -- the next gun
 	swap.AnchorPoint, swap.Position = Vector2.new(0, 0.5), UDim2.new(0, -12, 0.5, 0)
 	local player, open, swapped = Players.LocalPlayer, true, 0
@@ -106,7 +161,7 @@ function AmmoPanel.new(parent: Instance): Panel
 	player:GetAttributeChangedSignal("Aboard"):Connect(unfold)
 
 	local function fit()
-		local touch = H.inputMode() == "Touch"
+		local touch = UserInputService.TouchEnabled
 		scale.Scale = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize) * (if touch then 0.62 else 1)
 		if not touch then -- upper right, across from the turrets
 			frame.AnchorPoint, frame.Position = Vector2.new(1, 0), UDim2.new(1, -26, 0, math.max(69, (Workspace.CurrentCamera :: Camera).ViewportSize.Y * 0.115))

@@ -2,6 +2,7 @@
 -- The MG-02's numbers and aim: the Laser Gun Turret in the specs, LaserGun in the saves (spec v1 section 8, ship loop spec "Turret placement"). Pure: angles in degrees,
 -- 0 is the way it was placed facing, positive to its left. Damage, health and times are first guesses.
 local AirRules = require(script.Parent:WaitForChild("AirRules"))
+local GrenadeRules = require(script.Parent:WaitForChild("GrenadeRules"))
 local ShieldRules = require(script.Parent:WaitForChild("ShieldRules"))
 
 local TurretRules = {}
@@ -43,6 +44,8 @@ TurretRules.UPGRADES = table.freeze({
 TurretRules.SHOP = table.freeze({
 	LaserGun = table.freeze({ stats = TurretRules.UPGRADES, first = 150, word = "Turret" }),
 	Guardian = table.freeze({ stats = AirRules.UPGRADES, first = 250, word = "Guardian" }),
+	Plasma = table.freeze({ stats = GrenadeRules.KINDS.Plasma.stats, first = 150, word = "Plasma" }), -- the grenades, in the Armory
+	Emp = table.freeze({ stats = GrenadeRules.KINDS.Emp.stats, first = 150, word = "EMP" }),
 }) :: { [string]: { stats: { [string]: { base: number, step: number } }, first: number, word: string } }
 
 -- Every turret you can call: one of each at a time. wait: the player attribute that says when. once: no second one in a run.

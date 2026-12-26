@@ -15,7 +15,7 @@ local LIES, FADE = 4, 0.7 -- seconds: RobotSpawner removes it after LIES
 
 type Trooper = {
 	robot: Model, humanoid: Humanoid, root: BasePart, rifle: Instance, hold: GunRig.Hold?, body: Stride.Body?, muzzle: Attachment, tip: Attachment, line: Beam, flash: PointLight, fx: { ParticleEmitter },
-	pitch: number, aiming: number, died: number?, meshes: { BasePart },
+	pitch: number, impact: number, lean: number, reel: number, aiming: number, numb: number, died: number?, meshes: { BasePart },
 }
 local troopers: { [Instance]: Trooper } = {}
 
@@ -59,9 +59,25 @@ local function add(robot: Instance)
 	end
 	local t: Trooper = {
 		robot = robot :: Model, humanoid = humanoid :: Humanoid, root = root :: BasePart, rifle = rifle, hold = nil, body = nil, muzzle = muzzle :: Attachment, tip = tip, line = line, flash = flash, fx = fx,
-		pitch = 0, aiming = 0, died = nil, meshes = meshes,
+		pitch = 0, impact = 0, lean = 1, reel = 0, aiming = 0, numb = 0, died = nil, meshes = meshes,
 	}
 	troopers[robot] = t
+	local last = t.humanoid.Health
+	t.humanoid.HealthChanged:Connect(function(hp)
+		if hp > 0 and hp < last and t.impact < 0.55 then
+			t.lean = -t.lean
+			t.impact = math.clamp((last - hp) / t.humanoid.MaxHealth * 3, 0.35, 1)
+		end
+		last = hp
+	end)
+	robot:GetAttributeChangedSignal("Reeling"):Connect(function() -- you hit him while he aimed: he is thrown back and his shot is gone
+		t.reel, t.lean = 1, -t.lean
+		burst(t.root, "rbxasset://textures/particles/sparkles_main.dds", {
+			Size = NumberSequence.new(0.45, 0), Lifetime = NumberRange.new(0.2, 0.5), Speed = NumberRange.new(12, 28), SpreadAngle = Vector2.new(180, 180), Acceleration = Vector3.new(0, -50, 0),
+			Color = ColorSequence.new(HEAT), LightEmission = 1, LightInfluence = 0,
+		}):Emit(14)
+		SoundRecipes.play("TrooperReel", t.root)
+	end)
 	robot:GetAttributeChangedSignal("Aiming"):Connect(function()
 		if robot:GetAttribute("Aiming") then
 			SoundRecipes.play("TrooperAim", t.root)
@@ -106,14 +122,18 @@ local function pose(t: Trooper, dt: number, eye: Vector3)
 		local to = at - t.muzzle.WorldPosition
 		want = math.clamp(math.atan2(to.Y, math.max(Vector2.new(to.X, to.Z).Magnitude, 1)), -0.6, 0.6)
 	end
-	t.pitch += (want - t.pitch) * math.min(1, dt * 10)
-	local on = at ~= nil and t.robot:GetAttribute("Aiming") == true
+	local numb = t.robot:GetAttribute("Stunned") == true -- an EMP: he hangs in his own armour (Outpost/Grenades has the sparks)
+	local on = at ~= nil and t.robot:GetAttribute("Aiming") == true and not numb
+	t.pitch += ((if numb then -0.75 else want) - t.pitch) * math.min(1, dt * (if numb then 6 else 10))
+	t.numb += ((if numb then 1 else 0) - t.numb) * math.min(1, dt * 8)
 	t.aiming = if on then math.min(1, t.aiming + dt * 2) else 0
 	t.line.Enabled = on
 	if on and at then
 		t.tip.WorldPosition = at
 		t.line.Transparency = NumberSequence.new(0.75 - 0.6 * t.aiming, 0.9 - 0.5 * t.aiming) -- brighter just before it fires
 	end
+	t.impact *= math.exp(-dt * 9)
+	t.reel = math.max(0, t.reel - dt / 0.7)
 	if (t.root.Position - eye).Magnitude > NEAR then
 		return
 	end
@@ -123,7 +143,12 @@ local function pose(t: Trooper, dt: number, eye: Vector3)
 		t.hold = hold
 	end
 	if hold then
-		GunRig.poseHold(hold, 1, CFrame.Angles(t.pitch, 0, 0))
+		local shiver = 0.05 * t.numb * math.noise(os.clock() * 22, t.root.Position.X)
+		local back = math.sin(math.pi * math.sqrt(1 - t.reel)) * (1 - t.numb) -- a quick jerk back, then slowly up again
+		local kick = (t.impact + 2.6 * back) * (1 - t.numb)
+		local twist = t.lean * kick
+		GunRig.poseHold(hold, 1, CFrame.Angles(t.pitch + 0.16 * kick, shiver + twist * 0.11, shiver + twist * 0.07),
+			if t.numb + kick > 0.01 then CFrame.Angles(-0.45 * t.numb - 0.12 * kick, 0, shiver * 2 - twist * 0.08) else nil)
 	end
 	local body = t.body or Stride.body(t.robot)
 	t.body = body
@@ -134,7 +159,7 @@ end
 
 RunService.PreSimulation:Connect(function(dt)
 	local camera = Workspace.CurrentCamera
-	local eye = if camera then camera.CFrame.Position else Vector3.zero
+	local eye = (game:GetService("Players").LocalPlayer:GetAttribute("LiveSpot") :: Vector3?) or (if camera then camera.CFrame.Position else Vector3.zero) -- LiveSpot: seen on the ship's screen (Outpost/Spectate)
 	for robot, t in troopers do
 		t.flash.Brightness *= math.exp(-dt * 30)
 		if t.died then
@@ -147,7 +172,7 @@ RunService.PreSimulation:Connect(function(dt)
 		elseif t.humanoid.Health <= 0 then
 			t.died = os.clock()
 			comeApart(t)
-		elseif t.root.Parent then
+		elseif t.root.Parent and not t.robot:GetAttribute("Knifed") then -- Outpost/Takedown poses that one
 			pose(t, dt, eye)
 		end
 	end

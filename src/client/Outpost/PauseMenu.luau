@@ -8,6 +8,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local HudIcons = require(Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
 local Net = require(Shared:WaitForChild("Net"))
 local PadRules = require(Shared:WaitForChild("Rules"):WaitForChild("PadRules"))
 local RunRules = require(Shared:WaitForChild("Rules"):WaitForChild("RunRules"))
@@ -17,7 +18,7 @@ local Chunky = require(script.Parent:WaitForChild("Chunky"))
 local PauseMenu = {}
 local player = Players.LocalPlayer
 local state = ReplicatedStorage:WaitForChild("GameState")
-local WIDE, EDGE, ROW, GAP = 460, 20, 58, 8
+local WIDE, EDGE, ROW, GAP = 720, 20, 58, 8 -- two rows side by side
 local OFF, AMBER = Color3.fromRGB(60, 78, 94), Color3.fromRGB(255, 175, 80)
 
 -- Builds it. Returns what opens and closes it.
@@ -48,21 +49,24 @@ function PauseMenu.build(sheet: StyleSheet): () -> ()
 	H.shortcut(resume, { key = Enum.KeyCode.P, gamepad = PadRules.MENU, hint = cap }, close)
 
 	-- ===== the rows =====
-	local y = 88 + 70 + 14
+	local top, count, half = 88 + 70 + 14, 0, (WIDE - 2 * EDGE - GAP) / 2
 	local function row(name: string, icon: string, words: string, onPress: () -> ()): Frame
-		local b, face = Chunky.button(panel, name, { size = UDim2.fromOffset(WIDE - 2 * EDGE, ROW), color = Color3.fromRGB(27, 46, 66), onPress = onPress })
-		b.Position = UDim2.fromOffset(EDGE, y)
-		y += ROW + GAP
-		local sign = H.icon(icon, 26, face, true) :: TextLabel
-		sign.TextColor3, sign.AnchorPoint, sign.Position = Chunky.CYAN, Vector2.new(0, 0.5), UDim2.new(0, 16, 0.5, 0)
+		local b, face = Chunky.button(panel, name, { size = UDim2.fromOffset(half, ROW), color = Color3.fromRGB(27, 46, 66), onPress = onPress })
+		b.Position = UDim2.fromOffset(EDGE + count % 2 * (half + GAP), top + count // 2 * (ROW + GAP))
+		count += 1
+		local sign = H.icon(icon, 32, face)
+		sign.ImageColor3, sign.AnchorPoint, sign.Position = Chunky.CYAN, Vector2.new(0, 0.5), UDim2.new(0, 14, 0.5, 0)
 		local word = Chunky.text(face, "Word", words, 19, Chunky.PALE)
 		word.Position, word.Size = UDim2.fromOffset(58, 0), UDim2.new(1, -150, 1, 0)
 		return face
 	end
-	for _, look in { { "Blur", "image", "Background blur" }, { "Marks", "glasses", "Visor scratches" }, { "Music", "music-note", "Music" } } do
+	local function keys(key: string): string
+		return if UserInputService.KeyboardEnabled then ` ({key})` else ""
+	end
+	for _, look in { { "Third", "person", "Third person" .. keys("X") }, { "Left", "two-arrows-left-right", "Left shoulder" .. keys("Z") }, { "Close", "crosshairs", "Aim up close" }, { "Music", "play-large", "Music" }, { "Blur", "eye", "Background blur" }, { "Marks", "hit", "Visor scratches" } } do
 		local key = look[1]
 		local function on(): boolean
-			return player:GetAttribute("Look" .. key) ~= false
+			return player:GetAttribute("Look" .. key) == true
 		end
 		local face = row(key, look[2], look[3], function()
 			player:SetAttribute("Look" .. key, not on())
@@ -88,10 +92,10 @@ function PauseMenu.build(sheet: StyleSheet): () -> ()
 		local face = row("Buttons", "controller", "Buttons: size and place", function()
 			player:SetAttribute("EditingTouch", true)
 		end)
-		local more = H.icon("chevron-large-right", 20, face, true) :: TextLabel
-		more.TextColor3, more.AnchorPoint, more.Position = Chunky.MUTED, Vector2.new(1, 0.5), UDim2.new(1, -18, 0.5, 0)
+		local more = H.icon("chevron-large-right", 24, face)
+		more.ImageColor3, more.AnchorPoint, more.Position = Chunky.MUTED, Vector2.new(1, 0.5), UDim2.new(1, -18, 0.5, 0)
 	end
-	local tall = y - GAP + EDGE
+	local tall = top + math.ceil(count / 2) * (ROW + GAP) - GAP + EDGE
 	panel.Size = UDim2.fromOffset(WIDE, tall)
 	local scale = Instance.new("UIScale")
 	scale.Parent = panel
@@ -113,7 +117,7 @@ function PauseMenu.build(sheet: StyleSheet): () -> ()
 		line.Text = if up then "Set it up the way you like it." elseif alone then "The mission waits for you." else "The fight goes on! Enemies can still hit you."
 		line.TextColor3 = if up or alone then Chunky.MUTED else AMBER;
 		(resumeWord :: TextLabel).Text = if up then "DONE" else "RESUME";
-		(resumeSign :: TextLabel).Text = if up then "check" else "play-large"
+		HudIcons.show(resumeSign :: ImageLabel, if up then "check" else "play-large")
 	end
 	local function sync() -- the world stands still exactly while you are alone in here
 		local want = dialog.isOpen() and not aboard() and RunRules.mayPause(#Players:GetPlayers())
@@ -124,7 +128,7 @@ function PauseMenu.build(sheet: StyleSheet): () -> ()
 	dialog = H.dialog(panel, {
 		scrim = scrim, first = resume, freeze = true,
 		onOpen = function() -- the first-person camera locks the mouse
-			UserInputService.MouseBehavior, UserInputService.MouseIconEnabled = Enum.MouseBehavior.Default, true
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 			player:SetAttribute("Menu", true)
 			fit()
 			tell()

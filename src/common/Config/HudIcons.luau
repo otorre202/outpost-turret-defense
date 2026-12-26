@@ -1,10 +1,11 @@
 --!strict
--- The visor's pictures: one sheet of white line drawings, tinted where they are used. The guns, turrets and the Guardian are drawn from their own
--- models (vault Assets/Visor v02, Guardian_v01 and Strikes_v01). shell: the helmet round the glass. A second sheet holds the light round
--- them (glow and the drawing's name) and the pieces Holo builds with (vault Assets/Visor v03/holo.py).
+-- Every picture of the HUD, the shops and the menus: white, tinted where they are used. The guns, turrets, aircraft, grenades and the knife are
+-- drawn from their own models, solid with dark gaps, so that they read small (vault Assets/Visor v04/solid.py). shell: the helmet round the
+-- glass. HOLO: the light round them (glow and the drawing's name) and the pieces Holo builds with (Visor v03/holo.py). GLYPHS: the small
+-- signs, by the name H.icon takes (Visor v04/glyphs.py).
 local HudIcons = {}
-HudIcons.SHEET, HudIcons.SHELL = "rbxassetid://111114776233266", "rbxassetid://112259935973301"
-HudIcons.HOLO = "rbxassetid://94573594398635"
+HudIcons.SHEET, HudIcons.SHELL = "rbxassetid://122882069442134", "rbxassetid://112259935973301"
+HudIcons.HOLO, HudIcons.GLYPHS = "rbxassetid://94573594398635", "rbxassetid://113046349748368"
 
 local AT: { [string]: { number } } = { -- x, y, width, height
 	TC16 = { 0, 0, 512, 168 }, AR01 = { 0, 172, 512, 168 }, LMG03 = { 0, 344, 512, 168 }, P02 = { 0, 516, 512, 168 }, RL04 = { 0, 688, 512, 168 },
@@ -22,10 +23,23 @@ local LIGHT: { [string]: { number } } = {
 	seg = { 492, 260, 80, 56 }, segoff = { 576, 260, 80, 56 }, dial = { 0, 440, 384, 384 },
 }
 HudIcons.LIGHT = LIGHT
+local SIGNS: { [string]: { number } } = {
+	Plasma = { 0, 640, 256, 256 }, Emp = { 256, 640, 256, 256 }, Knife = { 512, 640, 256, 256 },
+	glowPlasma = { 768, 640, 80, 80 }, glowEmp = { 852, 640, 80, 80 }, glowKnife = { 768, 724, 80, 80 },
+}
+for i, name in {
+	"arrow-rotate-right", "arrow-rotate-left", "check", "x", "hit", "chevron-large-left", "chevron-large-right", "arrow-large-up",
+	"plus-large", "minus-large", "pause-large", "play-large", "clock", "crosshairs", "cube", "rocket",
+	"eye", "gear", "heart-pulse", "lightning-bolt", "shield-check", "person", "person-wave", "person-crouching",
+	"two-arrows-left-right", "radius", "controller", "snow",
+} do
+	SIGNS[name] = { (i - 1) % 8 * 128, (i - 1) // 8 * 128, 128, 128 }
+end
+HudIcons.SIGNS = SIGNS
 
 function HudIcons.show(label: ImageLabel, name: string)
-	local r = AT[name] or LIGHT[name]
-	label.Image, label.ImageRectOffset, label.ImageRectSize = if AT[name] then HudIcons.SHEET else HudIcons.HOLO, Vector2.new(r[1], r[2]), Vector2.new(r[3], r[4])
+	local r = AT[name] or LIGHT[name] or SIGNS[name]
+	label.Image, label.ImageRectOffset, label.ImageRectSize = if AT[name] then HudIcons.SHEET elseif LIGHT[name] then HudIcons.HOLO else HudIcons.GLYPHS, Vector2.new(r[1], r[2]), Vector2.new(r[3], r[4])
 	local glow = label:FindFirstChild("Glow")
 	if glow and glow:IsA("ImageLabel") then
 		HudIcons.show(glow, "glow" .. name)

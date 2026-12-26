@@ -4,6 +4,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local player = Players.LocalPlayer
 local Fonts = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Fonts"))
+local HudIcons = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers"))
 local state = ReplicatedStorage:WaitForChild("GameState")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -79,7 +80,7 @@ local rtitle = H.rule(sheet, ".Title", {BackgroundTransparency = 1, TextColor3 =
 local rvalue = H.rule(sheet, ".Value", {BackgroundTransparency = 1, TextColor3 = "$Text", FontFace = "$FontDisplay", TextSize = 17})
 H.rule(rvalue, "::UIShadow", {Mode = Enum.ApplyShadowMode.Text, Color = "$Edge", Transparency = 0.4, BlurRadius = UDim.new(0, 6), Offset = UDim2.new()})
 H.rule(sheet, ".Gold", {BackgroundTransparency = 1, TextColor3 = "$Highlight", FontFace = "$FontDisplay", TextSize = 17})
-H.rule(sheet, ".Icon", {BackgroundTransparency = 1, TextColor3 = "$Text", TextSize = 20})
+H.rule(sheet, ".Icon", {BackgroundTransparency = 1, ImageColor3 = "$Text"})
 local hint = H.rule(sheet, ".Hint", {BackgroundColor3 = "$SurfaceSunken", BackgroundTransparency = 0, TextColor3 = "$TextMuted", FontFace = "$FontBody", TextSize = 14, BorderSizePixel = 0})
 round(hint)
 H.pad(hint, UDim.new(0, 4))
@@ -91,7 +92,7 @@ local function buttonStyle(tag, background, text)
     H.pad(r, "$Pad")
     H.rule(r, "::UIGradient", {Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(190, 200, 215))})
     H.rule(r, "> .Word", {TextColor3 = text, FontFace = "$FontDisplay", TextSize = 15}, 2)
-    H.rule(r, "> .Icon", {TextColor3 = text}, 2)
+    H.rule(r, "> .Icon", {ImageColor3 = text}, 2)
     H.rule(r, "> .Hint", {TextColor3 = text, BackgroundColor3 = "$SurfaceRaised", BackgroundTransparency = 0.2}, 2)
     H.rule(r, ":Hover", {BackgroundColor3 = "$Accent"}, 2)
     H.rule(r, ":Press", {BackgroundColor3 = "$AccentStrong"}, 2)
@@ -110,7 +111,7 @@ H.rule(primary, "> .Hint", {TextColor3 = "$OnAccent", BackgroundColor3 = "$Accen
 local action = H.rule(sheet, ".HoloAction", {BackgroundTransparency = 0.72}, 5)
 H.rule(action, "::UIStroke", {Color = "$Accent", Transparency = 0}, 5)
 H.rule(action, "> .Word", {TextColor3 = "$Text"}, 5)
-H.rule(action, "> .Icon", {TextColor3 = "$Highlight"}, 5)
+H.rule(action, "> .Icon", {ImageColor3 = "$Highlight"}, 5)
 H.rule(sheet, ".Scrim", {BackgroundColor3 = "$Shadow", BackgroundTransparency = 0.25, BorderSizePixel = 0, TextTransparency = 1})
 local scrollRule = H.rule(sheet, ".Scroll", {BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarImageColor3 = "$Edge", ScrollBarThickness = 4})
 H.pad(scrollRule, "$PadSm")
@@ -220,6 +221,11 @@ section("Battle HUD", function()
     local danger = Holo.glow(threatValue, C.Heat, 0.5)
     local threatBar = H.new("Frame", "ThreatBar", mission, "Layout", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 78), Size = UDim2.fromOffset(200, 5)})
     local threat = Holo.bar(threatBar, 10, 200, 5)
+    -- what to do next, and what it pays; on a phone the clock's line also says what you would take home
+    local objective = require(script.Parent:WaitForChild("Outpost"):WaitForChild("ObjectiveCard"))(float)
+    compact(objective.frame)
+    local bankLabel = H.label(line, "Bank", "", {tag = "Caption", order = 4})
+    bankLabel.TextSize, bankLabel.TextColor3 = 15, C.Heat
 
     -- ===== what you stand to lose (down there) or own (aboard), top right =====
     local loot = H.new("Frame", "Haul", float, "Layout", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 62), Size = UDim2.fromOffset(206, 70)})
@@ -304,8 +310,11 @@ section("Battle HUD", function()
         classButton.AnchorPoint = loot.AnchorPoint
         classButton.Position = upgradeButton.Position + UDim2.fromOffset(0, if touch then 50 else -52)
         classWord.Text = string.upper(player:GetAttribute("Class") or "Class")
-        lootTitle.Text = if up then "BANKED" else "HAUL AT RISK"
-        salvageValue.Text = tostring(math.floor(if up then pnum("Points", 0) else pnum("Haul", 0)))
+        loot.Visible = up or not touch
+        lootTitle.Text = if up then "BANKED" else "ON EXTRACT"
+        local bank = pnum("ExtractPoints", 0)
+        bankLabel.Visible, bankLabel.Text = touch and not up, "+" .. bank
+        salvageValue.Text = tostring(math.floor(if up then pnum("Points", 0) else bank))
         xeniteValue.Text = tostring(if up then pnum("Xenite", 0) else pnum("RunXenite", 0))
         streak.Visible = not up and pnum("Streak",1) > 1
         streak.Text = string.format("STREAK x%.1f", pnum("Streak", 1))
@@ -325,23 +334,26 @@ section("Battle HUD", function()
             elseif wait > 0 then "PICKUP IN " .. clock(wait)
             else "PICKUP READY"
 
-        actionWord.Text = if H.inputMode() == "Gamepad" then "CALL PICKUP: HOLD " .. string.upper(H.padWord(PadRules.SWAP)) else "CALL PICKUP"
+        actionWord.Text = if H.inputMode() == "Gamepad" then "GO HOME: HOLD " .. string.upper(H.padWord(PadRules.SWAP)) else "GO HOME  +" .. bank
         actionButton.Visible = not player:GetAttribute("Menu") and not dropping and not up and now == "OnPlanet" and wait == 0 and player:GetAttribute("Haul") ~= nil
-        actionButton.AnchorPoint, actionButton.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 10 + mission.AbsoluteSize.Y + 8) -- under the mission plate, out of the gun's way
+        local under = 20 + mission.AbsoluteSize.Y -- under the mission plate, out of the gun's way: the order, then the way home
+        objective.frame.Position = UDim2.new(0.5, if touch then -30 else 0, 0, under)
+        actionButton.AnchorPoint, actionButton.Position = Vector2.new(0.5, 0), UDim2.new(0.5, if touch then -30 else 0, 0, under + (if objective.frame.Visible then objective.frame.AbsoluteSize.Y + 6 else 0))
         upgradeButton.Visible, classButton.Visible = up and not dropping, up and not dropping -- aboard the ship
         pauseButton.Visible = not dropping
         pauseWord.Text = if up then "Settings" else "Pause"
-        pauseButton.Icon.Text = if up then "gear" else "pause-large"
+        HudIcons.show(pauseButton.Icon, if up then "gear" else "pause-large")
     end
     updateHud()
     H.onInputChanged(updateHud)
     for _, key in ipairs({"Phase", "Drill", "Threat", "RunTime", "PickupWait", "PickupIn", "PickupLeaves"}) do
         state:GetAttributeChangedSignal(key):Connect(updateHud)
     end
-    for _, key in ipairs({"Points", "Xenite", "Streak", "Level", "XP", "Aboard", "Dropping", "Haul", "RunXenite", "Menu", "Class"}) do
+    for _, key in ipairs({"Points", "Xenite", "Streak", "Level", "XP", "Aboard", "Dropping", "Haul", "RunXenite", "ExtractPoints", "Menu", "Class"}) do
         player:GetAttributeChangedSignal(key):Connect(updateHud)
     end
     mission:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateHud)
+    objective.frame:GetPropertyChangedSignal("Visible"):Connect(updateHud)
     loot:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateHud)
 end)
 
@@ -369,6 +381,8 @@ section("Point Feedback", function()
     H.keepClearOfTouch(feed, function(over) feed.Visible = not over end)
     pointsRemote.OnClientEvent:Connect(function(amount, kind)
         if type(amount) ~= "number" or amount <= 0 then return end
+        -- The compact order strip already updates the total. Keep the aim and crouch targets clear.
+        if UserInputService.TouchEnabled and not aboard() then return end
         local s = Marker.scale(workspace.CurrentCamera.ViewportSize)
         local low = not aboard() and not UserInputService.TouchEnabled -- over the haul, wherever that is
         feed.AnchorPoint = Vector2.new(1, if low then 1 else 0)
@@ -392,13 +406,12 @@ section("Point Feedback", function()
     end)
 end)
 
-H.rule(sheet, ".HitMark", {TextColor3 = "$Danger"}, 2)
+H.rule(sheet, ".HitMark", {ImageColor3 = "$Danger"}, 2)
 
 section("Hit Marker", function()
     local gui = H.screen("HitMarker", 13, Enum.ScreenInsets.None, sheet)
-    local mark = H.icon("x", 32, gui, true)
+    local mark = H.icon("hit", 32, gui)
     mark:AddTag("HitMark")
-    mark.TextStrokeColor3, mark.TextStrokeTransparency = C.Shadow, 0.3
     mark.AnchorPoint = Vector2.new(0.5, 0.5)
     mark.Position = UDim2.fromScale(0.5, 0.5)
     mark.Visible = false
@@ -414,12 +427,11 @@ section("Hit Marker", function()
         serial += 1
         local token = serial
         mark.Visible = true
-        mark.TextTransparency = 0
         -- gold, big and with a clink on the head; small on an arm or a leg
-        local head = zone == "head"
-        local size = if head then 44 elseif zone == "limb" then 24 else 32
-        mark.TextColor3 = if head then C.Highlight else C.Text -- the enemy itself is red then
-        mark.TextSize = size
+        local head = zone == "head" or zone == "knife"
+        critical.Text = if zone == "knife" then "TAKEDOWN" else "CRITICAL HIT"
+        local size = if head then 56 elseif zone == "limb" then 32 else 42
+        mark.ImageColor3 = if head then C.Highlight else C.Text -- the enemy itself is red then
         mark.Size = UDim2.fromOffset(size * 1.25, size * 1.25)
         TweenService:Create(mark, TweenInfo.new(0.2), {Size = UDim2.fromOffset(size, size)}):Play()
         if head then
@@ -475,11 +487,20 @@ section("Comms", function()
         bars[i] = H.new("Frame", "Bar" .. i, header, "Lit", {Size = UDim2.fromOffset(2, 4), LayoutOrder = i + 1})
     end
     local label = H.label(body, "Message", "", {tag = "Word", order = 2, wrap = 300})
+    local defaultSize = label.TextSize
     local function place()
-        -- bottom left with a mouse or gamepad; on touch the thumbstick is there, so top centre, below the other plates
-        if H.inputMode() == "Touch" or workspace.CurrentCamera.ViewportSize.Y < 450 then
-            plate.AnchorPoint, plate.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 68 + 70 * Marker.scale(workspace.CurrentCamera.ViewportSize))
+        -- bottom left with a mouse or gamepad; on touch the thumbstick is there, so between the crosshair and the gun
+        local small = UserInputService.TouchEnabled or workspace.CurrentCamera.ViewportSize.Y < 450
+        header.Visible = not small
+        if small then
+            plate.Size = UDim2.fromOffset(204, 0)
+            label:FindFirstChildOfClass("UISizeConstraint").MaxSize = Vector2.new(178, math.huge)
+            label.TextSize = 15
+            plate.AnchorPoint, plate.Position = Vector2.new(0.5, 1), UDim2.new(0.5, -44, 1, if aboard() then -24 else -106)
         else
+            label.TextSize = defaultSize
+            plate.Size = UDim2.fromOffset(330, 0)
+            label:FindFirstChildOfClass("UISizeConstraint").MaxSize = Vector2.new(300, math.huge)
             local tracker = (if aboard() then 125 else 190) * Marker.scale(workspace.CurrentCamera.ViewportSize) -- above your card, or the tracker (Outpost/Tracker)
             plate.AnchorPoint, plate.Position = Vector2.new(0, 1), UDim2.new(0, 28, 1, -24 - tracker)
         end
@@ -517,34 +538,15 @@ section("Mission Result", function()
     local scrim = H.new("TextButton", "Scrim", scrimGui, "Scrim", {Size = UDim2.fromScale(1, 1), Text = "", AutoButtonColor = false})
     local gui = H.screen("MissionResult", 61, Enum.ScreenInsets.CoreUISafeInsets, sheet)
     local root = H.new("Frame", "Root", gui, "Layout", {Size = UDim2.fromScale(1, 1)})
-    local panel = H.new("Frame", "Panel", root, "Panel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(340, 160), Visible = false})
+    local panel = H.new("Frame", "Panel", root, "Layout", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Visible = false})
     H.consoleScale(panel) -- the panel itself: scaling a root as big as the screen pushes everything off it
-    H.list(panel, false, 12)
-    local header = H.new("Frame", "Header", panel, "Layout", {Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 1})
-    local title = H.label(header, "Title", "EXTRACTED", {tag = "Title"})
-    title.Position = UDim2.new(0, 0, 0.5, 0)
-    title.AnchorPoint = Vector2.new(0, 0.5)
-    local close = H.button(header, "Close", {icon = "x", tag = "QuietButton", height = 44, key = Enum.KeyCode.K, gamepad = Enum.KeyCode.ButtonB, onPress = function() if resultDialog then resultDialog.close() end end})
-    close.AnchorPoint = Vector2.new(1, 0.5)
-    close.Position = UDim2.new(1, 0, 0.5, 0)
-    local scroll = H.new("ScrollingFrame", "Content", panel, "Scroll", {Size = UDim2.new(1, 0, 0, 70), LayoutOrder = 2, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar})
-    local contentList = H.list(scroll, false, 8)
-    H.label(scroll, "Summary", "", {tag = "Muted", order = 1, wrap = 280})
-    local lines = {}
-    for i, name in ipairs({"Points", "Xenite", "XP", "Streak"}) do
-        lines[name] = H.label(scroll, name, "", {tag = if name == "Points" then "Gold" else "Word", order = i + 1, wrap = 280})
-    end
+    local card = require(script.Parent:WaitForChild("Outpost"):WaitForChild("ResultCard"))(panel)
+    local close = H.button(card.foot, "Close", {text = "CONTINUE", tag = "PrimaryButton", height = 46, key = Enum.KeyCode.K, gamepad = Enum.KeyCode.ButtonB, onPress = function() if resultDialog then resultDialog.close() end end})
+    close.AnchorPoint, close.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
     local function resize()
-        local available = root.AbsoluteSize
-        if available.X <= 0 or available.Y <= 0 then return end
-        local width = math.min(360, math.max(200, available.X - 24))
-        local wanted = 24 + 44 + 12 + contentList.AbsoluteContentSize.Y + 16
-        local height = math.min(wanted, math.max(100, available.Y - 24))
-        panel.Size = UDim2.fromOffset(width, height)
-        scroll.Size = UDim2.new(1, 0, 0, math.max(20, height - 24 - 44 - 12))
+        if root.AbsoluteSize.Y > 0 then card.fit(root.AbsoluteSize) end
     end
     root:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
-    contentList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resize)
     resultDialog = H.dialog(panel, {scrim = scrim, first = close, freeze = true})
 
     -- a result that arrived before we were back aboard. It shows over the black screen on the way back (ShipLight, order 60): something to read
@@ -554,15 +556,9 @@ section("Mission Result", function()
         local r = waiting
         if not r or not aboard() or not player.Character then return end
         waiting = nil
-        local home = r.outcome == "extracted"
-        title.Text = if home then "EXTRACTED" else "MISSION FAILED"
-        scroll.Summary.Text = string.format("Survived %s  |  Threat %d", clock(r.seconds), r.threat)
-        lines.Points.Text = if home then string.format("+%d POINTS  (haul %d + bonus)", r.points, r.haul) else string.format("+%d POINTS  (kept from a haul of %d)", r.points, r.haul)
-        lines.Xenite.Text = if home then "+" .. r.xenite .. " Xenite" else (if r.foundXenite > 0 then r.foundXenite .. " Xenite lost" else "No Xenite lost")
-        lines.XP.Text = if home then "+" .. r.xp .. " XP" else string.format("+%d XP  (of %d)", r.xp, r.foundXP)
-        lines.Streak.Text = if home then string.format("Streak is now x%.1f", r.streak) else "Streak is back to x1.0"
         resize()
         resultDialog.open()
+        card.show(r)
     end
     resultRemote.OnClientEvent:Connect(function(result)
         if type(result) ~= "table" then return end

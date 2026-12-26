@@ -27,6 +27,13 @@ local COVER_GAP, COVER_BACK = 2.4, 3 -- between it and the cover; the most groun
 
 local FLAT = Vector3.new(1, 0, 1)
 
+TrooperRules.STARTLES = 18 -- studs: this near one that you shoot down, the others may spring aside
+-- Reward deliberate fire during the red line. An interrupt spends the dodge cooldown too.
+function TrooperRules.interrupt(aiming: boolean, elite: boolean, automated: boolean, zone: string?, share: number, since: number): boolean
+	return aiming and not elite and not automated and since >= TrooperRules.DODGE_REST
+		and (zone == "head" or share >= 0.25)
+end
+
 -- Where it goes after a burst. side: -1 or 1 circles that way, 0 comes straight in.
 function TrooperRules.step(from: Vector3, prey: Vector3, side: number): Vector3
 	local out = (from - prey) * FLAT

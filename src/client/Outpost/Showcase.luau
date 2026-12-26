@@ -11,6 +11,8 @@ local GuardianLook = require(script.Parent:WaitForChild("GuardianLook"))
 local ClassRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("ClassRules"))
 local Dummy = require(script.Parent:WaitForChild("Dummy"))
 local GunProp = require(script.Parent:WaitForChild("GunProp"))
+local GrenadeProp = require(script.Parent:WaitForChild("GrenadeProp"))
+local GrenadeRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("GrenadeRules"))
 
 local Showcase = {}
 local V = Vector3.new
@@ -48,6 +50,16 @@ function Showcase.new(frame: ViewportFrame, id: string, still: boolean?): (t: nu
 			local yaw = if still then math.rad(-68) else math.rad(-75) + 0.7 * math.sin(t * 0.5)
 			prop.place(CFrame.Angles(0, yaw, 0) * CFrame.new(0, 0, if small then 0.3 else 0.35))
 			camera.CFrame = CFrame.lookAt(V(0, 1.1, -away) * (if still then (if small then 0.68 else 0.8) else 1), Vector3.zero)
+		end
+	end
+	if GrenadeRules.KINDS[id] then -- two of them: one stands, one lies
+		local a, b = GrenadeProp(id, 2.2), GrenadeProp(id, 2.2)
+		a.model.Parent, b.model.Parent = world, world
+		return function(t)
+			local yaw = if still then 0.5 else t * 0.6
+			a.put(CFrame.new(if still then 0 else -0.75, 0.05 * math.sin(t * 1.4), 0) * CFrame.Angles(0.18, yaw, -0.12))
+			b.put(if still then CFrame.new(0, -90, 0) else CFrame.new(1.05, -0.45, 0.9) * CFrame.Angles(0.3, -yaw * 0.8, 1.25))
+			camera.CFrame = CFrame.lookAt(V(0, 1.4, if still then -5.2 else -7), Vector3.zero)
 		end
 	end
 	local class = ClassRules.CLASSES[id]

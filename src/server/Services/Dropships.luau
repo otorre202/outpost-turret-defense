@@ -19,7 +19,7 @@ local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
 local EnemyFire = require(script.Parent:WaitForChild("EnemyFire"))
 
 local Dropships = {}
-Dropships.onLost = nil :: ((by: Player) -> ())? -- PhaseService pays for it
+Dropships.onLost = nil :: ((by: Player, target: Model) -> ())? -- PhaseService pays for it
 Dropships.hooks = nil :: { targets: () -> { Model }, air: () -> { Model }, hit: EnemyFire.Hit }? -- PhaseService: whom its guns hunt
 
 local DRIFT = 110 -- studs it can still cover on the way down
@@ -74,9 +74,10 @@ end
 
 -- Sends one with this many aboard. circles: it stays a while and fires. Returns the lane it is bound for, or nil if every field is taken.
 -- At first they only land in front of you; from threat 2 on also at your side and your back (fields with the attribute Flank).
-function Dropships.call(squad: number, threat: number, circles: boolean): string?
+-- only: to this place, which isn't one of the map's.
+function Dropships.call(squad: number, threat: number, circles: boolean, only: BasePart?): (string?, Model?)
 	local fields = {}
-	for _, f in CollectionService:GetTagged("LandingField") do
+	for _, f in if only then { only :: Instance } else CollectionService:GetTagged("LandingField") do
 		if threat > 1 or not f:GetAttribute("Flank") then
 			table.insert(fields, f)
 		end
@@ -88,7 +89,7 @@ function Dropships.call(squad: number, threat: number, circles: boolean): string
 		end
 	end
 	if #fields == 0 then
-		return nil
+		return nil, nil
 	end
 	local again = if #fields > 1 and lastField then table.find(fields, lastField) else nil -- never the same lane twice running
 	if again then
@@ -114,7 +115,7 @@ function Dropships.call(squad: number, threat: number, circles: boolean): string
 		model = model, field = field, at = field.CFrame, t = 0, ticked = now, born = now, squad = squad, off = 0, floor = {},
 		flight = Rules.flight(field.CFrame, from, mirror, circles), gun = 1, next = Rules.circling(), burst = nil, health = health, most = health, down = nil,
 	})
-	return field:GetAttribute("Lane")
+	return field:GetAttribute("Lane"), model
 end
 
 -- ===== shooting at it
@@ -197,7 +198,7 @@ local function shake(s: Ship, by: Player, at: Vector3, rounds: number, radius: n
 	s.model:SetAttribute("Fall", fall)
 	s.model:SetAttribute("Down", t) -- last: the clients wait for this one
 	if Dropships.onLost then
-		Dropships.onLost(by)
+		Dropships.onLost(by, s.model)
 	end
 end
 -- Something burst at `at`: every ship near it takes its share. rounds: how many of the RL-04's it is worth.

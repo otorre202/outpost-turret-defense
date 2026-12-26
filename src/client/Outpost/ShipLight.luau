@@ -100,6 +100,17 @@ function ShipLight.present(on: boolean): Instance?
 	return ship
 end
 
+-- Down on the planet with your eyes only (Outpost/Spectate): its light, and no ship over it. Your body stays aboard, anchored.
+function ShipLight.visit(on: boolean)
+	if on then
+		ShipLight.off()
+	end
+	ShipLight.present(not on)
+	if not on and ship and ship:GetAttribute("OwnLight") then
+		ShipLight.on()
+	end
+end
+
 -- Coming back up. After a jump this long, low graphics needs about 5 s before it draws any lamp around the new
 -- camera Focus, and the room sits black. So the Focus goes up as soon as you die, behind a black screen that lifts
 -- when the room is lit: most of the wait is the respawn's own.
@@ -124,7 +135,7 @@ local function drawCurtain(seconds: number)
 	black.BackgroundColor3, black.BackgroundTransparency, black.BorderSizePixel, black.Size = Color3.new(0, 0, 0), 1, 0, UDim2.fromScale(1, 1)
 	black.Parent = gui
 	local word = Instance.new("TextLabel")
-	word.BackgroundTransparency, word.TextTransparency, word.Position, word.Size = 1, 1, UDim2.fromScale(0, 0.82), UDim2.fromScale(1, 0.1) -- under the mission result
+	word.BackgroundTransparency, word.TextTransparency, word.Position, word.Size = 1, 1, UDim2.fromScale(0, 0.05), UDim2.fromScale(1, 0.1) -- above the mission result
 	word.Text, word.TextSize, word.TextColor3 = "RETURNING TO THE LONG WATCH", 22, Color3.fromRGB(150, 235, 255)
 	word.FontFace = Fonts.display()
 	word.Parent = gui

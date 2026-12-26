@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
+local Muzzle = require(script.Parent:WaitForChild("Muzzle"))
 local Stride = require(script.Parent:WaitForChild("Stride"))
 
 local RED, HEAT = Color3.fromRGB(255, 40, 24), Color3.fromRGB(255, 160, 60)
@@ -14,7 +15,7 @@ local NEAR = 220 -- studs from the camera: further out nobody can see how the ri
 local LIES, FADE = 4, 0.7 -- seconds: RobotSpawner removes it after LIES
 
 type Trooper = {
-	robot: Model, humanoid: Humanoid, root: BasePart, rifle: Instance, hold: GunRig.Hold?, body: Stride.Body?, muzzle: Attachment, tip: Attachment, line: Beam, flash: PointLight, fx: { ParticleEmitter },
+	robot: Model, humanoid: Humanoid, root: BasePart, rifle: Instance, hold: GunRig.Hold?, body: Stride.Body?, muzzle: Attachment, tip: Attachment, line: Beam, flash: PointLight,
 	pitch: number, impact: number, lean: number, reel: number, aiming: number, numb: number, died: number?, meshes: { BasePart },
 }
 local troopers: { [Instance]: Trooper } = {}
@@ -42,15 +43,6 @@ local function add(robot: Instance)
 	line.Color, line.LightEmission, line.LightInfluence, line.Enabled, line.Parent = ColorSequence.new(RED), 1, 0, false, muzzle
 	local flash = Instance.new("PointLight")
 	flash.Color, flash.Range, flash.Brightness, flash.Parent = RED, 14, 0, muzzle
-	local fx, gun = {}, (ReplicatedStorage :: any).GunneryAssets.PlasmaMG:FindFirstChild("Muzzle", true)
-	for _, name in { "Flash", "PlasmaSparks" } do
-		local from = gun and gun:FindFirstChild(name)
-		if from and from:IsA("ParticleEmitter") then
-			local copy = from:Clone()
-			copy.Enabled, copy.Color, copy.Parent = false, ColorSequence.new(Color3.fromRGB(255, 170, 140), RED), muzzle
-			table.insert(fx, copy)
-		end
-	end
 	local meshes = {}
 	for _, part in robot:GetDescendants() do
 		if part:IsA("BasePart") and part.Transparency < 1 then
@@ -58,7 +50,7 @@ local function add(robot: Instance)
 		end
 	end
 	local t: Trooper = {
-		robot = robot :: Model, humanoid = humanoid :: Humanoid, root = root :: BasePart, rifle = rifle, hold = nil, body = nil, muzzle = muzzle :: Attachment, tip = tip, line = line, flash = flash, fx = fx,
+		robot = robot :: Model, humanoid = humanoid :: Humanoid, root = root :: BasePart, rifle = rifle, hold = nil, body = nil, muzzle = muzzle :: Attachment, tip = tip, line = line, flash = flash,
 		pitch = 0, impact = 0, lean = 1, reel = 0, aiming = 0, numb = 0, died = nil, meshes = meshes,
 	}
 	troopers[robot] = t
@@ -122,7 +114,7 @@ local function pose(t: Trooper, dt: number, eye: Vector3)
 		local to = at - t.muzzle.WorldPosition
 		want = math.clamp(math.atan2(to.Y, math.max(Vector2.new(to.X, to.Z).Magnitude, 1)), -0.6, 0.6)
 	end
-	local numb = t.robot:GetAttribute("Stunned") == true -- an EMP: he hangs in his own armour (Outpost/Grenades has the sparks)
+	local numb = t.robot:GetAttribute("Stunned") == true -- an EMP: he hangs in his own armour (Outpost/Emp has the arcs)
 	local on = at ~= nil and t.robot:GetAttribute("Aiming") == true and not numb
 	t.pitch += ((if numb then -0.75 else want) - t.pitch) * math.min(1, dt * (if numb then 6 else 10))
 	t.numb += ((if numb then 1 else 0) - t.numb) * math.min(1, dt * 8)
@@ -182,9 +174,7 @@ ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TracerShot").OnClientEve
 	local t = if typeof(shooter) == "Instance" then troopers[shooter] else nil
 	if t then
 		t.flash.Brightness = 6
-		for _, fx in t.fx do
-			fx:Emit(5)
-		end
+		Muzzle.fire(t.muzzle, 0.6, RED, Color3.fromRGB(255, 190, 165))
 	end
 end)
 

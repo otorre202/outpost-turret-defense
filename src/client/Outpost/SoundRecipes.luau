@@ -9,7 +9,7 @@ local TweenService = game:GetService("TweenService")
 
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio", 10)) :: any
 
-type Layer = { id: number, volume: number, pitch: number, delay: number? }
+type Layer = { id: number, volume: number, pitch: number, delay: number?, loop: boolean? } -- loop: until the handle is faded
 
 local RECIPES: { [string]: { Layer } } = {
 	HatchSeal = {
@@ -55,10 +55,10 @@ local RECIPES: { [string]: { Layer } } = {
 	BoxDown = { { id = 9114776906, volume = 0.3, pitch = 1.15 } }, -- a full box on a crate
 	ShipClank = { { id = 9114776906, volume = 0.22, pitch = 0.55 } }, -- work somewhere down the hull
 	TrooperAim = { { id = 9117889191, volume = 0.7, pitch = 1.9 } }, -- the gun mechanism, high and quick: a trooper takes aim
-	DropshipDrive = { { id = 9112879951, volume = 3, pitch = 2.3 } }, -- the space bed, high and hard: its lift engines (looped)
+	DropshipDrive = { { id = 9112879951, volume = 3, pitch = 2.3, loop = true } }, -- the space bed, high and hard: its lift engines
 	DropshipPass = { { id = 9114344096, volume = 3, pitch = 0.62 } }, -- Energy Presence 6, low: it goes over
 	DropshipRamp = { { id = 9118883081, volume = 0.7, pitch = 0.9 }, { id = 9114776906, volume = 0.7, pitch = 0.62, delay = 0.9 } }, -- air, then the ramps on their stops
-	TankDrive = { { id = 9112879951, volume = 1.5, pitch = 1.7 } }, -- the dropship's engines, smaller (looped)
+	TankDrive = { { id = 9112879951, volume = 1.5, pitch = 1.7, loop = true } }, -- the dropship's engines, smaller
 	TankCharge = { { id = 9114344096, volume = 2, pitch = 2 } }, -- Energy Presence 6, high: the guns fill up
 	TankFire = {
 		{ id = 9120730275, volume = 2.4, pitch = 0.62 }, -- Whoosh Impact 1, low
@@ -70,7 +70,7 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9114776906, volume = 1.4, pitch = 0.5, delay = 2.1 }, -- Hard Metal Clanking Impact 11: the turret comes down
 		{ id = 9114034583, volume = 1.4, pitch = 0.85, delay = 0.8 }, -- Debris Rain 4
 	},
-	GuardianDrive = { { id = 9112879951, volume = 1.8, pitch = 3.1 } }, -- the space bed, higher than theirs: our engines (looped)
+	GuardianDrive = { { id = 9112879951, volume = 1.8, pitch = 3.1, loop = true } }, -- the space bed, higher than theirs: our engines
 	GuardianPass = { { id = 9114344096, volume = 2.6, pitch = 1.05 }, { id = 9114428742, volume = 0.9, pitch = 1.4, delay = 0.2 } }, -- it comes over
 	StrikeGun = { { id = 9116361236, volume = 2, pitch = 0.8 } }, -- one shot of Machine Gun Bursts 12; Strike.client loops a sliver of it, 65 times a second
 	StrikeRoar = { { id = 9114431677, volume = 2.4, pitch = 0.6 } }, -- Fire Burst 2, low: the air tearing under it
@@ -79,6 +79,8 @@ local RECIPES: { [string]: { Layer } } = {
 	BombFalls = { { id = 9114428742, volume = 1, pitch = 1.9 } }, -- the same whoosh, high: they are on their way down
 	DropshipAim = { { id = 9114344096, volume = 1.8, pitch = 2.4 } }, -- Energy Presence 6, very high: a roof gun has found somebody
 	HeadHit = { { id = 9114776906, volume = 0.5, pitch = 2.4 } }, -- Hard Metal Clanking Impact 11, high: off a helmet
+	Kill = { { id = 9116768008, volume = 0.33, pitch = 1.7 }, { id = 9116768008, volume = 0.33, pitch = 2.3, delay = 0.07 } }, -- Metal Pole Impact With Wrench 3, twice and rising: he is done
+	LowHealth = { { id = 9043365842, volume = 0.35, pitch = 1, loop = true } }, -- Heartbeat 02 96 BPM (APM Music, free to use in Roblox experiences like the score)
 	DropshipHit = {
 		{ id = 9120730275, volume = 2.6, pitch = 0.75 }, -- Whoosh Impact 1: an engine goes
 		{ id = 9114428742, volume = 2.6, pitch = 0.6, delay = 0.15 }, -- Fireball Burning Whoosh By 1, slowed: down it comes
@@ -162,35 +164,47 @@ local LEAD_IN: { [number]: number } = {
 	[9120730275] = 0.8,
 	[9118768545] = 0.17,
 	[9113469641] = 0.88,
+	[9116768008] = 0.1,
 }
 
 local MAX_LIVE = 3 -- per layer id; extra copies are skipped
-local LIFETIME = 7 -- seconds a one-shot counts as live (all clips are under 7 s)
+local LIFETIME = 7 -- seconds a one-shot counts as live at most
 
 local templates: { [number]: Sound } = {}
 local live: { [number]: number } = {}
 
-local function template(id: number): Sound
-	local s = templates[id]
+local function template(id: number, loop: boolean?): Sound
+	local key = if loop then -id else id
+	local s = templates[key]
 	if not s then
 		s = Instance.new("Sound")
 		s.SoundId = "rbxassetid://" .. id
 		s:SetAttribute("StartMs", (LEAD_IN[id] or 0) * 1000) -- GameAudio starts playback here
-		templates[id] = s
+		s.Looped = loop == true -- from the start: GameAudio ends whatever does not loop when it plays it
+		templates[key] = s
 	end
 	return s
 end
 
 local function playLayer(layer: Layer, at: (Vector3 | Instance)?, gain: number): AudioPlayer?
 	local n = live[layer.id] or 0
-	if n >= MAX_LIVE then
+	if not layer.loop and n >= MAX_LIVE then
 		return nil
 	end
-	live[layer.id] = n + 1
-	task.delay(LIFETIME, function()
-		live[layer.id] = math.max(0, (live[layer.id] or 1) - 1)
-	end)
-	return GameAudio.play(template(layer.id), { at = at, volume = layer.volume * gain, pitch = layer.pitch, cooldown = 0 })
+	local p = GameAudio.play(template(layer.id, layer.loop), { at = at, volume = layer.volume * gain, pitch = layer.pitch, cooldown = 0 })
+	if p and not layer.loop then
+		live[layer.id] = n + 1
+		local counted = true
+		local function over()
+			if counted then
+				counted = false
+				live[layer.id] -= 1
+			end
+		end
+		p.Destroying:Once(over) -- when it has played: some are over in half a second
+		task.delay(LIFETIME, over)
+	end
+	return p
 end
 
 local SoundRecipes = {}
@@ -250,7 +264,7 @@ function SoundRecipes.templates(): { Instance }
 	local list = {}
 	for _, recipe in RECIPES do
 		for _, layer in recipe do
-			table.insert(list, template(layer.id))
+			table.insert(list, template(layer.id, layer.loop))
 		end
 	end
 	return list

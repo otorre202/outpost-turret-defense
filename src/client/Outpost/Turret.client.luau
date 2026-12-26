@@ -4,6 +4,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -16,6 +17,9 @@ local Debris = require(script.Parent:WaitForChild("Debris"))
 local jolt = require(script.Parent:WaitForChild("Jolt"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local Shield = require(script.Parent:WaitForChild("Shield"))
+local Sheets = require(script.Parent:WaitForChild("Sheets"))
+local groundHit = require(script.Parent:WaitForChild("Landing"))
+local Muzzle = require(script.Parent:WaitForChild("Muzzle"))
 local turretBar = require(script.Parent:WaitForChild("TurretBar"))
 local missile = require(script.Parent:WaitForChild("Missile"))
 
@@ -24,7 +28,7 @@ local CYAN, HEAT = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60)
 local DROP, SEEN = 260, 1 -- studs up, and seconds before the hit, when the pod comes into view
 local BAR = { MG = 8.5, Mortar = 8, Shield = 10, Sam = 11 } :: { [string]: number } -- studs up: where its health bar hangs
 local BLOW = 0.3 -- seconds after the hit: the pod bursts and the turret unfolds
-local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local SMOKE, emitter = Sheets.SMOKE, Sheets.emitter
 
 type Turret = {
 	model: Model, look: TurretLook.Look, at: CFrame, born: number, last: number, yaw: number, pitch: number, kicks: { number }, locked: boolean, dead: number?, packed: number?, beep: number, lost: number, loose: { { any } }, rest: { { any } }, arcs: ((boolean) -> ())?, dome: ((number, boolean, number) -> ())?, bar: (share: number?, power: number?) -> (),
@@ -35,16 +39,6 @@ local turrets: { [Model]: Turret } = {}
 local function smooth(u: number): number
 	u = math.clamp(u, 0, 1)
 	return u * u * (3 - 2 * u)
-end
-
-local function emitter(parent: Instance, texture: string, props: { [string]: any }): ParticleEmitter
-	local e = Instance.new("ParticleEmitter")
-	e.Texture, e.Rate = texture, 0
-	for k, v in props do
-		(e :: any)[k] = v
-	end
-	e.Parent = parent
-	return e
 end
 
 local function add(model: Instance)
@@ -88,17 +82,9 @@ local function add(model: Instance)
 	local spotLight = Instance.new("PointLight")
 	spotLight.Color, spotLight.Range, spotLight.Brightness, spotLight.Parent = CYAN, 14, 0, base
 
-	local gunFlash = (ReplicatedStorage :: any).GunneryAssets.PlasmaMG:FindFirstChild("Muzzle", true)
 	local muzzles = {}
 	for i, side in if kind == "MG" then { 1, -1 } else {} do
 		local m = point(TurretLook.MUZZLE * Vector3.new(side, 0, 1) + Vector3.new(0, TurretLook.MUZZLE.Y - TurretLook.PIVOT, 0), rig)
-		for _, name in { "Flash", "PlasmaSparks" } do
-			local fx = gunFlash and gunFlash:FindFirstChild(name)
-			if fx then
-				local copy = fx:Clone() :: ParticleEmitter
-				copy.Enabled, copy.Parent = false, m
-			end
-		end
 		muzzles[i] = m
 	end
 	local flash = Instance.new("PointLight")
@@ -112,14 +98,14 @@ local function add(model: Instance)
 		rig = rig, sight = sight, spot = spot, spotLight = spotLight, muzzles = muzzles, flash = flash,
 		dust = emitter(base, SMOKE, {
 			Size = NumberSequence.new(3, 11), Lifetime = NumberRange.new(1.2, 2.4), Speed = NumberRange.new(9, 26), SpreadAngle = Vector2.new(75, 75), Drag = 3, Rotation = NumberRange.new(0, 360),
-			RotSpeed = NumberRange.new(-30, 30), Color = ColorSequence.new(Color3.fromRGB(96, 84, 78)), LightInfluence = 1, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(0.5, 0.6), NumberSequenceKeypoint.new(1, 1) }),
+			RotSpeed = NumberRange.new(-30, 30), Color = ColorSequence.new(Color3.fromRGB(172, 148, 122)), LightInfluence = 1, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(0.5, 0.6), NumberSequenceKeypoint.new(1, 1) }),
 		}),
 		sparks = emitter(rig, "rbxasset://textures/particles/sparkles_main.dds", {
 			Size = NumberSequence.new(0.6, 0), Squash = NumberSequence.new(2), Orientation = Enum.ParticleOrientation.VelocityParallel, Lifetime = NumberRange.new(0.3, 0.9), Speed = NumberRange.new(14, 34), SpreadAngle = Vector2.new(70, 70), Acceleration = Vector3.new(0, -50, 0), Color = ColorSequence.new(HEAT), LightEmission = 1, LightInfluence = 0,
 		}),
 		smoke = emitter(rig, SMOKE, {
 			Size = NumberSequence.new(1.4, 6), Lifetime = NumberRange.new(1.6, 3), Speed = NumberRange.new(4, 8), SpreadAngle = Vector2.new(14, 14), Acceleration = Vector3.new(1.5, 2, 0), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-25, 25),
-			Color = ColorSequence.new(Color3.fromRGB(38, 36, 38)), LightInfluence = 0.8, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(0.6, 0.65), NumberSequenceKeypoint.new(1, 1) }),
+			Color = ColorSequence.new(Sheets.SOOT), LightInfluence = 0.8, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(0.6, 0.65), NumberSequenceKeypoint.new(1, 1) }),
 		}),
 		fire = emitter(rig, "rbxasset://textures/particles/fire_main.dds", {
 			Size = NumberSequence.new(1.8, 0.3), Lifetime = NumberRange.new(0.4, 0.8), Speed = NumberRange.new(4, 8), SpreadAngle = Vector2.new(16, 16), Rotation = NumberRange.new(0, 360), Color = ColorSequence.new(HEAT), LightEmission = 0.9, LightInfluence = 0,
@@ -201,13 +187,13 @@ local function step(t: Turret, dt: number)
 		SoundRecipes.play("TurretIncoming", t.at.Position)
 	end
 	if passed(hit) then
-		t.dust:Emit(34)
+		groundHit(t.dust.Parent :: BasePart, 5, if UserInputService.PreferredInput == Enum.PreferredInput.Touch then 0.5 else 1, true)
 		SoundRecipes.play("TurretLand", t.at.Position)
 		jolt(0.9, t.at.Position)
 	end
 	if passed(open) then
 		t.sparks:Emit(26)
-		t.dust:Emit(22) -- hides the pod turning into the turret
+		t.dust:Emit(14) -- hides the pod turning into the turret
 		t.flash.Color, t.flash.Brightness = HEAT, 9 -- explosive bolts
 		SoundRecipes.play("TurretRise", t.at.Position)
 	end
@@ -368,11 +354,7 @@ remotes:WaitForChild("TracerShot").OnClientEvent:Connect(function(shooter: any, 
 	end
 	local i = if (t.muzzles[1].WorldPosition - origin).Magnitude < (t.muzzles[2].WorldPosition - origin).Magnitude then 1 else 2
 	t.kicks[i], t.flash.Color, t.flash.Brightness = 0.6, CYAN, 5
-	for _, fx in t.muzzles[i]:GetChildren() do
-		if fx:IsA("ParticleEmitter") then
-			fx:Emit(5)
-		end
-	end
+	Muzzle.fire(t.muzzles[i], 0.8)
 end)
 
 CollectionService:GetInstanceAddedSignal("Turret"):Connect(add)

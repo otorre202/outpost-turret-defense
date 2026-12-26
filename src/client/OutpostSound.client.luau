@@ -8,6 +8,7 @@ local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForC
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio"))
 local Domes = require(ReplicatedStorage.Shared:WaitForChild("Domes"))
 local Shots = require(ReplicatedStorage.Shared:WaitForChild("Shots"))
+local impact = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Impact"))
 local Shield = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Shield"))
 local clips = ReplicatedStorage:WaitForChild("AgentAudio")
 local player = Players.LocalPlayer
@@ -124,8 +125,8 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
         if result or shieldAt or elapsed > 3 or pos.Y < -200 then
             conn:Disconnect()
             if result and not heavy then -- the server says where a heavy one bursts (Blast)
-                local impact = Instance.new("PointLight")
-                impact.Color = color; impact.Range = 14; impact.Brightness = if enemy then 1.5 else 5; impact.Parent = bolt
+                bolt.Transparency, light.Enabled = 1, false
+                impact(result, color, enemy)
             end
             task.delay(0.1, function()
                 if bolt.Parent then bolt:Destroy() end

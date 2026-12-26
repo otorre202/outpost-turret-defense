@@ -169,9 +169,6 @@ function TestRange:Start()
 		{ "Blow up", "FIRE BLAST", orange, function()
 			Net.fireAll("Blast", BLASTS, true)
 		end },
-		{ "Blow up", "GEMINI BLAST", orange, function()
-			Net.fireAll("Blast", BLASTS, true, true)
-		end },
 		{ "Blow up", "PLASMA BLAST", cyan, function()
 			Net.fireAll("Blast", BLASTS)
 		end },

@@ -14,6 +14,12 @@ function RunRules.absorb(armor: number, incoming: number): (number, number)
 	return available - blocked, hit - blocked
 end
 
+-- How near you are to going down, 0 to 1: your heart in your ears and the red at the edges (Hurt.client). share: of your full health.
+RunRules.LOW = 0.35
+function RunRules.danger(share: number): number
+	return if share <= 0 then 0 else math.max(0, 1 - share / RunRules.LOW)
+end
+
 -- Your menu stops the world only while you are alone in it (owner, 2026-12-24: a partner's pause must not stop you).
 function RunRules.mayPause(players: number): boolean
 	return players <= 1

@@ -44,6 +44,8 @@ local DropRules = require(Shared:WaitForChild("Rules"):WaitForChild("DropRules")
 local CinematicGrade = require(Shared.Rules:WaitForChild("CinematicGrade"))
 local DropFilm = require(Shared.Rules:WaitForChild("DropFilm"))
 local CinematicAssets = require(Shared:WaitForChild("Config"):WaitForChild("CinematicAssets"))
+local Sheets = require(script.Parent:WaitForChild("Sheets"))
+local groundHit = require(script.Parent:WaitForChild("Landing"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
 local HeldGun = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HeldGun"))
@@ -115,6 +117,11 @@ local function emitter(list: { ParticleEmitter }, parent: Instance, props: { [st
 		end
 	end
 	e.Parent = parent
+	table.insert(list, e)
+	return e
+end
+local function sheet(list: { ParticleEmitter }, parent: Instance, texture: string, props: { [string]: any }): ParticleEmitter -- one of our own pictures (Sheets)
+	local e = Sheets.emitter(parent, texture, props)
 	table.insert(list, e)
 	return e
 end
@@ -337,7 +344,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			Lifetime = NumberRange.new(0.3, 0.6), Speed = NumberRange.new(28, 46), SpreadAngle = Vector2.new(5, 5),
 			Size = ns({ { 0, 0.8 }, { 0.3, 1.9 }, { 1, 1.2 } }), Squash = NumberSequence.new(0.9), Transparency = ns({ { 0, 0.88 }, { 0.3, 0.55 }, { 1, 1 } }), EmissionDirection = Enum.NormalId.Top }))
 	end
-	local smoke = emitter(emitters, shieldAtt, { Color = ColorSequence.new(Color3.fromRGB(70, 66, 62)), Rate = 0, Lifetime = NumberRange.new(2, 3),
+	local smoke = sheet(emitters, shieldAtt, Sheets.SMOKE, { Color = ColorSequence.new(Sheets.SOOT), LightInfluence = 0.7, Rate = 0, Lifetime = NumberRange.new(2, 3),
 		Speed = NumberRange.new(2, 4), Rotation = NumberRange.new(0, 360), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 7) }),
 		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) }), EmissionDirection = Enum.NormalId.Top })
 	local wake = FxTail.wake(hull, landCF * CFrame.new(0, 0.6, 0), fx, wakeLayers(if ShipLight.lowQuality() then 8 else 26))
@@ -362,7 +369,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	for _, name in { "SteamVent", "SteamBase" } do
 		local a = hull:FindFirstChild(name)
 		if a then
-			table.insert(steam, emitter(emitters, a, { Color = ColorSequence.new(Color3.fromRGB(230, 235, 240)), Rate = 0, Lifetime = NumberRange.new(1, 1.6),
+			table.insert(steam, sheet(emitters, a, Sheets.SMOKE, { Color = ColorSequence.new(Color3.fromRGB(235, 240, 246)), LightInfluence = 0.8, Rotation = NumberRange.new(0, 360), Rate = 0, Lifetime = NumberRange.new(1, 1.6),
 				Speed = NumberRange.new(4, 8), SpreadAngle = Vector2.new(25, 25), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 3) }),
 				Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) }) }))
 		end
@@ -428,7 +435,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end)
 	end
 	if kind == "full" then -- the braking burn: lights hard, sputters out in the sand, and its nozzles cool slowly
-		tail.rate({ { T.braking, 0 }, { T.braking + 0.16, 1 }, { T.impact - 0.08, 1 }, { T.impact + 0.1, 0 } }, 60, jets) -- more stacks up to plain white
+		tail.rate({ { T.braking, 0 }, { T.braking + 0.16, 1 }, { T.impact - 0.14, 1 }, { T.impact - 0.06, 0 } }, 60, jets) -- more stacks up to plain white
 		local glow = { { T.braking - 0.05, 0 }, { T.braking + 0.12, 1 }, { T.impact, 1 }, { T.impact + 1.5, 0 } }
 		tail.part(glow, 1, 0, thrusterGlow)
 		tail.part(glow, 0.35, 0, ventGlow)
@@ -448,24 +455,10 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	base.Name, base.Anchored, base.CanCollide, base.CanQuery, base.CanTouch, base.Transparency = "Ground", true, false, false, false, 1
 	base.Size, base.CFrame = Vector3.new(1, 1, 1), CFrame.new(ground) * (spot - spot.Position)
 	base.Parent = fx
-	local dust = emitter(emitters, base, { Color = ColorSequence.new(Color3.fromRGB(88, 74, 60), Color3.fromRGB(130, 116, 98)), Rate = 0, Lifetime = NumberRange.new(1.4, 2.2),
-		Speed = NumberRange.new(10, 22), SpreadAngle = Vector2.new(70, 70), Drag = 3, Acceleration = Vector3.new(0, 1, 0),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 8) }),
-		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }) })
-	local embers = emitter(emitters, base, { Flipbook = "none", Texture = SMOKE_TEX, Color = ColorSequence.new(Color3.fromRGB(255, 170, 60), Color3.fromRGB(255, 90, 20)), LightEmission = 1, Rate = 0,
-		Lifetime = NumberRange.new(0.8, 1.6), Speed = NumberRange.new(25, 45), SpreadAngle = Vector2.new(50, 50), Acceleration = Vector3.new(0, -40, 0),
-		Orientation = Enum.ParticleOrientation.VelocityParallel, Squash = NumberSequence.new(-2.4), -- streaks, not balls
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.16), NumberSequenceKeypoint.new(1, 0) }), Brightness = 4 })
-	local ring = {} -- shockwave: 8 emitters fanned around the spot, flat along the ground
-	for i = 0, 7 do
-		local a = Instance.new("Attachment")
-		a.CFrame = CFrame.Angles(0, i * math.pi / 4, 0) * CFrame.new(0, 0.3, -2.5)
-		a.Parent = base
-		table.insert(ring, emitter(emitters, a, { Color = ColorSequence.new(Color3.fromRGB(150, 132, 108)), Rate = 0, Lifetime = NumberRange.new(1, 1.6),
-			Speed = NumberRange.new(45, 60), SpreadAngle = Vector2.new(22, 6), Drag = 3.5, EmissionDirection = Enum.NormalId.Front,
-			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.5), NumberSequenceKeypoint.new(1, 6) }),
-			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) }) }))
-	end
+	local wash = sheet(emitters, base, Sheets.SMOKE, { -- what the braking burn blows away, just before
+		EmissionDirection = Enum.NormalId.Right, SpreadAngle = Vector2.new(6, 180), Lifetime = NumberRange.new(0.8, 1.4), Speed = NumberRange.new(26, 40), Drag = 3.5, Rotation = NumberRange.new(0, 360),
+		Size = ns({ { 0, 1.2 }, { 1, 5 } }), Color = ColorSequence.new(Color3.fromRGB(196, 164, 132)), LightInfluence = 1, Transparency = ns({ { 0, 0.4 }, { 1, 1 } }),
+	})
 	local rimPart = Instance.new("Part")
 	rimPart.Name, rimPart.Anchored, rimPart.CanCollide, rimPart.CanQuery, rimPart.CanTouch, rimPart.Transparency = "Rim", true, false, false, false, 1
 	rimPart.Size, rimPart.Position = Vector3.new(0.2, 0.2, 0.2), ground + front * (STEP_OUT - 2.5) - right * 3 + up * 5
@@ -477,7 +470,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	slamLight.Color, slamLight.Range, slamLight.Brightness, slamLight.Shadows = Color3.fromRGB(255, 160, 80), 40, 0, false
 	slamLight.Parent = base
 
-	-- Downwash uses the existing ground ring. Boot scuffs issue along the sand, away from the soles.
+	-- Boot scuffs issue along the sand, away from the soles.
 	local scuffs: {ParticleEmitter} = {}
 	if own then
 		for _,side in {-1, 1} do
@@ -903,18 +896,14 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			low += 0.02
 		end
 		timeline.at(low, function()
-			for _, e in ring do
-				e:Emit(if dim then 1 else 3)
-			end
+			wash:Emit(if dim then 8 else 20)
 		end)
 	end
 	timeline.at(T.impact, function()
 		sfx("CapsuleImpact", if own then nil else base, if own then 0.8 else 1)
-		dust:Emit(if dim then 12 else 21)
-		embers:Emit(if dim then 20 else 45)
-		for _, e in ring do
-			e:Emit(if dim then 4 else 8)
-		end
+		groundHit(base, 9, if dim then 0.5 else 1, false, function(e)
+			table.insert(emitters, e)
+		end)
 		throwDebris()
 		shake(1.5, 1.3)
 	end)
@@ -933,10 +922,14 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		for i = 1, 4 do
 			local a = hull:FindFirstChild("EjectBolt" .. i)
 			if a then
-				emitter(emitters, a, { Flipbook = "explosion", Texture = SMOKE_TEX, Color = ColorSequence.new(Color3.fromRGB(255, 190, 110), HEAT), LightEmission = 1, Brightness = 3, Rate = 0,
-					Lifetime = NumberRange.new(0.15, 0.35), Speed = NumberRange.new(24, 60), SpreadAngle = Vector2.new(60, 60),
-					Orientation = Enum.ParticleOrientation.VelocityParallel, Squash = NumberSequence.new(-2.6), -- sparks: thin streaks, not balls
-					Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(1, 0) }) }):Emit(26)
+				sheet(emitters, a, Sheets.SPARK, {
+					Color = ColorSequence.new(Color3.fromRGB(255, 220, 165), HEAT), LightEmission = 1, LightInfluence = 0, Brightness = 2.5, Lifetime = NumberRange.new(0.12, 0.4), Speed = NumberRange.new(20, 58), SpreadAngle = Vector2.new(60, 60), Acceleration = Vector3.new(0, -50, 0),
+					Orientation = Enum.ParticleOrientation.VelocityParallel, Squash = NumberSequence.new(2), Size = NumberSequence.new(0.3, 0),
+				}):Emit(if dim then 7 else 14)
+				sheet(emitters, a, Sheets.SMOKE, {
+					Color = ColorSequence.new(Color3.fromRGB(215, 215, 220)), LightInfluence = 0.8, Lifetime = NumberRange.new(0.5, 0.9), Speed = NumberRange.new(4, 10), SpreadAngle = Vector2.new(50, 50), Drag = 3, Rotation = NumberRange.new(0, 360),
+					Size = ns({ { 0, 0.4 }, { 1, 2 } }), Transparency = ns({ { 0, 0.3 }, { 1, 1 } }),
+				}):Emit(2)
 			end
 		end
 	end)
@@ -967,7 +960,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		local speed = DropRules.storySpeed(mapKind, t)
 		local freeze = if own then player:GetAttribute("QA_DropFreeze") :: number? else nil -- QA only: hold one frame
 		if freeze then
-			s, speed = freeze, 1
+			s, speed = freeze, 0
 		end
 		local ds = if lastS >= 0 then math.clamp(s - lastS, 0, 0.1) else 0
 		for _, e in emitters do

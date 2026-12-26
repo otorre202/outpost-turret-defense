@@ -124,9 +124,6 @@ local function fly(folder: Instance)
 	model.Parent = folder -- so the flash of a hit finds it
 
 	local drive = SoundRecipes.play("DropshipDrive", heart, 1, 3)
-	for _, p in drive.players do
-		p.Looping = true
-	end
 	local played: { [string]: boolean } = {}
 	local function once(name: string, recipe: string, when: number, t: number)
 		if t >= when and not played[name] then

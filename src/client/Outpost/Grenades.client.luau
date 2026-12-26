@@ -2,8 +2,7 @@
 -- Grenades as you throw and see them (GrenadeRules; the server's half is server/Grenades). Hold the key, button or trigger: the line
 -- shows the way it will go and the ring what it will reach, exactly, because the server walks the same path (GrenadeCast). Let go: it
 -- flies. Aim or a menu puts it away. The local attribute Throwing keeps the gun quiet and one-handed meanwhile (GunClient, GunHold).
--- Also for everyone: the flight, the plasma's burst, the EMP's, and the sparks over whoever that froze (attribute Stunned).
-local GuiService = game:GetService("GuiService")
+-- Also for everyone: the flight, and what it does: Blast, or Emp, which also shows whoever it froze (attribute Stunned).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -17,10 +16,10 @@ local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("GrenadeRules"))
 local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
 local PadRules = require(Shared.Rules:WaitForChild("PadRules"))
 local Cine = require(Shared.Rules:WaitForChild("Cine"))
+local Emp = require(script.Parent:WaitForChild("Emp"))
 local GrenadeProp = require(script.Parent:WaitForChild("GrenadeProp"))
 local Ring = require(script.Parent:WaitForChild("Ring"))
 local blast = require(script.Parent:WaitForChild("Blast"))
-local jolt = require(script.Parent:WaitForChild("Jolt"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local player = Players.LocalPlayer
@@ -291,60 +290,6 @@ RunService:BindToRenderStep("Grenades", Enum.RenderPriority.Camera.Value + 3, fu
 end)
 player:GetAttributeChangedSignal("Aboard"):Connect(away)
 
--- ===== the EMP going off
-local function emp(at: Vector3, reach: number)
-	local color = COLOR.Emp
-	local spot = ghost("EmpBurst")
-	spot.CFrame, spot.Parent = CFrame.new(at + V(0, 0.6, 0)), Workspace
-	local dome = Instance.new("Part")
-	dome.Shape, dome.Material, dome.Color, dome.Anchored, dome.CanCollide, dome.CanQuery, dome.CanTouch, dome.CastShadow = Enum.PartType.Ball, Enum.Material.ForceField, color, true, false, false, false, false
-	dome.CFrame, dome.Parent = spot.CFrame, spot
-	local core = dome:Clone()
-	core.Material, core.Color, core.Parent = Enum.Material.Neon, WHITE, spot
-	local light = Instance.new("PointLight")
-	light.Color, light.Range, light.Parent = color, 60, spot
-	local wave, second = Ring.new(spot, 0.9, color), Ring.new(spot, 0.4, WHITE)
-	local bolts: { { beam: Beam, tip: Attachment, way: Vector3 } } = {}
-	local hub = Instance.new("Attachment")
-	hub.Parent = spot
-	for i = 1, 9 do
-		local tip, b = Instance.new("Attachment"), Instance.new("Beam")
-		tip.Parent = spot
-		b.Attachment0, b.Attachment1, b.FaceCamera, b.LightEmission, b.LightInfluence, b.Segments = hub, tip, true, 1, 0, 8
-		b.Width0, b.Width1, b.Color, b.Parent = 0.5, 0.08, ColorSequence.new(WHITE, color), spot
-		local a = i / 9 * 2 * math.pi + math.random() * 0.4
-		bolts[i] = { beam = b, tip = tip, way = V(math.cos(a), 0.1 + math.random() * 0.5, math.sin(a)).Unit }
-	end
-	local sparks = Instance.new("ParticleEmitter")
-	sparks.Texture, sparks.Rate, sparks.Lifetime, sparks.Speed, sparks.SpreadAngle = "rbxasset://textures/particles/sparkles_main.dds", 0, NumberRange.new(0.3, 0.9), NumberRange.new(14, 46), Vector2.new(85, 85)
-	sparks.Size, sparks.Squash, sparks.Orientation, sparks.Color, sparks.LightEmission, sparks.LightInfluence, sparks.Drag, sparks.Parent = NumberSequence.new(0.8, 0), NumberSequence.new(1.8), Enum.ParticleOrientation.VelocityParallel, ColorSequence.new(WHITE, color), 1, 0, 2, spot
-	sparks:Emit(44)
-	SoundRecipes.play("EmpBurst", spot)
-	jolt(0.5, at, 60)
-	local born = os.clock()
-	local loop
-	loop = RunService.Heartbeat:Connect(function()
-		local t = os.clock() - born
-		local u = 1 - (1 - math.min(t / 0.38, 1)) ^ 2
-		dome.Size, dome.Transparency = Vector3.one * 2 * math.max(0.5, reach * u), 0.1 + 0.9 * smooth(0.2, 0.65, t)
-		core.Size, core.Transparency = Vector3.one * (1 + 5 * u), math.min(1, t / 0.2)
-		light.Brightness = 12 * math.exp(-t * 5)
-		wave.move(math.max(0.5, reach * u))
-		wave.fade(0.95 * (1 - smooth(0.25, 0.8, t)))
-		second.move(math.max(0.5, reach * smooth(0.12, 0.7, t)))
-		second.fade(0.7 * (1 - smooth(0.4, 0.8, t)))
-		for _, b in bolts do -- each one jumps about, then it is over
-			b.tip.Position = b.way * reach * (0.35 + 0.6 * math.random())
-			b.beam.CurveSize0, b.beam.CurveSize1 = math.random(-6, 6), math.random(-6, 6)
-			b.beam.Enabled = t < 0.42 and math.random() < 0.7 and not GuiService.ReducedMotionEnabled
-		end
-		if t > 1.6 then
-			loop:Disconnect()
-			spot:Destroy()
-		end
-	end)
-end
-
 -- ===== everybody's, in the air
 Net.listen("GrenadeThrown", function(who: any, kind: any, from: any, speed: any, at: any, _normal: any, time: any, reach: any)
 	if not Rules.KINDS[kind] or typeof(from) ~= "Vector3" or typeof(speed) ~= "Vector3" or typeof(time) ~= "number" then
@@ -374,7 +319,7 @@ Net.listen("GrenadeThrown", function(who: any, kind: any, from: any, speed: any,
 			loop:Disconnect()
 			thing.model:Destroy()
 			if kind == "Emp" then
-				emp(at, reach)
+				Emp.burst(at, reach)
 			else
 				blast(at, reach)
 			end
@@ -384,43 +329,13 @@ Net.listen("GrenadeThrown", function(who: any, kind: any, from: any, speed: any,
 	end)
 end)
 
--- ===== who stands frozen: arcs over his armour until it is over
-local function numb(model: Instance)
-	local fx: { Instance } = {}
-	local function show()
-		for _, d in fx do
-			d:Destroy()
-		end
-		table.clear(fx)
-		if not model:GetAttribute("Stunned") then
-			return
-		end
-		local big = model:FindFirstChild("Body") -- a tank
-		for _, name in if big then { "Body", "Top" } else { "UpperTorso", "Head", "RightLowerArm" } do
-			local part = model:FindFirstChild(name)
-			if part and part:IsA("BasePart") then
-				local arcs = Instance.new("ParticleEmitter")
-				arcs.Texture, arcs.Rate, arcs.Lifetime, arcs.Speed, arcs.SpreadAngle = "rbxasset://textures/particles/sparkles_main.dds", if big then 60 else 26, NumberRange.new(0.12, 0.35), NumberRange.new(2, 9), Vector2.new(180, 180)
-				arcs.Size, arcs.Squash, arcs.Orientation = NumberSequence.new(if big then 0.8 else 0.4, 0), NumberSequence.new(2.4), Enum.ParticleOrientation.VelocityParallel
-				arcs.Color, arcs.LightEmission, arcs.LightInfluence, arcs.Parent = ColorSequence.new(WHITE, COLOR.Emp), 1, 0, part
-				table.insert(fx, arcs)
-				if #fx == 1 then
-					local light = Instance.new("PointLight")
-					light.Color, light.Range, light.Brightness, light.Shadows, light.Parent = COLOR.Emp, if big then 22 else 10, 3, false, part
-					table.insert(fx, light)
-				end
-			end
-		end
-	end
-	model:GetAttributeChangedSignal("Stunned"):Connect(show)
-	show()
-end
+-- ===== who stands frozen
 for _, name in { "ActiveRobots", "EnemyArmor" } do
 	task.spawn(function()
 		local folder = Workspace:WaitForChild(name)
-		folder.ChildAdded:Connect(numb)
+		folder.ChildAdded:Connect(Emp.watch)
 		for _, model in folder:GetChildren() do
-			numb(model)
+			Emp.watch(model)
 		end
 	end)
 end

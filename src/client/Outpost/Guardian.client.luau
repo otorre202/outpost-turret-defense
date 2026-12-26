@@ -37,9 +37,6 @@ local function add(folder: Instance)
 	look.model.Parent = folder
 
 	local drive = SoundRecipes.play("GuardianDrive", heart, 1, 2)
-	for _, p in drive.players do
-		p.Looping = true
-	end
 	local yaw, spin, gun, fast = Rules.facing(Workspace:GetServerTimeNow() - born, side), 0, 1, 0
 	local tilt, gaze = FLY, 0
 	local ship = CFrame.identity

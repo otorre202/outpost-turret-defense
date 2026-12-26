@@ -135,9 +135,6 @@ local function add(model: Instance)
 	end
 	look.model.Parent = model -- so the flash of a hit finds it
 	local drive = SoundRecipes.play("TankDrive", heart, 1, 1.5)
-	for _, p in drive.players do
-		p.Looping = true
-	end
 	tanks[model] = {
 		model = model, body = body, look = look, at = body.CFrame * CFrame.new(-Rules.HULL.at), yaw = 0, tilt = 0, kicks = { [-1] = 0, [1] = 0 }, lean = 0, move = Vector3.zero, speed = Vector3.zero, lost = 0, dead = false,
 		heart = heart, lamp = lamp, wash = wash, smoke = smoke, flame = flame, lines = lines, starts = starts, ends = ends, drive = drive, charged = false,

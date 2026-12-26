@@ -13,6 +13,7 @@ local Marker = require(Shared:WaitForChild("Rules"):WaitForChild("Marker"))
 local TrainingRules = require(Shared.Rules:WaitForChild("TrainingRules"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 local Holo = require(script.Parent:WaitForChild("Holo"))
+local UiSound = require(script.Parent:WaitForChild("UiSound"))
 
 local player = Players.LocalPlayer
 local CYAN = Color3.fromRGB(70, 225, 255)
@@ -65,10 +66,12 @@ dialog = H.dialog(panel, {
 		fill()
 	end,
 	onOpen = function()
+		UiSound.play("Open")
 		dimGui.Enabled = true
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 	end,
 	onClose = function()
+		UiSound.play("Close")
 		dimGui.Enabled = false
 	end,
 })

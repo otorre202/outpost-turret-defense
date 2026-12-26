@@ -41,15 +41,14 @@ local function point(spot: Part, at: Vector3): Attachment
 end
 
 -- The body of it standing on the ground, its foot at `at`: fire that ends as soot, or plasma that ends as thin vapour. width: studs across when it is full.
--- tall: the other fire, a column with a cloud on top (drawn by Gemini, reworked).
-local function body(spot: Part, at: Vector3, width: number, turn: number, hot: boolean?, tall: boolean?)
-	local life, sizes = if tall then 1.7 else 1.1, {}
+local function body(spot: Part, at: Vector3, width: number, turn: number, hot: boolean?)
+	local life, sizes = 1.1, {}
 	for _, u in { 0, 0.02, 0.05, 0.08, 0.12, 0.17, 0.24, 0.35, 0.6, 1 } do
 		table.insert(sizes, u)
 		table.insert(sizes, width * Rules.size(u * life) * (1 + 0.12 * u))
 	end
-	Sheets.film(point(spot, at + V(0, width * (Rules.START / 2 - (if tall then 0.1 else 0.04)), 0)), if tall then Sheets.COLUMN elseif hot then Sheets.FIREBALL else Sheets.PLASMA, life, {
-		Size = curve(sizes), Speed = NumberRange.new(Rules.lift(width)), Drag = Rules.DRAG, SpreadAngle = Vector2.zero, Acceleration = V(0, if hot then 60 else 20, 0), Rotation = NumberRange.new(turn), LightInfluence = 0, ZOffset = if tall then 0 else 1.5, -- the column stands in the ground, or you see where its picture ends
+	Sheets.film(point(spot, at + V(0, width * (Rules.START / 2 - 0.04), 0)), if hot then Sheets.FIREBALL else Sheets.PLASMA, life, {
+		Size = curve(sizes), Speed = NumberRange.new(Rules.lift(width)), Drag = Rules.DRAG, SpreadAngle = Vector2.zero, Acceleration = V(0, if hot then 60 else 20, 0), Rotation = NumberRange.new(turn), LightInfluence = 0, ZOffset = 1.5,
 		LightEmission = if hot then 0.05 else 0, Brightness = if hot then 1.05 else 0.8,
 		Color = ColorSequence.new(if hot then { ColorSequenceKeypoint.new(0, R3(255, 246, 232)), ColorSequenceKeypoint.new(0.4, R3(255, 240, 224)), ColorSequenceKeypoint.new(0.62, R3(196, 186, 178)), ColorSequenceKeypoint.new(1, R3(160, 154, 150)) } else { ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)) }), -- the fire's own colours, then soot no brighter than the smoke's
 	}, if hot then 0 else 0.22, if hot then 0.98 else 0.66)
@@ -104,8 +103,8 @@ local function scorch(at: Vector3, up: Vector3, radius: number, color: Color3)
 end
 
 -- radius: studs the ring runs out to. afar: you watch it from above, so the sound is flat and nothing shakes.
--- hot: burning, not plasma. tall: with the column.
-return function(at: Vector3, radius: number, afar: boolean?, hot: boolean?, tall: boolean?)
+-- hot: burning, not plasma.
+return function(at: Vector3, radius: number, afar: boolean?, hot: boolean?)
 	local down = Workspace:Raycast(at + V(0, 3, 0), V(0, -3 - radius * 0.6, 0), ground)
 	local floor = if down then down.Position else at -- in the air there is no dust, no ring and no burn
 	local spot = ghost("Blast", V(5, 1, 5), CFrame.new(floor))
@@ -133,12 +132,12 @@ return function(at: Vector3, radius: number, afar: boolean?, hot: boolean?, tall
 	-- the body
 	local side = math.random() * math.pi * 2
 	local foot = if down then 0 else -radius * 0.7
-	for i = 0, if radius >= 8 and veil < 0.5 and hot and not tall then 2 else 0 do
+	for i = 0, if radius >= 8 and veil < 0.5 and hot then 2 else 0 do
 		task.delay(0.05 * i, function()
 			local way = side + i * (1.6 + math.random())
 			local off = V(math.cos(way), 0, math.sin(way)) * (if i == 0 then 0 else radius * 0.55) + V(0, foot, 0)
-			local share, turn = if i == 0 then 1 else 0.75 - 0.15 * i, if tall then 0 elseif i == 0 then math.random(-9, 9) else (if i == 1 then 1 else -1) * math.random(12, 30)
-			body(spot, off, radius * (if tall then 2.5 elseif hot then 2.4 else 1.25) * share, turn, hot, tall)
+			local share, turn = if i == 0 then 1 else 0.75 - 0.15 * i, if i == 0 then math.random(-9, 9) else (if i == 1 then 1 else -1) * math.random(12, 30)
+			body(spot, off, radius * (if hot then 2.4 else 1.25) * share, turn, hot)
 		end)
 	end
 

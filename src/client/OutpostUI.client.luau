@@ -455,8 +455,10 @@ section("Enemy Health", function()
     local track = H.new("Frame", "Target", gui, "Groove", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 26), Size = UDim2.fromOffset(110, 5), Visible = false})
     local fill = H.new("Frame", "Fill", track, "HealthFill", {Size = UDim2.fromScale(1, 1)})
     local serial = 0
+    local play = require(script.Parent:WaitForChild("Outpost"):WaitForChild("SoundRecipes")).play
     enemyRemote.OnClientEvent:Connect(function(_, health, maxHealth)
         if type(health) ~= "number" or type(maxHealth) ~= "number" or maxHealth <= 0 then return end
+        if health <= 0 then play("Kill") end
         serial += 1
         local token = serial
         track.Visible = true

@@ -14,6 +14,7 @@ local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
 local HudIcons = require(Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
 local ShopRules = require(Shared:WaitForChild("Rules"):WaitForChild("ShopRules"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
+local UiSound = require(script.Parent:WaitForChild("UiSound"))
 local Showcase = require(script.Parent:WaitForChild("Showcase"))
 
 local ShopFrame = {}
@@ -415,6 +416,7 @@ function ShopFrame.new(o: Options)
 		scrim = scrim, first = shop.tiles[o.items[1].id].button, freeze = true,
 		onOpen = function() -- the first-person camera locks the mouse
 			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+			UiSound.play("Open")
 			fit()
 			refresh()
 			show()
@@ -427,6 +429,7 @@ function ShopFrame.new(o: Options)
 			end
 		end,
 		onClose = function()
+			UiSound.play("Close")
 			if big then
 				big:Destroy()
 			end
@@ -445,6 +448,7 @@ function ShopFrame.new(o: Options)
 	function shop.joy(id: string)
 		if dialog.isOpen() then
 			shop.told, shop.bought = nil, os.clock()
+			UiSound.play("Buy")
 			local pop = Instance.new("UIScale")
 			pop.Scale, pop.Parent = 1.18, shop.tiles[id].button
 			TweenService:Create(pop, TweenInfo.new(0.6, Enum.EasingStyle.Elastic), { Scale = 1 }):Play()
@@ -469,6 +473,7 @@ function ShopFrame.new(o: Options)
 	(remotes:WaitForChild("UINotice") :: RemoteEvent).OnClientEvent:Connect(function(message) -- the radio line is behind the scrim
 		if dialog.isOpen() then
 			shop.told = tostring(message)
+			UiSound.play("Deny")
 			refresh()
 			task.delay(2.5, function()
 				shop.told = nil

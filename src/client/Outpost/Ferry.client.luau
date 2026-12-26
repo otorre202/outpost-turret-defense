@@ -314,9 +314,6 @@ local function add(folder: Instance)
 	model.Parent = Workspace
 
 	local drive = SoundRecipes.play("GuardianDrive", look.heart, 1.2, 2)
-	for _, p in drive.players do
-		p.Looping = true
-	end
 	folder:GetAttributeChangedSignal("Born"):Connect(function() -- a pause is over
 		born = folder:GetAttribute("Born") :: number
 	end)

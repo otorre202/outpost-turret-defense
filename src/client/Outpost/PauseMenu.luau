@@ -14,6 +14,7 @@ local PadRules = require(Shared:WaitForChild("Rules"):WaitForChild("PadRules"))
 local RunRules = require(Shared:WaitForChild("Rules"):WaitForChild("RunRules"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 local Chunky = require(script.Parent:WaitForChild("Chunky"))
+local UiSound = require(script.Parent:WaitForChild("UiSound"))
 
 local PauseMenu = {}
 local player = Players.LocalPlayer
@@ -129,12 +130,14 @@ function PauseMenu.build(sheet: StyleSheet): () -> ()
 		scrim = scrim, first = resume, freeze = true,
 		onOpen = function() -- the first-person camera locks the mouse
 			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+			UiSound.play("Open")
 			player:SetAttribute("Menu", true)
 			fit()
 			tell()
 			sync()
 		end,
 		onClose = function()
+			UiSound.play("Close")
 			player:SetAttribute("Menu", nil)
 			sync()
 		end,

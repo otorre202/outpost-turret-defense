@@ -7,7 +7,6 @@ local Workspace = game:GetService("Workspace")
 
 local Sheets = {
 	FIREBALL = { "rbxassetid://132901308466450", "rbxassetid://114604757406151" }, -- fire, then soot that tears apart. Its foot is on the picture's lower edge
-	COLUMN = { "rbxassetid://105778161120410", "rbxassetid://117517609573430" }, -- a pillar of fire with a cloud on top, then its smoke. Never tilt it: its foot is flat
 	PLASMA = { "rbxassetid://140110940122047", "rbxassetid://121294788313855" }, -- the same for our plasma, that ends as thin vapour
 	SMOKE = "rbxassetid://100276185853808", -- 8x8, grey, lit by the sky: tint it, never darker than SOOT or the folds go black
 	SMOKE_GLOW = "rbxassetid://79802821031640", -- the light of a fire inside that same smoke
@@ -66,7 +65,7 @@ task.spawn(function()
 	part.Name, part.Size, part.Transparency, part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = "Sheets", Vector3.one, 1, true, false, false, false, false
 	part.Parent = Workspace
 	local all: { ParticleEmitter } = {}
-	for _, texture in { Sheets.FIREBALL[1], Sheets.FIREBALL[2], Sheets.SMOKE, Sheets.SMOKE_GLOW, Sheets.PLASMA[1], Sheets.PLASMA[2], Sheets.COLUMN[1], Sheets.COLUMN[2], Sheets.SCORCH, Sheets.SCORCH_GLOW } do
+	for _, texture in { Sheets.FIREBALL[1], Sheets.FIREBALL[2], Sheets.SMOKE, Sheets.SMOKE_GLOW, Sheets.PLASMA[1], Sheets.PLASMA[2], Sheets.SCORCH, Sheets.SCORCH_GLOW } do
 		local e = Sheets.emitter(part, texture, {
 			Lifetime = NumberRange.new(1), Speed = NumberRange.new(0), Size = NumberSequence.new(WIDE), Transparency = NumberSequence.new(FAINT), LightInfluence = 0,
 		})

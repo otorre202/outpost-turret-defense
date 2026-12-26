@@ -23,7 +23,6 @@ local SoundService = game:GetService("SoundService")
 local GuiService = game:GetService("GuiService")
 
 local player = Players.LocalPlayer
-local GunneryConfig = require(RS:WaitForChild("GunneryConfig"))
 local GunRig = require(RS:WaitForChild("GunRig"))
 local GunReload = require(RS:WaitForChild("GunReload"))
 local GunView = require(RS:WaitForChild("Shared"):WaitForChild("GunView"))
@@ -37,6 +36,7 @@ local PadRules = require(RS.Shared.Rules:WaitForChild("PadRules"))
 local MoveRules = require(RS.Shared.Rules:WaitForChild("MoveRules"))
 local CameraRules = require(RS.Shared.Rules:WaitForChild("CameraRules"))
 local Shots = require(RS.Shared:WaitForChild("Shots"))
+local Muzzle = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Muzzle"))
 local AmmoPanel = require(script.Parent:WaitForChild("Outpost"):WaitForChild("AmmoPanel"))
 local UIHelpers = require(RS:WaitForChild("UIHelpers"))
 local Remotes = RS:WaitForChild("Remotes")
@@ -63,10 +63,6 @@ local UP_ENOUGH = 0.3 -- how far down the gun may still be when it fires
 type Equipped = {
 	tool: Tool,
 	root: BasePart,
-	flash: ParticleEmitter?,
-	smoke: ParticleEmitter?,
-	sparks: ParticleEmitter?,
-	flashLight: PointLight?,
 	humanoid: Humanoid?,
 	view: GunView.View,
 }
@@ -82,23 +78,6 @@ local function sound(name: string)
 	if s and s:IsA("Sound") then
 		if name == "FireSound" then s.PlaybackSpeed = gun.voice end
 		pcall(function() SoundService:PlayLocalSound(s) end)
-	end
-end
-
--- Plasma palette on the muzzle FX (kept in GunneryConfig so the bolt matches)
-local function tintMuzzle(muzzle: Attachment)
-	local PLASMA, CORE = GunneryConfig.PlasmaColor, GunneryConfig.PlasmaCoreColor
-	for _, fx in muzzle:GetChildren() do
-		if fx:IsA("ParticleEmitter") and fx.Name == "Flash" then
-			fx.Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, CORE),
-				ColorSequenceKeypoint.new(0.12, PLASMA),
-				ColorSequenceKeypoint.new(1, PLASMA),
-			})
-			fx.LightEmission = 1
-		elseif fx:IsA("PointLight") then
-			fx.Color = PLASMA
-		end
 	end
 end
 
@@ -434,16 +413,9 @@ local function playMuzzleEffects()
 	if not e then return end
 	local body = player:GetAttribute("Shoulder") ~= nil
 	local held = if body then e.tool:FindFirstChild("Muzzle", true) else nil
-	local function fx(name: string, own: Instance?): any return if held then held:FindFirstChild(name) else own end
-	local flash, smoke, sparks, light = fx("Flash", e.flash), fx("Smoke", e.smoke), fx("PlasmaSparks", e.sparks), fx("FlashLight", e.flashLight)
 	local share = math.min(3 / gun.rate, 1) * (if body then 1 else 1 - 0.7 * aim) -- a fast gun, or one at your eye, must not blind you
-	if flash then flash:Emit(math.ceil(6 * share)) end
-	if smoke then smoke:Emit(math.floor(4 * share + 0.3)) end
-	if sparks then sparks:Emit(math.ceil(8 * share)) end
-	if light then
-		light.Brightness = 7
-		task.delay(0.05, function() light.Brightness = 0 end)
-	end
+	local muzzle = if body then held else e.view.muzzle
+	if muzzle and muzzle:IsA("Attachment") then Muzzle.fire(muzzle, share) end
 	sound("FireSound")
 	recoilPitch = math.min(recoilPitch + RECOIL_CAMERA_PITCH * gun.kick, RECOIL_CAMERA_PITCH * 1.5)
 	shotTime = os.clock()
@@ -680,11 +652,7 @@ TracerShot.OnClientEvent:Connect(function(shooter: Player)
 	local c = shooter and shooter.Character
 	local tool = c and c:FindFirstChild(TOOL_NAME)
 	local m = tool and tool:FindFirstChild("Muzzle", true)
-	if m then
-		for _, fx in m:GetChildren() do
-			if fx:IsA("ParticleEmitter") and (fx.Name == "Flash" or fx.Name == "PlasmaSparks") then fx:Emit(6) end
-		end
-	end
+	if m and m:IsA("Attachment") then Muzzle.fire(m, 0.7) end
 end)
 
 -- ===== equip / unequip =====
@@ -694,9 +662,7 @@ local RENDER_NAME = "PlasmaMG_FPS"
 local function buildView(): GunView.View
 	local assets = RS.GunneryAssets
 	local arms, base = assets:WaitForChild("TidelineArms") :: Model, assets:WaitForChild(TOOL_NAME)
-	local view = if gun.kit then KitView.build(arms, (RS :: any).Assets:WaitForChild(gun.kit), gun, base:FindFirstChild("Muzzle", true) :: Attachment) else GunView.build(arms, base)
-	tintMuzzle(view.muzzle)
-	return view
+	return if gun.kit then KitView.build(arms, (RS :: any).Assets:WaitForChild(gun.kit), gun, base:FindFirstChild("Muzzle", true) :: Attachment) else GunView.build(arms, base)
 end
 
 -- Dim only the first-person copy. Always restore the original tint on departure. (A kit's own lights change all the time: KitView dims those.)
@@ -710,12 +676,7 @@ end
 player:GetAttributeChangedSignal("Aboard"):Connect(refreshCabinGlow)
 
 local function useView(e: Equipped, view: GunView.View)
-	local muzzle = view.muzzle
 	e.view = view
-	e.flash = muzzle:FindFirstChild("Flash") :: ParticleEmitter?
-	e.smoke = muzzle:FindFirstChild("Smoke") :: ParticleEmitter?
-	e.sparks = muzzle:FindFirstChild("PlasmaSparks") :: ParticleEmitter?
-	e.flashLight = muzzle:FindFirstChild("FlashLight") :: PointLight?
 	table.clear(cabinGlow)
 	for _, part in view.model:GetDescendants() do
 		if part:IsA("BasePart") and part.Material == Enum.Material.Neon and not part.Name:find("^Kit") then

@@ -1,17 +1,23 @@
 --!strict
+-- Nearly down: your heart, faster the worse it is, and the edges beat with it.
 -- Hit: a red arc around the crosshair points at whoever shot you, and the edges of the screen flash. They come from every side.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local RunRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("RunRules"))
+local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
+
+local player = Players.LocalPlayer
+local FIRST, BEAT = 0.1, 0.9375 -- seconds: the first beat in the heart's clip, and from one to the next (GetWaveformAsync)
 local RED = Color3.fromRGB(255, 52, 36)
 local STAYS = 1.3 -- seconds
 local RADIUS = 0.17 -- of the screen's height
 
 local gui = Instance.new("ScreenGui")
 gui.Name, gui.ResetOnSpawn, gui.ScreenInsets, gui.DisplayOrder = "HurtScreen", false, Enum.ScreenInsets.None, 3
-gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+gui.Parent = player:WaitForChild("PlayerGui")
 
 local edges: { Frame } = {}
 for i = 0, 3 do
@@ -56,10 +62,33 @@ ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Hurt").OnClientEvent:Con
 	pick.from, pick.at = from, os.clock()
 end)
 
+local heart: SoundRecipes.Handle? = nil
+-- How red the edges are from your own state, 0 to 1.
+local function pulse(): number
+	local char = player.Character
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	local fighting = player:GetAttribute("Aboard") == false and not (player:GetAttribute("Downed") or player:GetAttribute("Dropping") or player:GetAttribute("Riding"))
+	local danger = if humanoid and fighting then RunRules.danger(humanoid.Health / humanoid.MaxHealth) else 0
+	if danger <= 0 then
+		SoundRecipes.fade(heart, 0.8)
+		heart = nil
+		return 0
+	end
+	local h = heart or SoundRecipes.play("LowHealth", nil, 1, 0.4)
+	heart = h
+	local p, since = h.players[1], 0.5
+	if p then
+		p.PlaybackSpeed = 1 + 0.35 * danger
+		since = ((p.TimePosition - FIRST) % BEAT) / BEAT
+	end
+	return (0.35 + 0.35 * danger) * (0.35 + 0.65 * (1 - since) ^ 3)
+end
+
 RunService.RenderStepped:Connect(function(dt)
 	hurt = math.max(0, hurt - dt * 2.5)
+	local red = math.max(hurt, pulse())
 	for _, f in edges do
-		f.Visible, f.BackgroundTransparency = hurt > 0, 1 - 0.5 * hurt
+		f.Visible, f.BackgroundTransparency = red > 0, 1 - 0.5 * red
 	end
 	local camera = Workspace.CurrentCamera
 	for _, m in marks do

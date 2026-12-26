@@ -316,6 +316,9 @@ end
 
 -- Somebody is up, or in a pod on the way down; or the ride home stands next to you with somebody on it, and takes you along (onLeave).
 local function canHelp(player: Player): boolean
+	if range then
+		return true
+	end
 	local char = player.Character
 	if char and #Ferry.riders() > 0 and Ferry.near(char:GetPivot().Position) then
 		return true

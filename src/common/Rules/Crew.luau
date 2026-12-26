@@ -67,15 +67,12 @@ function Crew.beckon(t: number, calling: number): Pose
 	return pose
 end
 
--- Down on both knees, one hand on the ground, the other over the wound. `along`: studs crawled.
+-- Down on both knees; the hands keep the pistol up (GunHold). `along`: studs crawled.
 function Crew.downed(t: number, along: number): Pose
 	local shuffle, breath = math.sin(2 * math.pi * along / 2.2), wave(t, 0.55)
 	return {
-		Waist = V(-31 + 2.5 * breath, 4 * shuffle, 0), Neck = V(-14 + 4 * breath, 0, 5),
-		LeftHip = V(8 + 15 * shuffle, 0, 0), RightHip = V(8 - 15 * shuffle, 0, 0),
+		LeftHip = V(8 + 15 * shuffle + breath, 0, 0), RightHip = V(8 - 15 * shuffle + breath, 0, 0),
 		LeftKnee = V(-98 - 15 * shuffle, 0, 0), RightKnee = V(-98 + 15 * shuffle, 0, 0), LeftAnkle = V(-24, 0, 0), RightAnkle = V(-24, 0, 0),
-		LeftShoulder = V(44 + 12 * shuffle, 0, -8), LeftElbow = V(6, 0, 0),
-		RightShoulder = V(26 + 2 * breath, 0, -14), RightElbow = V(88, 0, 0),
 	}
 end
 

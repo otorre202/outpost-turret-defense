@@ -28,6 +28,11 @@ function Marker.scale(screen: Vector2): number
 	return math.clamp(math.min(screen.X / 1500, screen.Y / 850), 0.8, 1.6)
 end
 
+-- A sign on a thing in the world: a small phone has less room for it between the buttons.
+function Marker.sign(screen: Vector2): number
+	return if screen.Y < 500 then 0.68 else Marker.scale(screen)
+end
+
 -- On the motion tracker: where something `to` studs away (world) sits on a disc of radius 1 with ahead at the top.
 -- Second result: it is really that near. Otherwise it is on the rim, pointing the way.
 function Marker.track(look: Vector3, to: Vector3, range: number): (Vector2, boolean)

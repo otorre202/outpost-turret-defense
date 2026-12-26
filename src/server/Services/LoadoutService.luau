@@ -17,6 +17,7 @@ local LoadoutService = {}
 LoadoutService.onSwitch = nil :: ((player: Player) -> ())? -- the gunnery stops a reload that was going on
 
 local left: { [Player]: { [string]: number } } = {} -- rounds in the guns that are not in hand
+local before: { [Player]: string } = {} -- the gun somebody had in hand when they went down
 local packs: { [Player]: { spare: number, wait: number } } = {} -- rockets on your back, and seconds since the last one was made
 
 local function gunOf(player: Player): string
@@ -105,6 +106,24 @@ function LoadoutService.take(player: Player, slot: string)
 	hold(player, id)
 end
 
+-- Down on the ground you have your pistol, loaded, however empty it was (owner, 2026-12-25). Up again: the gun you had.
+function LoadoutService.sidearm(player: Player, down: boolean)
+	local id = if down then player:GetAttribute("Secondary") else before[player]
+	if not left[player] or type(id) ~= "string" then
+		return
+	end
+	local held = gunOf(player)
+	before[player] = if down then held else nil
+	left[player][held] = (player:GetAttribute("CurrentAmmo") :: number?) or 0
+	if down then
+		left[player][id] = nil
+	end
+	if LoadoutService.onSwitch then
+		LoadoutService.onSwitch(player)
+	end
+	hold(player, id)
+end
+
 -- In the Armory: which gun goes in its slot.
 function LoadoutService.pick(player: Player, id: string)
 	local gun, d = Arsenal.GUNS[id], DataService.get(player)
@@ -140,7 +159,7 @@ function LoadoutService:Start()
 		end
 	end
 	Players.PlayerRemoving:Connect(function(player)
-		left[player], packs[player] = nil, nil
+		left[player], packs[player], before[player] = nil, nil, nil
 	end)
 end
 

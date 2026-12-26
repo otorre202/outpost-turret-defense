@@ -13,6 +13,8 @@ local RunRules = require(Rules:WaitForChild("RunRules"))
 local Marker = require(Rules:WaitForChild("Marker"))
 local Crew = require(Rules:WaitForChild("Crew"))
 local DropActor = require(Rules:WaitForChild("DropActor"))
+local MoveRules = require(Rules:WaitForChild("MoveRules"))
+local reviveSign = require(script.Parent:WaitForChild("ReviveSign"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local player = Players.LocalPlayer
@@ -42,7 +44,7 @@ for _, side in { { 0, 0, 0.3, 1, 0 }, { 0.7, 0, 0.3, 1, 180 }, { 0, 0, 1, 0.3, 9
 	table.insert(red, f)
 end
 local box = Instance.new("Frame")
-box.BackgroundTransparency, box.AnchorPoint, box.Position, box.Size, box.Visible, box.Parent = 1, Vector2.new(0.5, 0), UDim2.fromScale(0.5, 0.56), UDim2.fromOffset(400, 120), false, gui
+box.BackgroundTransparency, box.AnchorPoint, box.Position, box.Size, box.Visible, box.Parent = 1, Vector2.new(0.5, 0), UDim2.fromScale(0.5, 0.6), UDim2.fromOffset(400, 120), false, gui
 local scale = Instance.new("UIScale")
 scale.Parent = box
 local title, clock, line = label(DISPLAY, 26, Color3.fromRGB(239, 245, 249), box), label(DISPLAY, 44, AMBER, box), label(BODY, 17, Color3.fromRGB(200, 215, 226), box)
@@ -56,8 +58,7 @@ local grade = Instance.new("ColorCorrectionEffect")
 grade.Name, grade.Enabled = "DownGrade", false
 grade.Parent = Workspace.CurrentCamera
 
-local marker = label(DISPLAY, 18, AMBER, gui)
-marker.AnchorPoint, marker.Visible = Vector2.new(0.5, 0.5), false
+local signs: { [Player]: reviveSign.Sign } = {}
 
 -- ===== who is down =====
 type Body = { joints: { [string]: Motor6D }, root: BasePart, level: number, along: number }
@@ -86,7 +87,7 @@ local function show()
 	box.Visible, track.Visible = down, helped
 	clock.Text = tostring(player:GetAttribute("DownLeft") or "")
 	clock.TextColor3 = if helped then CYAN else AMBER
-	line.Text = if helped then "Hold on, they've got you" else "Your squad can get you up. You can still crawl."
+	line.Text = if helped then "Hold on, they've got you" else "Crawl, and shoot back! Your squad can get you up."
 end
 player:GetAttributeChangedSignal("DownLeft"):Connect(show)
 player:GetAttributeChangedSignal("Helped"):Connect(function()
@@ -145,6 +146,10 @@ for _, who in Players:GetPlayers() do
 end
 Players.PlayerRemoving:Connect(function(who)
 	bodies[who] = nil
+	if signs[who] then
+		signs[who].show(nil)
+		signs[who] = nil
+	end
 end)
 
 -- The body: after the animations, blended in and out. Joints don't replicate, so every client poses everyone.
@@ -173,7 +178,7 @@ end)
 
 -- Your own eyes, and the way to a partner. The camera script starts each frame from where the camera last looked: lean and
 -- lower it, but never pitch or turn it, or that adds up frame after frame.
-RunService:BindToRenderStep("DownView", Enum.RenderPriority.Camera.Value + 2, function()
+RunService:BindToRenderStep("DownView", Enum.RenderPriority.Camera.Value + 1, function() -- before GunClient puts the pistol in it
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
@@ -186,25 +191,30 @@ RunService:BindToRenderStep("DownView", Enum.RenderPriority.Camera.Value + 2, fu
 	end
 	if k > 0 then
 		local beat = math.max(0, math.sin(os.clock() * 5.2)) ^ 3
-		grade.Parent, grade.Saturation, grade.Contrast, grade.Brightness = camera, -0.7 * k, 0.12 * k, -0.04 * k
+		grade.Parent, grade.Saturation, grade.Contrast, grade.Brightness = camera, -0.45 * k, 0.12 * k, -0.04 * k
 		for _, f in red do
-			f.BackgroundTransparency = 1 - k * (0.36 + 0.16 * beat)
+			f.BackgroundTransparency = 1 - k * (0.3 + 0.14 * beat)
 		end
-		camera.CFrame = (camera.CFrame - Vector3.new(0, 1.5 * k, 0)) * CFrame.Angles(0, 0, math.rad((6 + 1.2 * math.sin(os.clock() * 1.7)) * k))
-		scale.Scale = Marker.scale(camera.ViewportSize)
+		camera.CFrame = (camera.CFrame - Vector3.new(0, MoveRules.KNEES * k, 0)) * CFrame.Angles(0, 0, math.rad((4 + 1.2 * math.sin(os.clock() * 1.7)) * k))
+		scale.Scale = Marker.sign(camera.ViewportSize) -- under the crosshair, over the ammo panel
+		box.Position = if camera.ViewportSize.Y < 500 then UDim2.new(0.5, 0, 0.5, 20) else UDim2.fromScale(0.5, 0.6)
 	end
-	marker.Visible = false
-	if player:GetAttribute("Aboard") ~= false or player:GetAttribute("Dropping") then
-		return
+	local out = player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Knifing")
+	for who, sign in signs do
+		if not (out and bodies[who] and who:GetAttribute("Downed")) then
+			sign.show(nil)
+		end
 	end
 	for who, b in bodies do
-		if who ~= player and who:GetAttribute("Downed") and b.root.Parent then
-			local away = (camera.CFrame.Position - b.root.Position).Magnitude
-			if away > RunRules.REVIVE_RANGE + 2 then -- closer than that the prompt takes over
-				local at = Marker.place(camera:WorldToViewportPoint(b.root.Position + Vector3.new(0, 4.5, 0)), camera.ViewportSize, Vector2.new(130, 80))
-				marker.Position, marker.Visible = UDim2.fromOffset(at.X, at.Y), true
-				marker.Text = string.format("%s IS DOWN  %d s  %d m", who.DisplayName:upper(), who:GetAttribute("DownLeft") :: number? or 0, math.floor(away * 0.28 + 0.5)) -- a stud is 0.28 m
-			end
+		if out and who ~= player and who:GetAttribute("Downed") and b.root.Parent then
+			local sign = signs[who] or reviveSign(gui)
+			signs[who] = sign
+			local screen, away = camera.ViewportSize, (camera.CFrame.Position - b.root.Position).Magnitude
+			local near = away <= RunRules.REVIVE_RANGE + 2 -- the prompt says the rest
+			sign.show({
+				at = Marker.place(camera:WorldToViewportPoint(b.root.Position + Vector3.new(0, if near then 4 else 5, 0)), screen, Vector2.new(screen.X * 0.2, screen.Y * 0.24)), -- inside the HUD's corners
+				screen = screen, who = who.DisplayName, left = (who:GetAttribute("DownLeft") :: number?) or 0, away = away, helped = who:GetAttribute("Helped") == true, near = near,
+			})
 		end
 	end
 end)

@@ -37,9 +37,9 @@ end
 -- ===== the rounds =====
 local viewing: Model? = nil -- the mortar this player is aiming
 
-Net.listen("Blast", function(at: any, hot: any) -- a launcher's round; hot: fire (the test map)
+Net.listen("Blast", function(at: any, hot: any, tall: any) -- a launcher's round; hot: fire, tall: the other fire (the test map)
 	if typeof(at) == "Vector3" then
-		blast(at, Arsenal.GUNS.RL04.blast :: number, viewing ~= nil, hot == true)
+		blast(at, Arsenal.GUNS.RL04.blast :: number, viewing ~= nil, hot == true, tall == true)
 	end
 end)
 

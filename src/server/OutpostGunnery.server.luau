@@ -17,6 +17,7 @@ local Shots = require(Shared:WaitForChild("Shots"))
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local SpreadRules = require(Shared:WaitForChild("Rules"):WaitForChild("SpreadRules"))
 local GunRules = require(Shared.Rules:WaitForChild("GunRules"))
+local MoveRules = require(Shared.Rules:WaitForChild("MoveRules"))
 local TankRules = require(Shared.Rules:WaitForChild("TankRules"))
 local Services = game:GetService("ServerScriptService"):WaitForChild("Server"):WaitForChild("Services")
 local LoadoutService = require(Services:WaitForChild("LoadoutService"))
@@ -159,7 +160,9 @@ end
 
 FireGun.OnServerEvent:Connect(function(player: Player, direction: any, aiming: any)
 	if player:GetAttribute("Dropping") or player:GetAttribute("Aboard") then return end -- not in the capsule, not on the ship
-	if player:GetAttribute("Downed") or player:GetAttribute("Reviving") then return end
+	if player:GetAttribute("Reviving") then return end
+	local down = player:GetAttribute("Downed") == true -- then only with the pistol
+	if down and player:GetAttribute("Gun") ~= player:GetAttribute("Secondary") then return end
 	local character, humanoid, tool = equippedGun(player)
 	if not (character and humanoid and tool) then return end
 	if typeof(direction) ~= "Vector3" then return end
@@ -177,7 +180,7 @@ FireGun.OnServerEvent:Connect(function(player: Player, direction: any, aiming: a
 	s.nextFire = math.max(now, s.nextFire) + 1 / GunRules.of(player, id, "FireRate")
 	player:SetAttribute("CurrentAmmo", ammo - 1)
 
-	local origin = head.Position + EYE
+	local origin = head.Position + EYE - Vector3.new(0, if down then MoveRules.KNEES else 0, 0)
 	local root = humanoid.RootPart
 	local speed = if root then (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude else 0
 	local spread = GunRules.spread(player, id)

@@ -46,7 +46,7 @@ function TurretSpot.check(at: Vector3, yaw: number, moving: Model?): (boolean, C
 	end
 	if hit.Normal.Y < math.cos(math.rad(TurretRules.SLOPE)) or high - low > 2 * FOOT * math.tan(math.rad(TurretRules.SLOPE)) then
 		return false, cf, "The ground is too steep"
-	elseif near("DropSpot", hit.Position) > TurretRules.HOME then
+	elseif math.min(near("DropSpot", hit.Position), near("TurretZone", hit.Position)) > TurretRules.HOME then -- the test map has a zone of its own
 		return false, cf, "Too far from your landing zone"
 	elseif near("Turret", hit.Position, moving) < TurretRules.APART then
 		return false, cf, "Too close to another turret"

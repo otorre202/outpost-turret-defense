@@ -19,6 +19,8 @@ return function(Shared: any)
 			t.near(Marker.scale(screen), 0.8, 1e-6)
 			t.near(Marker.scale(Vector2.new(1500, 850)), 1, 1e-6)
 			t.near(Marker.scale(Vector2.new(3840, 2160)), 1.6, 1e-6)
+			t.near(Marker.sign(Vector2.new(667, 375)), 0.68, 1e-6)
+			t.near(Marker.sign(Vector2.new(1500, 850)), 1, 1e-6)
 		end,
 		["the motion tracker turns with you"] = function(t)
 			local north, east = Vector3.new(0, 0, -1), Vector3.new(1, 0, 0)

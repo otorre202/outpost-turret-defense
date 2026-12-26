@@ -1,6 +1,6 @@
 --!strict
 -- Down but not out (co-op only; ship loop spec "Going down", spec v1 section 4). A soldier who would have died drops to their
--- knees instead: they can crawl, not shoot, and robots leave them alone. A partner holds the prompt on them to get them up.
+-- knees instead: they can crawl and shoot their pistol, and robots leave them alone. A partner holds the prompt on them to get them up.
 -- PhaseService decides who goes down and drives the clock (tick), so a pause stops it.
 -- Player attributes: Downed, DownLeft (whole seconds), Helped (a partner is on it), Reviving (you are the one holding).
 local Players = game:GetService("Players")
@@ -10,6 +10,8 @@ local Rules = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules")
 local RunRules = require(Rules:WaitForChild("RunRules"))
 local ClassRules = require(Rules:WaitForChild("ClassRules"))
 local MoveRules = require(Rules:WaitForChild("MoveRules"))
+
+local LoadoutService = require(script.Parent:WaitForChild("LoadoutService"))
 
 local DownService = {}
 
@@ -53,10 +55,7 @@ function DownService.clear(player: Player)
 	d.humanoid.WalkSpeed, d.humanoid.JumpPower = d.walk, d.jump
 	player:SetAttribute("Downed", nil)
 	player:SetAttribute("DownLeft", nil)
-	local gun = player:FindFirstChild("Backpack") and (player :: any).Backpack:FindFirstChildOfClass("Tool")
-	if gun and d.humanoid.Health > 0 then
-		d.humanoid:EquipTool(gun)
-	end
+	LoadoutService.sidearm(player, false)
 end
 
 local function getUp(player: Player, d: Down)
@@ -68,7 +67,7 @@ end
 
 function DownService.knock(player: Player, humanoid: Humanoid, root: BasePart)
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name, prompt.ActionText, prompt.ObjectText = "RevivePrompt", "Get them up", player.DisplayName
+	prompt.Name, prompt.ActionText, prompt.ObjectText = "RevivePrompt", "Revive", player.DisplayName
 	prompt.HoldDuration, prompt.MaxActivationDistance, prompt.RequiresLineOfSight = RunRules.REVIVE_HOLD, RunRules.REVIVE_RANGE, false
 	local d: Down = { clock = RunRules.newDown(), humanoid = humanoid, walk = humanoid.WalkSpeed, jump = humanoid.JumpPower, prompt = prompt, helper = nil }
 	downs[player] = d
@@ -76,7 +75,7 @@ function DownService.knock(player: Player, humanoid: Humanoid, root: BasePart)
 	humanoid.WalkSpeed, humanoid.JumpPower = MoveRules.CRAWL, 0
 	player:SetAttribute("DownLeft", RunRules.REVIVE_WINDOW)
 	player:SetAttribute("Downed", true)
-	humanoid:UnequipTools()
+	LoadoutService.sidearm(player, true)
 	prompt.PromptButtonHoldBegan:Connect(function(by)
 		if by ~= player and not d.helper and downs[player] == d and able(by) then
 			setHelper(player, d, by)

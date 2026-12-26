@@ -15,7 +15,8 @@ export type Input = {
 	dash: boolean?, -- low came from the phone's button: that slides from a walk as well, your thumb has no run key (owner, 2026-12-24)
 }
 
-MoveRules.WALK, MoveRules.RUN, MoveRules.CROUCH, MoveRules.CRAWL = 16, 24, 9, 3
+MoveRules.WALK, MoveRules.RUN, MoveRules.CROUCH, MoveRules.CRAWL = 16, 24, 9, 4
+MoveRules.KNEES = 1.5 -- studs your eyes, and your shots, are lower when you are down
 MoveRules.AIMED = 0.6 -- of any walk, with your eye on the sights
 MoveRules.BACK = 0.8 -- of the walk, going backwards
 MoveRules.SLIDE, MoveRules.SLIDE_TIME, MoveRules.SLIDE_REST = 36, 0.7, 0.45

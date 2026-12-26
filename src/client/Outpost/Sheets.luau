@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local Sheets = {
 	FIREBALL = { "rbxassetid://132901308466450", "rbxassetid://114604757406151" }, -- fire, then soot that tears apart. Its foot is on the picture's lower edge
+	COLUMN = { "rbxassetid://105778161120410", "rbxassetid://117517609573430" }, -- a pillar of fire with a cloud on top, then its smoke. Never tilt it: its foot is flat
 	PLASMA = { "rbxassetid://140110940122047", "rbxassetid://121294788313855" }, -- the same for our plasma, that ends as thin vapour
 	SMOKE = "rbxassetid://100276185853808", -- 8x8, grey, lit by the sky: tint it, never darker than SOOT or the folds go black
 	SMOKE_GLOW = "rbxassetid://79802821031640", -- the light of a fire inside that same smoke
@@ -44,13 +45,14 @@ end
 
 -- Plays a film once, over `life` seconds (at least 1.04: a flipbook runs at 30 pictures a second at most). Both sheets run all the time in
 -- the same place; at picture 15 one goes out and the other comes on. Nothing in props may be random, or they come apart.
-function Sheets.film(parent: Instance, film: { string }, life: number, props: { [string]: any })
+-- thin: how see-through it is. gone: the share of its life at which it has faded away (after the change-over).
+function Sheets.film(parent: Instance, film: { string }, life: number, props: { [string]: any }, thin: number, gone: number)
 	local change = 15 / PICTURES
 	for i, texture in film do
 		local e = Sheets.emitter(parent, texture, props)
 		e.FlipbookLayout, e.FlipbookMode, e.FlipbookBlendFrames, e.FlipbookFramerate = Enum.ParticleFlipbookLayout.Grid4x4, Enum.ParticleFlipbookMode.Loop, true, NumberRange.new(PICTURES / life)
 		e.Lifetime = NumberRange.new(life)
-		e.Transparency = Sheets.curve(if i == 1 then { 0, 0, change, 0, change + 0.001, 1, 1, 1 } else { 0, 1, change, 1, change + 0.001, 0, 0.8, 0, 0.98, 1, 1, 1 })
+		e.Transparency = Sheets.curve(if i == 1 then { 0, thin, change, thin, change + 0.001, 1, 1, 1 } else { 0, 1, change, 1, change + 0.001, thin, math.max(change + 0.002, gone - 0.18), thin, gone, 1, 1, 1 })
 		e:Emit(1)
 	end
 end
@@ -64,7 +66,7 @@ task.spawn(function()
 	part.Name, part.Size, part.Transparency, part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = "Sheets", Vector3.one, 1, true, false, false, false, false
 	part.Parent = Workspace
 	local all: { ParticleEmitter } = {}
-	for _, texture in { Sheets.FIREBALL[1], Sheets.FIREBALL[2], Sheets.SMOKE, Sheets.SMOKE_GLOW, Sheets.PLASMA[1], Sheets.PLASMA[2], Sheets.SCORCH, Sheets.SCORCH_GLOW } do
+	for _, texture in { Sheets.FIREBALL[1], Sheets.FIREBALL[2], Sheets.SMOKE, Sheets.SMOKE_GLOW, Sheets.PLASMA[1], Sheets.PLASMA[2], Sheets.COLUMN[1], Sheets.COLUMN[2], Sheets.SCORCH, Sheets.SCORCH_GLOW } do
 		local e = Sheets.emitter(part, texture, {
 			Lifetime = NumberRange.new(1), Speed = NumberRange.new(0), Size = NumberSequence.new(WIDE), Transparency = NumberSequence.new(FAINT), LightInfluence = 0,
 		})

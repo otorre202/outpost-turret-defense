@@ -67,6 +67,11 @@ function TurretRules.broken(share: number): number
 	return n
 end
 
+-- How it is doing, for the color of its bar.
+function TurretRules.mood(share: number): string
+	return if share > 0.5 then "good" elseif share > 0.25 then "worn" else "bad"
+end
+
 TurretRules.HOME = 45 -- studs from your landing zone
 TurretRules.SLOPE = 20
 TurretRules.REACH = 26 -- how far from yourself you can place it

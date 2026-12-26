@@ -12,6 +12,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
 local RunRules = require(Shared:WaitForChild("Rules"):WaitForChild("RunRules"))
 local DropService = require(script.Parent:WaitForChild("DropService"))
+local DownService = require(script.Parent:WaitForChild("DownService"))
 local Dropships = require(script.Parent:WaitForChild("Dropships"))
 local Grenades = require(script.Parent:WaitForChild("Grenades"))
 local PhaseService = require(script.Parent:WaitForChild("PhaseService"))
@@ -31,6 +32,8 @@ local BLASTS = place(0, 20) -- 50 studs in front of you
 local TANK = { place(52, -90), place(46, -45), place(52, 5) }
 local TARGETS = { { -12, 25 }, { 0, 0 }, { 12, 25 }, { -14, -25 }, { 14, -25 }, { 0, -60 } } -- x, z: 45 to 130 studs away
 local COVER = { { "Barricade", -20, 30 }, { "Crate", 24, 20 }, { "Wall", -30, -5 }, { "RockA", 30, -30 }, { "Barricade", 18, 0 }, { "RockB", -34, -45 }, { "Upright", 6, -40 } }
+local LEFT = 5 -- terminals on your left, the rest on your right
+local ON_KNEES = 12 -- seconds until you are up again
 local AGAIN = 3 -- seconds until a target stands there again
 
 local folder: Folder
@@ -64,6 +67,12 @@ local function build()
 	local one = CollectionService:GetTagged("LandingField")[1]
 	field.CFrame = (if one and one:IsA("BasePart") then one.CFrame.Rotation else CFrame.identity) + place(-46, -62)
 	field.Parent = folder
+	for _, z in { 45, -10 } do -- turrets may stand round these
+		local zone = Instance.new("Part")
+		zone.Name, zone.Anchored, zone.CanCollide, zone.CanQuery, zone.CanTouch, zone.Transparency, zone.Position = "TurretZone", true, false, false, false, 1, place(0, z)
+		zone:AddTag("TurretZone")
+		zone.Parent = folder
+	end
 	folder.Parent = arena -- the troopers find their way among what is in there
 end
 
@@ -142,9 +151,26 @@ function TestRange:Start()
 				Dropships.call(4, 1, false, field)
 			end
 		end },
+		{ "Try it", "KNOCK ME DOWN", orange, function(player: Player)
+			local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			local root = humanoid and humanoid.RootPart
+			if not humanoid or not root or DownService.isDown(player) then
+				return
+			end
+			DownService.knock(player, humanoid, root)
+			task.delay(ON_KNEES, function()
+				if humanoid.Parent and DownService.isDown(player) then
+					humanoid.Health = humanoid.MaxHealth
+					DownService.clear(player)
+				end
+			end)
+		end },
 		{ "Clear", "START OVER", cyan, reset },
 		{ "Blow up", "FIRE BLAST", orange, function()
 			Net.fireAll("Blast", BLASTS, true)
+		end },
+		{ "Blow up", "GEMINI BLAST", orange, function()
+			Net.fireAll("Blast", BLASTS, true, true)
 		end },
 		{ "Blow up", "PLASMA BLAST", cyan, function()
 			Net.fireAll("Blast", BLASTS)
@@ -157,8 +183,8 @@ function TestRange:Start()
 		end },
 	}
 	for i, button in buttons do
-		local side = if i <= 4 then -1 else 1
-		local at = place(side * 13, 66 - ((i - 1) % 4) * 7)
+		local side, row = if i <= LEFT then -1 else 1, if i <= LEFT then i - 1 else i - LEFT - 1
+		local at = place(side * 13, 66 - row * 7)
 		terminal(folder, CFrame.lookAlong(at, V(side, 0, 0)), button[1], button[2], button[3]).Triggered:Connect(button[4])
 	end
 

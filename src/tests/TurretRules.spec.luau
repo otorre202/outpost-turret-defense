@@ -86,6 +86,12 @@ return function(Shared: any)
 			t.ok(Rules.burst(7) < Rules.burst(3) and Rules.burst(7) > 0)
 			t.eq(Rules.burst(Rules.BURST_REACH + 1), 0)
 		end,
+		["a turret's bar says how it is doing, worse and worse"] = function(t)
+			t.eq(Rules.mood(1), "good")
+			t.eq(Rules.mood(0.5), "worn")
+			t.eq(Rules.mood(0.25), "bad")
+			t.eq(Rules.mood(0), "bad")
+		end,
 		["the Guardian's upgrades follow the same rules, for more points"] = function(t)
 			local Air = require(Shared.Rules.AirRules) :: any
 			t.eq(Rules.stat("Damage", 0, "Guardian"), Air.DAMAGE)

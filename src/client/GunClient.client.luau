@@ -34,6 +34,7 @@ local Arsenal = require(RS.Shared:WaitForChild("Config"):WaitForChild("Arsenal")
 local SpreadRules = require(RS.Shared:WaitForChild("Rules"):WaitForChild("SpreadRules"))
 local GunRules = require(RS.Shared.Rules:WaitForChild("GunRules"))
 local PadRules = require(RS.Shared.Rules:WaitForChild("PadRules"))
+local MoveRules = require(RS.Shared.Rules:WaitForChild("MoveRules"))
 local CameraRules = require(RS.Shared.Rules:WaitForChild("CameraRules"))
 local Shots = require(RS.Shared:WaitForChild("Shots"))
 local AmmoPanel = require(script.Parent:WaitForChild("Outpost"):WaitForChild("AmmoPanel"))
@@ -321,19 +322,20 @@ end
 local function applyInputMode()
 	local aiming = isAiming()
 	local free = aiming and not player:GetAttribute("Placing") -- placing a turret keeps the camera but not the trigger
+	local up = not player:GetAttribute("Downed") -- on your knees you have the pistol, and that is all
 	local armed = free and not player:GetAttribute("Throwing")
 	unlockButton.Visible = not aiming and (player:GetAttribute("Aboard") == false or player:GetAttribute("Dropping") == true)
 	crosshair.Visible = aiming
 	panel.frame.Visible = not player:GetAttribute("Dropping") and not player:GetAttribute("Placing") and not player:GetAttribute("Mortar")
 	if fireButton then fireButton.Visible = armed end
 	if reloadButton then reloadButton.Visible = armed end
-	if lowButton then lowButton.Visible = armed end
+	if lowButton then lowButton.Visible = armed and up end
 	if aimButton then aimButton.Visible = armed end
-	if swapButton then swapButton.Visible = armed end
-	for _, b in throwButtons do b.Visible = free end
+	if swapButton then swapButton.Visible = armed and up end
+	for _, b in throwButtons do b.Visible = free and up end
 	if not armed then firing, sighting = false, false end
 end
-for _, name in { "Aboard", "Dropping", "Placing", "Mortar", "Menu", "Throwing", "Knifing" } do
+for _, name in { "Aboard", "Dropping", "Placing", "Mortar", "Menu", "Throwing", "Knifing", "Downed" } do
 	player:GetAttributeChangedSignal(name):Connect(applyInputMode)
 end
 applyInputMode()
@@ -457,7 +459,7 @@ local bodyParts: { any }, undressed: { [any]: boolean }, listAt = {}, {}, -math.
 
 local function eyes(): Vector3?
 	local head = player.Character and player.Character:FindFirstChild("Head")
-	return if head and head:IsA("BasePart") then head.Position + EYE else nil
+	return if head and head:IsA("BasePart") then head.Position + EYE - Vector3.new(0, if player:GetAttribute("Downed") then MoveRules.KNEES else 0, 0) else nil
 end
 
 -- what neither the camera nor the crosshair stops at

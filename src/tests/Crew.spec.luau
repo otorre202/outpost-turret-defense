@@ -9,6 +9,11 @@ return function(Shared: any)
 				t.ok(up > 2 and up < 2.7, "root height " .. up)
 			end
 		end,
+		["a downed soldier's hands are free for his pistol"] = function(t)
+			for joint in Crew.downed(1, 1) do
+				t.ok(joint:find("Hip") or joint:find("Knee") or joint:find("Ankle"), joint)
+			end
+		end,
 		["the arc only burns while he leans in"] = function(t)
 			for i = 0, 200 do
 				if Crew.welding(i / 20) then

@@ -16,16 +16,18 @@ local Debris = require(script.Parent:WaitForChild("Debris"))
 local jolt = require(script.Parent:WaitForChild("Jolt"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local Shield = require(script.Parent:WaitForChild("Shield"))
+local turretBar = require(script.Parent:WaitForChild("TurretBar"))
 local missile = require(script.Parent:WaitForChild("Missile"))
 
 local EMPTY = Color3.fromRGB(14, 30, 34) -- plasma glass without power
 local CYAN, HEAT = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60)
 local DROP, SEEN = 260, 1 -- studs up, and seconds before the hit, when the pod comes into view
+local BAR = { MG = 8.5, Mortar = 8, Shield = 10, Sam = 11 } :: { [string]: number } -- studs up: where its health bar hangs
 local BLOW = 0.3 -- seconds after the hit: the pod bursts and the turret unfolds
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 
 type Turret = {
-	model: Model, look: TurretLook.Look, at: CFrame, born: number, last: number, yaw: number, pitch: number, kicks: { number }, locked: boolean, dead: number?, packed: number?, beep: number, lost: number, loose: { { any } }, rest: { { any } }, arcs: ((boolean) -> ())?, dome: ((number, boolean, number) -> ())?,
+	model: Model, look: TurretLook.Look, at: CFrame, born: number, last: number, yaw: number, pitch: number, kicks: { number }, locked: boolean, dead: number?, packed: number?, beep: number, lost: number, loose: { { any } }, rest: { { any } }, arcs: ((boolean) -> ())?, dome: ((number, boolean, number) -> ())?, bar: (share: number?, power: number?) -> (),
 	rig: BasePart, sight: Beam, spot: { Beam }, spotLight: PointLight, muzzles: { Attachment }, flash: PointLight, dust: ParticleEmitter, sparks: ParticleEmitter, smoke: ParticleEmitter, fire: ParticleEmitter,
 }
 local turrets: { [Model]: Turret } = {}
@@ -106,6 +108,7 @@ local function add(model: Instance)
 	turrets[model] = {
 		model = model, look = look, at = at, born = born, last = Workspace:GetServerTimeNow() - born, yaw = 0, pitch = 0, kicks = { 0, 0, 0, 0 }, locked = false, dead = nil, packed = nil, beep = 0, lost = 0, loose = loose, rest = rest,
 		arcs = if kind == "Shield" then Shield.arcs(look) else nil, dome = if kind == "Shield" then Shield.dome(look.model, at.Position) else nil,
+		bar = turretBar(body, kind, BAR[kind] or 9),
 		rig = rig, sight = sight, spot = spot, spotLight = spotLight, muzzles = muzzles, flash = flash,
 		dust = emitter(base, SMOKE, {
 			Size = NumberSequence.new(3, 11), Lifetime = NumberRange.new(1.2, 2.4), Speed = NumberRange.new(9, 26), SpreadAngle = Vector2.new(75, 75), Drag = 3, Rotation = NumberRange.new(0, 360),
@@ -251,6 +254,11 @@ local function step(t: Turret, dt: number)
 	end
 	local online = now >= TurretRules.FALL + TurretRules.RISE and not t.dead and not t.packed
 	local power = t.model:GetAttribute("Left")
+	if online then
+		t.bar(share, if typeof(power) == "number" then power / (t.model:GetAttribute("Life") or 60) else nil)
+	else
+		t.bar(nil)
+	end
 	if online and typeof(power) == "number" and power <= TurretRules.WARN and power ~= t.beep then -- its last seconds
 		t.beep = power
 		t.flash.Color, t.flash.Range, t.flash.Brightness = HEAT, 24, 40

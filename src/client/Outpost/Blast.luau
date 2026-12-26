@@ -17,6 +17,7 @@ local V, R3 = Vector3.new, Color3.fromRGB
 local emitter, curve = Sheets.emitter, Sheets.curve
 local AROUND = Vector2.new(8, 180) -- with Right for its way out: a flat ring
 local PEAK = 14 -- the light's Brightness
+local CALM = 0.5 -- plasma's share of a fire's flash, light and sparks: a short, tight burst, not a blue bonfire (owner, 2026-12-25)
 local BUSY = 3 -- this many at once: the rest go without the fine layers
 
 local ground = RaycastParams.new()
@@ -40,17 +41,18 @@ local function point(spot: Part, at: Vector3): Attachment
 end
 
 -- The body of it standing on the ground, its foot at `at`: fire that ends as soot, or plasma that ends as thin vapour. width: studs across when it is full.
-local function body(spot: Part, at: Vector3, width: number, turn: number, hot: boolean?)
-	local life, sizes = 1.1, {}
+-- tall: the other fire, a column with a cloud on top (drawn by Gemini, reworked).
+local function body(spot: Part, at: Vector3, width: number, turn: number, hot: boolean?, tall: boolean?)
+	local life, sizes = if tall then 1.7 else 1.1, {}
 	for _, u in { 0, 0.02, 0.05, 0.08, 0.12, 0.17, 0.24, 0.35, 0.6, 1 } do
 		table.insert(sizes, u)
 		table.insert(sizes, width * Rules.size(u * life) * (1 + 0.12 * u))
 	end
-	Sheets.film(point(spot, at + V(0, width * (Rules.START / 2 - 0.04), 0)), if hot then Sheets.FIREBALL else Sheets.PLASMA, life, {
-		Size = curve(sizes), Speed = NumberRange.new(Rules.lift(width)), Drag = Rules.DRAG, SpreadAngle = Vector2.zero, Acceleration = V(0, if hot then 60 else 20, 0), Rotation = NumberRange.new(turn), LightInfluence = 0, ZOffset = 1.5,
-		LightEmission = if hot then 0.05 else 0.1, Brightness = if hot then 1.05 else 0.95,
+	Sheets.film(point(spot, at + V(0, width * (Rules.START / 2 - (if tall then 0.1 else 0.04)), 0)), if tall then Sheets.COLUMN elseif hot then Sheets.FIREBALL else Sheets.PLASMA, life, {
+		Size = curve(sizes), Speed = NumberRange.new(Rules.lift(width)), Drag = Rules.DRAG, SpreadAngle = Vector2.zero, Acceleration = V(0, if hot then 60 else 20, 0), Rotation = NumberRange.new(turn), LightInfluence = 0, ZOffset = if tall then 0 else 1.5, -- the column stands in the ground, or you see where its picture ends
+		LightEmission = if hot then 0.05 else 0, Brightness = if hot then 1.05 else 0.8,
 		Color = ColorSequence.new(if hot then { ColorSequenceKeypoint.new(0, R3(255, 246, 232)), ColorSequenceKeypoint.new(0.4, R3(255, 240, 224)), ColorSequenceKeypoint.new(0.62, R3(196, 186, 178)), ColorSequenceKeypoint.new(1, R3(160, 154, 150)) } else { ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)) }), -- the fire's own colours, then soot no brighter than the smoke's
-	})
+	}, if hot then 0 else 0.22, if hot then 0.98 else 0.66)
 end
 
 -- Smoke as thick as these numbers say, or thinner the closer it is to your eyes: you have to see who is shooting at you.
@@ -102,8 +104,8 @@ local function scorch(at: Vector3, up: Vector3, radius: number, color: Color3)
 end
 
 -- radius: studs the ring runs out to. afar: you watch it from above, so the sound is flat and nothing shakes.
--- hot: burning, not plasma.
-return function(at: Vector3, radius: number, afar: boolean?, hot: boolean?)
+-- hot: burning, not plasma. tall: with the column.
+return function(at: Vector3, radius: number, afar: boolean?, hot: boolean?, tall: boolean?)
 	local down = Workspace:Raycast(at + V(0, 3, 0), V(0, -3 - radius * 0.6, 0), ground)
 	local floor = if down then down.Position else at -- in the air there is no dust, no ring and no burn
 	local spot = ghost("Blast", V(5, 1, 5), CFrame.new(floor))
@@ -113,35 +115,36 @@ return function(at: Vector3, radius: number, afar: boolean?, hot: boolean?)
 	local function some(n: number): number
 		return math.ceil(n * few)
 	end
+	local force = if hot then 1 else CALM
 	local color, core = if hot then R3(255, 128, 40) else R3(70, 225, 255), if hot then R3(255, 238, 205) else R3(225, 250, 255)
 
 	-- the first frame
 	emitter(point(spot, V(0, radius * 0.3, 0)), Sheets.SPARK, {
-		Lifetime = NumberRange.new(0.07), Size = NumberSequence.new(radius * 2.4, radius * 1.6), Speed = NumberRange.new(0), Rotation = NumberRange.new(math.random(0, 359)), Color = ColorSequence.new(core), LightEmission = 1, LightInfluence = 0, Brightness = 6, ZOffset = 3,
+		Lifetime = NumberRange.new(0.07), Size = NumberSequence.new(radius * 2.4 * force, radius * 1.6 * force), Speed = NumberRange.new(0), Rotation = NumberRange.new(math.random(0, 359)), Color = ColorSequence.new(core), LightEmission = 1, LightInfluence = 0, Brightness = 6 * force, ZOffset = 3,
 	}):Emit(2)
 	local light = Instance.new("PointLight")
-	light.Range, light.Brightness, light.Color, light.Parent = math.clamp(radius * 4, 30, 120), PEAK, core, point(spot, V(0, math.min(5, radius * 0.4), 0))
+	light.Range, light.Brightness, light.Color, light.Parent = math.clamp(radius * 4, 30, 120), PEAK * force, core, point(spot, V(0, math.min(5, radius * 0.4), 0))
 	local camera = Workspace.CurrentCamera
 	local veil = if camera then Rules.veil((camera.CFrame.Position - at).Magnitude, radius) else 0
-	if camera and not afar and radius >= 10 and os.clock() - flared > 1.5 and not GuiService.ReducedMotionEnabled and (camera.CFrame.Position - at).Magnitude < 60 then
+	if hot and camera and not afar and radius >= 10 and os.clock() - flared > 1.5 and not GuiService.ReducedMotionEnabled and (camera.CFrame.Position - at).Magnitude < 60 then
 		flared = os.clock()
 	end
 
 	-- the body
 	local side = math.random() * math.pi * 2
 	local foot = if down then 0 else -radius * 0.7
-	for i = 0, if radius >= 8 and veil < 0.5 then 2 else 0 do
+	for i = 0, if radius >= 8 and veil < 0.5 and hot and not tall then 2 else 0 do
 		task.delay(0.05 * i, function()
 			local way = side + i * (1.6 + math.random())
 			local off = V(math.cos(way), 0, math.sin(way)) * (if i == 0 then 0 else radius * 0.55) + V(0, foot, 0)
-			local share, turn = if i == 0 then 1 else 0.75 - 0.15 * i, if i == 0 then math.random(-9, 9) else (if i == 1 then 1 else -1) * math.random(12, 30)
-			body(spot, off, radius * 2.4 * share, turn, hot)
+			local share, turn = if i == 0 then 1 else 0.75 - 0.15 * i, if tall then 0 elseif i == 0 then math.random(-9, 9) else (if i == 1 then 1 else -1) * math.random(12, 30)
+			body(spot, off, radius * (if tall then 2.5 elseif hot then 2.4 else 1.25) * share, turn, hot, tall)
 		end)
 	end
 
 	-- what flies out of it: a few streaks to one side, then sparks at three speeds
 	local lean = CFrame.Angles(0, side, 0)
-	for i = 1, some(4) do
+	for i = 1, some(4 * force) do
 		local out = point(spot, V(0, radius * 0.25, 0))
 		out.CFrame = CFrame.new(out.Position) * lean * CFrame.Angles(0, math.rad(math.random(-60, 60)), 0) * CFrame.Angles(math.rad(-math.random(35, 80)), 0, 0)
 		emitter(out, Sheets.SPARK, {
@@ -153,7 +156,7 @@ return function(at: Vector3, radius: number, afar: boolean?, hot: boolean?)
 		emitter(spot, Sheets.SPARK, {
 			Lifetime = NumberRange.new(group[3] * 0.6, group[3]), Size = NumberSequence.new(0.9, 0), Squash = NumberSequence.new(2), Orientation = Enum.ParticleOrientation.VelocityParallel, Speed = NumberRange.new(group[2] * 0.8, group[2] * 1.2), SpreadAngle = Vector2.new(80, 80),
 			Acceleration = V(0, -90, 0), Drag = 1, Color = ColorSequence.new(core, color), LightEmission = 1, LightInfluence = 0, Brightness = 2,
-		}):Emit(some(group[1]))
+		}):Emit(some(group[1] * force))
 	end
 
 	-- what it does to the ground
@@ -164,7 +167,7 @@ return function(at: Vector3, radius: number, afar: boolean?, hot: boolean?)
 			Size = curve({ 0, radius * 0.25, 0.3, radius * 0.6, 1, radius * 0.95 }), Color = ColorSequence.new(R3(214, 176, 146)), LightInfluence = 1, Transparency = smoky({ 0, 0.55, 0.15, 0.4, 0.6, 0.6, 1, 0.9 }, veil),
 		}):Emit(some(if hot and radius >= 10 then 14 else 9)) -- the skirt around its foot
 		if radius >= 8 then
-			scorch(down.Position, down.Normal, radius, color)
+			scorch(down.Position, down.Normal, radius * (if hot then 1 else 0.7), color)
 		end
 	end
 
@@ -181,16 +184,16 @@ return function(at: Vector3, radius: number, afar: boolean?, hot: boolean?)
 			emitter(point(spot, V(0, radius * 0.7, 0)), Sheets.SMOKE, {
 				Lifetime = NumberRange.new(1.2, 1.8), Speed = NumberRange.new(radius * 0.7, radius * 1.3), Drag = 2, SpreadAngle = Vector2.new(85, 85), Acceleration = V(3.5, 1, 0.8), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-20, 20),
 				Size = curve({ 0, radius * 0.5, 1, radius * 1.3 }), Color = ColorSequence.new(if hot then R3(255, 244, 230) else R3(190, 228, 255)), LightInfluence = 0.8, LightEmission = 0.12 + 0.2 * behind, Transparency = smoky({ 0, 1, 0.12, 0.72, 0.6, 0.82, 1, 1 }, veil),
-			}):Emit(some(5))
+			}):Emit(some(5 * force))
 			emitter(point(spot, V(0, radius * 0.5, 0)), Sheets.SPARK, {
 				Lifetime = NumberRange.new(2, 3.4), Speed = NumberRange.new(2, radius * 0.5), Drag = 1, SpreadAngle = Vector2.new(90, 90), Acceleration = V(1.6, 2.2, 0.5), Size = curve({ 0, 0.32, 0.7, 0.26, 1, 0 }), Color = ColorSequence.new(core, color), LightEmission = 1, LightInfluence = 0, Brightness = 2.5,
-			}):Emit(some(12))
+			}):Emit(some(12 * force))
 		end
 	end)
 
 	SoundRecipes.play("MortarHit", if afar then nil else at, if afar then 0.6 else 1)
 	if not afar then
-		jolt(0.08 * radius + 0.4, at, 110)
+		jolt((0.08 * radius + 0.4) * (if hot then 1 else 0.7), at, 110)
 	end
 	local born = os.clock()
 	local bright = flared >= born - 0.02
@@ -198,7 +201,7 @@ return function(at: Vector3, radius: number, afar: boolean?, hot: boolean?)
 	loop = RunService.PreRender:Connect(function()
 		local t = os.clock() - born
 		local share, heat = Rules.light(t)
-		light.Brightness, light.Color = PEAK * share, if hot then heat else core:Lerp(color, math.min(1, t * 5))
+		light.Brightness, light.Color = PEAK * force * share, if hot then heat else core:Lerp(color, math.min(1, t * 5))
 		if bright then
 			flare.Enabled, flare.Brightness = t < 0.2, 0.14 * math.clamp(1 - (t - 0.034) / 0.166, 0, 1)
 			bright = t < 0.2

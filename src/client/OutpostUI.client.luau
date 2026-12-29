@@ -116,7 +116,7 @@ H.rule(sheet, ".Scrim", {BackgroundColor3 = "$Shadow", BackgroundTransparency = 
 local scrollRule = H.rule(sheet, ".Scroll", {BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarImageColor3 = "$Edge", ScrollBarThickness = 4})
 H.pad(scrollRule, "$PadSm")
 
-local updateHud, showNotice, toggleUpgrades, toggleClass, actionButton
+local updateHud, showNotice, toggleUpgrades, toggleClass, toggleLooks, actionButton
 local hudRoot, salvageValue, threatValue, phaseLabel
 local resultDialog
 local function num(attribute, fallback)
@@ -254,6 +254,8 @@ section("Battle HUD", function()
     compact(upgradeButton)
     local classButton, _, classWord = H.button(hudRoot, "OpenClass", {text = "Class", icon = "person", tag = "GlassButton", height = 44, key = Enum.KeyCode.Q, gamepad = Enum.KeyCode.DPadLeft, onPress = function() if toggleClass then toggleClass() end end})
     compact(classButton)
+    local looksButton = H.button(hudRoot, "OpenLooks", {text = "Looks", icon = "eye", tag = "GlassButton", height = 44, key = Enum.KeyCode.O, gamepad = Enum.KeyCode.DPadRight, onPress = function() if toggleLooks then toggleLooks() end end})
+    compact(looksButton)
     -- Down there: call the ride home. Aboard, the way down is a drop pod.
     local button, _, actionWord = H.button(hudRoot, "Action", {text = "CALL PICKUP", icon = "play-large", tag = "PrimaryButton", height = 52, key = Enum.KeyCode.N, onPress = function() pickupRemote:FireServer() end})
     button:AddTag("HoloAction") -- in the fight it is light like the rest
@@ -309,6 +311,8 @@ section("Battle HUD", function()
         upgradeButton.Position = loot.Position + UDim2.fromOffset(0, if touch then off else -off)
         classButton.AnchorPoint = loot.AnchorPoint
         classButton.Position = upgradeButton.Position + UDim2.fromOffset(0, if touch then 50 else -52)
+        looksButton.AnchorPoint = loot.AnchorPoint
+        looksButton.Position = classButton.Position + UDim2.fromOffset(0, if touch then 50 else -52)
         classWord.Text = string.upper(player:GetAttribute("Class") or "Class")
         loot.Visible = up or not touch
         lootTitle.Text = if up then "BANKED" else "ON EXTRACT"
@@ -339,7 +343,7 @@ section("Battle HUD", function()
         local under = 20 + mission.AbsoluteSize.Y -- under the mission plate, out of the gun's way: the order, then the way home
         objective.frame.Position = UDim2.new(0.5, if touch then -30 else 0, 0, under)
         actionButton.AnchorPoint, actionButton.Position = Vector2.new(0.5, 0), UDim2.new(0.5, if touch then -30 else 0, 0, under + (if objective.frame.Visible then objective.frame.AbsoluteSize.Y + 6 else 0))
-        upgradeButton.Visible, classButton.Visible = up and not dropping, up and not dropping -- aboard the ship
+        upgradeButton.Visible, classButton.Visible, looksButton.Visible = up and not dropping, up and not dropping, up and not dropping -- aboard the ship
         pauseButton.Visible = not dropping
         pauseWord.Text = if up then "Settings" else "Pause"
         HudIcons.show(pauseButton.Icon, if up then "gear" else "pause-large")
@@ -366,6 +370,10 @@ section("Classes", function()
     toggleClass = require(script.Parent:WaitForChild("Outpost"):WaitForChild("ClassMenu")).build(sheet, aboard)
 end)
 
+section("Looks", function()
+    toggleLooks = require(script.Parent:WaitForChild("Outpost"):WaitForChild("LookMenu")).build(sheet, aboard)
+end)
+
 section("Turret Workshop", function()
     require(script.Parent:WaitForChild("Outpost"):WaitForChild("WorkshopMenu")).build(sheet, aboard)
 end)
@@ -379,7 +387,7 @@ section("Point Feedback", function()
     local serial = 0
     local active = {}
     H.keepClearOfTouch(feed, function(over) feed.Visible = not over end)
-    pointsRemote.OnClientEvent:Connect(function(amount, kind)
+    local function show(amount, kind, gems)
         if type(amount) ~= "number" or amount <= 0 then return end
         -- The compact order strip already updates the total. Keep the aim and crouch targets clear.
         if UserInputService.TouchEnabled and not aboard() then return end
@@ -388,7 +396,7 @@ section("Point Feedback", function()
         feed.AnchorPoint = Vector2.new(1, if low then 1 else 0)
         feed.Position = if low then UDim2.new(1, -26, 1, -132 * s) else UDim2.new(1, 0, 0, 62 + 70 * s)
         serial += 1
-        local caption = if kind == "Kill" then "KILL BONUS" elseif kind == "Dropship" then "DROPSHIP DOWN" elseif kind == "Tank" then "TANK DESTROYED" elseif kind == "Training" then "TRAINING POINTS" else "HIT"
+        local caption = if kind == "Kill" then "KILL BONUS" elseif kind == "Dropship" then "DROPSHIP DOWN" elseif kind == "Tank" then "TANK DESTROYED" elseif kind == "Crawler" then "CRAWLER DESTROYED" elseif kind == "Loot" then "LOOT" .. (if gems and gems > 0 then "  +" .. gems .. " XENITE" else "") elseif kind == "Training" then "TRAINING POINTS" else "HIT"
         local card = H.new("Frame", "Point", feed, "Layout", {Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY, LayoutOrder = -serial})
         H.label(card, "Value", "+" .. tostring(math.floor(amount)) .. "  " .. caption, {tag = "Gold"})
         table.insert(active, card)
@@ -403,6 +411,10 @@ section("Point Feedback", function()
             card.Visible = false
             card:Destroy()
         end)
+    end
+    pointsRemote.OnClientEvent:Connect(show)
+    remotes:WaitForChild("Loot").OnClientEvent:Connect(function(_, pieces, points, gems) -- when the pieces reach you
+        task.delay(1.2, show, pieces * points, "Loot", gems)
     end)
 end)
 
@@ -483,7 +495,9 @@ section("Comms", function()
     pad.Parent = body
     local header = H.new("Frame", "Header", body, "Layout", {Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 1})
     H.list(header, true, 8)
-    H.label(header, "From", "LONG WATCH", {tag = "Caption", order = 1})
+    local from = H.label(header, "From", "LONG WATCH", {tag = "Caption", order = 1})
+    local RadioLines = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("RadioLines"))
+    local Radio = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Radio"))
     local bars = {}
     for i = 1, 7 do
         bars[i] = H.new("Frame", "Bar" .. i, header, "Lit", {Size = UDim2.fromOffset(2, 4), LayoutOrder = i + 1})
@@ -509,10 +523,14 @@ section("Comms", function()
     end
     H.onInputChanged(place)
     local generation = 0
-    showNotice = function(message)
+    showNotice = function(message, line, lane) -- line, lane: what is said with it (RadioLines)
         if type(message) ~= "string" or message == "" then return end
         generation += 1
         local token = generation
+        if not player:GetAttribute("Menu") then require(script.Parent:WaitForChild("Outpost"):WaitForChild("UiSound")).play("Radio") end -- in a shop the refusal has its own
+        local spoken = RadioLines.get(line)
+        from.Text = RadioLines.WHO[if spoken then spoken.who else "Watch"].title
+        Radio.say(line, lane)
         label.Text = string.sub(message, 1, 180)
         label.MaxVisibleGraphemes = 0
         place()
@@ -520,12 +538,13 @@ section("Comms", function()
         local began, length = os.clock(), utf8.len(label.Text) or #label.Text
         while generation == token do
             local t = os.clock() - began
-            local talking = t * 60 < length
-            label.MaxVisibleGraphemes = if talking then math.floor(t * 60) else -1
+            local typing = t * 60 < length
+            local talking = typing or (spoken ~= nil and Radio.talking())
+            label.MaxVisibleGraphemes = if typing then math.floor(t * 60) else -1
             for i, bar in bars do
                 bar.Size = UDim2.fromOffset(2, if talking then 4 + 9 * math.abs(math.sin(t * 17 + i * 1.9)) else 3)
             end
-            if t > 3.5 + length / 60 then
+            if t > 3.5 + length / 60 and not (talking and t < 12) then
                 plate.Visible = false
                 return
             end
@@ -533,6 +552,23 @@ section("Comms", function()
         end
     end
     noticeRemote.OnClientEvent:Connect(showNotice)
+    -- two that only you need, so the server doesn't send them
+    local warned = -math.huge
+    player:GetAttributeChangedSignal("Vitals"):Connect(function()
+        if os.clock() - warned > 40 then
+            warned = os.clock()
+            showNotice("Your vitals are dropping. Get to cover!", "Hurt")
+        end
+    end)
+    local mission = ReplicatedStorage:WaitForChild("GameState")
+    local coming = false
+    mission:GetAttributeChangedSignal("PickupIn"):Connect(function()
+        local left = mission:GetAttribute("PickupIn")
+        if coming and not left and mission:GetAttribute("PickupAt") and not aboard() then
+            showNotice("Your ship is on the ground. Get aboard!", "Landed")
+        end
+        coming = left ~= nil
+    end)
 end)
 
 section("Mission Result", function()

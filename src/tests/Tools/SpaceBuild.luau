@@ -141,9 +141,9 @@ function Build.planet(import: Model)
 	local src = import:FindFirstChildWhichIsA("MeshPart", true) :: MeshPart
 	local set = put("PlanetLayers")
 	for name, maps in {
-		Ground = { ColorMap = 102579048586194, NormalMap = 139178496276767, RoughnessMap = 120354954009088, Glow = 136856339681053, strength = 1.3 },
-		Cloud = { ColorMap = 106488637164907, Glow = 100231135355454, strength = 1.8 },
-		High = { ColorMap = 138852720099808 },
+		Ground = { ColorMap = 129620080049366, NormalMap = 93656090877822, RoughnessMap = 116155037328396, Glow = 75918500991642, strength = 1.35 },
+		Cloud = { ColorMap = 137126720032602, Glow = 102387723194722, strength = 1.15 },
+		High = { ColorMap = 95332260982580 },
 	} :: { [string]: any } do
 		local p = src:Clone()
 		still(p)

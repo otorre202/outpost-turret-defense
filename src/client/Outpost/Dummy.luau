@@ -5,7 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local DropActor = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("DropActor"))
 
 local Dummy = {}
-export type Joints = { [string]: Motor6D }
+export type Joints = { [string]: AnimationConstraint }
 export type Dummy = { model: Model, root: BasePart, joints: Joints }
 
 function Dummy.new(parent: Instance, pack: boolean): Dummy?
@@ -20,7 +20,7 @@ function Dummy.new(parent: Instance, pack: boolean): Dummy?
 			d:Destroy()
 		elseif d:IsA("BasePart") then
 			d.CanCollide, d.CanQuery, d.CanTouch, d.Massless = false, false, false, true
-		elseif d:IsA("Motor6D") then
+		elseif d:IsA("AnimationConstraint") then
 			joints[d.Name] = d
 		end
 	end

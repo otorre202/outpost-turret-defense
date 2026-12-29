@@ -18,6 +18,7 @@ local ClassRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitFo
 local GunRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("GunRules"))
 local TouchRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("TouchRules"))
 local TurretRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("TurretRules"))
+local UnlockRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("UnlockRules"))
 local StrikeRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("StrikeRules"))
 
 local STORE_NAME = "OutpostProfile_v1"
@@ -65,6 +66,10 @@ local function mirror(player: Player)
 	player:SetAttribute("Class", if ClassRules.CLASSES[d.Class] then d.Class else ClassRules.START)
 	for name, on in d.Look do
 		player:SetAttribute("Look" .. name, on)
+	end
+	for _, kind in UnlockRules.KINDS do
+		local id = d.Worn[kind]
+		player:SetAttribute("Worn" .. kind, if UnlockRules.may(kind, id, d.Level) then id else "")
 	end
 	for _, name in TouchRules.NAMES do
 		local at = d.Touch[name]

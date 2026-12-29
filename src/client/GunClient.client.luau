@@ -27,6 +27,8 @@ local GunRig = require(RS:WaitForChild("GunRig"))
 local GunReload = require(RS:WaitForChild("GunReload"))
 local GunView = require(RS:WaitForChild("Shared"):WaitForChild("GunView"))
 local KitView = require(RS.Shared:WaitForChild("KitView"))
+local Looks = require(RS.Shared:WaitForChild("Looks"))
+local UnlockRules = require(RS.Shared:WaitForChild("Rules"):WaitForChild("UnlockRules"))
 local Net = require(RS.Shared:WaitForChild("Net"))
 local Fonts = require(RS.Shared:WaitForChild("Config"):WaitForChild("Fonts"))
 local Arsenal = require(RS.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
@@ -36,6 +38,8 @@ local PadRules = require(RS.Shared.Rules:WaitForChild("PadRules"))
 local MoveRules = require(RS.Shared.Rules:WaitForChild("MoveRules"))
 local CameraRules = require(RS.Shared.Rules:WaitForChild("CameraRules"))
 local Shots = require(RS.Shared:WaitForChild("Shots"))
+local SoundRecipes = require(script.Parent:WaitForChild("Outpost"):WaitForChild("SoundRecipes"))
+local GunSound = require(script.Parent.Outpost:WaitForChild("GunSound"))
 local Muzzle = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Muzzle"))
 local AmmoPanel = require(script.Parent:WaitForChild("Outpost"):WaitForChild("AmmoPanel"))
 local UIHelpers = require(RS:WaitForChild("UIHelpers"))
@@ -76,7 +80,6 @@ local function sound(name: string)
 	local e = equipped
 	local s = e and e.root:FindFirstChild(name)
 	if s and s:IsA("Sound") then
-		if name == "FireSound" then s.PlaybackSpeed = gun.voice end
 		pcall(function() SoundService:PlayLocalSound(s) end)
 	end
 end
@@ -257,11 +260,13 @@ if UserInputService.TouchEnabled then
 		return b
 	end
 	local fb = thumbButton("FireButton", "crosshairs", HEAT)
+	local ThumbTurn = require(script.Parent.Outpost:WaitForChild("ThumbTurn"))
+	local finger: InputObject? = nil -- the one on the trigger; it aims too
 	fb.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.Touch and isAiming() then firing = true end
-	end)
-	fb.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.Touch then firing = false end
+		if input.UserInputType ~= Enum.UserInputType.Touch or input.UserInputState ~= Enum.UserInputState.Begin or not isAiming() then return end
+		finger, firing = input, true
+		ThumbTurn.follow(input, function() return if fb.Visible then ThumbTurn.SWIPE else nil end)
+		if finger == input then finger, firing = nil, false end
 	end)
 	fireButton = fb
 	local rb = thumbButton("ReloadButton", "arrow-rotate-right", FRIENDLY)
@@ -321,6 +326,7 @@ applyInputMode()
 
 -- ===== reload timeline state (GunReload) =====
 local reloadActive = false
+local emptyDrum = false
 local reloadStart = 0
 local reloadDuration = 1
 local nextMarker = 1
@@ -349,16 +355,19 @@ local lowered, canted, aside = 0, 0, 0 -- how far into RUN_POSE, SLIDE_POSE and 
 player:GetAttributeChangedSignal("Reloading"):Connect(function()
 	if reloading() and not reloadActive then
 		reloadActive = true
+		-- Latch once. Ready can refill the weapon before the last recovery frames.
+		emptyDrum = gunId == "LMG03" and ammo() == 0
 		reloadStart = time()
 		reloadDuration = GunRules.of(player, gunId, "Reload")
 		nextMarker = 1
 		firing = false
+	elseif not reloading() and reloadActive and nextMarker <= #GunReload.MARKERS then -- cut short: a slide has filled it (server/Perks)
+		reloadActive = false
 	end
 end)
 
 local function onMarker(name: string)
-	local snd = GunReload.MARKER_SOUNDS[name]
-	if snd then sound(snd) end
+	if GunReload.MARKER_SOUNDS[name] then SoundRecipes.play(name) end
 	if name == "Ready" then
 		-- the new drum is locked: server refills and re-enables firing
 		ReloadGun:FireServer("Commit")
@@ -413,10 +422,9 @@ local function playMuzzleEffects()
 	if not e then return end
 	local body = player:GetAttribute("Shoulder") ~= nil
 	local held = if body then e.tool:FindFirstChild("Muzzle", true) else nil
-	local share = math.min(3 / gun.rate, 1) * (if body then 1 else 1 - 0.7 * aim) -- a fast gun, or one at your eye, must not blind you
 	local muzzle = if body then held else e.view.muzzle
-	if muzzle and muzzle:IsA("Attachment") then Muzzle.fire(muzzle, share) end
-	sound("FireSound")
+	if muzzle and muzzle:IsA("Attachment") then Muzzle.fire(muzzle, gun.flash, if body then 1 else 1 - 0.6 * aim) end -- at your eye it must not hide the target
+	GunSound.mine(gun)
 	recoilPitch = math.min(recoilPitch + RECOIL_CAMERA_PITCH * gun.kick, RECOIL_CAMERA_PITCH * 1.5)
 	shotTime = os.clock()
 	shots += 1
@@ -535,7 +543,10 @@ local function onRender()
 	local eye = sighting and isAiming() and not reloadActive and drawing == 0 and not player:GetAttribute("Reviving")
 	aim += ((if eye then 1 else 0) - aim) * (1 - math.exp(-gun.steady * dt))
 	if math.abs(aim) < 1e-3 then aim = 0 end
-	if (player:GetAttribute("Aiming") == true) ~= eye then player:SetAttribute("Aiming", eye) end -- it ends a run and slows your walk (Movement)
+	if (player:GetAttribute("Aiming") == true) ~= eye then
+		player:SetAttribute("Aiming", eye)
+		if not reloadActive then SoundRecipes.play(if eye then "Shoulder" else "Sling", nil, 0.74) end
+	end -- it ends a run and slows your walk (Movement)
 	player:SetAttribute("Zoom", 1 + (gun.zoom - 1) * aim)
 	UserInputService.MouseDeltaSensitivity = 1 + (gun.zoom - 1) * aim -- as far on the screen as without the zoom
 	local third = player:GetAttribute("LookThird") == true and not (eye and player:GetAttribute("LookClose") == true)
@@ -571,7 +582,7 @@ local function onRender()
 		camera.CFrame *= kick
 	end
 
-	e.view.pose(view, { since = now - shotTime, shots = shots, reload = stepReload(), aim = aim, dim = if aboard then CABIN_DIM else 0 })
+	e.view.pose(view, { since = now - shotTime, shots = shots, reload = stepReload(), emptyDrum = emptyDrum or (gunId == "LMG03" and debugReloadT() ~= nil), aim = aim, dim = if aboard then CABIN_DIM else 0 })
 	for _, p in e.view.model:GetChildren() do -- the hand that has the grenade is not on the gun
 		if p:IsA("BasePart") and p.Name:find("_Left$") then p.LocalTransparencyModifier = if player:GetAttribute("Throwing") then 1 else 0 end
 	end
@@ -647,12 +658,12 @@ RunService.Heartbeat:Connect(function()
 end)
 
 -- other players' muzzle flashes (their gun FX run on every client)
-TracerShot.OnClientEvent:Connect(function(shooter: Player)
+TracerShot.OnClientEvent:Connect(function(shooter: Player, _: any, _: any, _: any, id: any)
 	if shooter == player or typeof(shooter) ~= "Instance" or not shooter:IsA("Player") then return end -- turrets fire too (Turret.client)
 	local c = shooter and shooter.Character
 	local tool = c and c:FindFirstChild(TOOL_NAME)
 	local m = tool and tool:FindFirstChild("Muzzle", true)
-	if m and m:IsA("Attachment") then Muzzle.fire(m, 0.7) end
+	if m and m:IsA("Attachment") then Muzzle.fire(m, (Arsenal.GUNS[id] or Arsenal.GUNS.AR01).flash, 1) end
 end)
 
 -- ===== equip / unequip =====
@@ -662,7 +673,13 @@ local RENDER_NAME = "PlasmaMG_FPS"
 local function buildView(): GunView.View
 	local assets = RS.GunneryAssets
 	local arms, base = assets:WaitForChild("TidelineArms") :: Model, assets:WaitForChild(TOOL_NAME)
-	return if gun.kit then KitView.build(arms, (RS :: any).Assets:WaitForChild(gun.kit), gun, base:FindFirstChild("Muzzle", true) :: Attachment) else GunView.build(arms, base)
+	local light = UnlockRules.worn(player, "Gun")
+	local view = if gun.kit then KitView.build(arms, (RS :: any).Assets:WaitForChild(gun.kit), gun, base:FindFirstChild("Muzzle", true) :: Attachment, light and light.color) else GunView.build(arms, base)
+	Looks.suit(view.model, UnlockRules.worn(player, "Suit"))
+	if not gun.kit then
+		Looks.gun(view.model, light)
+	end
+	return view
 end
 
 -- Dim only the first-person copy. Always restore the original tint on departure. (A kit's own lights change all the time: KitView dims those.)
@@ -686,6 +703,16 @@ local function useView(e: Equipped, view: GunView.View)
 	refreshCabinGlow()
 end
 
+for _, kind in { "WornSuit", "WornGun" } do -- another look
+	player:GetAttributeChangedSignal(kind):Connect(function()
+		local e = equipped
+		if e then
+			e.view.destroy()
+			useView(e, buildView())
+		end
+	end)
+end
+
 -- another gun: the server has put it in your hands
 local function onGun()
 	local id = player:GetAttribute("Gun")
@@ -699,7 +726,7 @@ local function onGun()
 	if e then
 		e.view.destroy()
 		useView(e, buildView())
-		sound("ButtonSound")
+		SoundRecipes.play("Sling")
 	end
 end
 player:GetAttributeChangedSignal("Gun"):Connect(onGun)

@@ -6,7 +6,7 @@
 -- GameState attributes the clients read: Phase, Threat, RunTime (s), PickupWait (s until it can be called),
 --   PickupAt (Vector3, nil when nobody has called it), PickupIn (s until you can board it), PickupLeaves (s until it lifts off), Paused.
 --   Drill (everyone down there is in training: an easy mission that nobody can lose).
--- Player attributes while on a run: Haul, RunXP, RunXenite. Going down and being helped up: DownService.
+-- Player attributes while on a run: Haul, RunXP, RunXenite, and the power-ups (Perks). Going down and being helped up: DownService.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,11 +30,17 @@ local Dropships = require(script.Parent:WaitForChild("Dropships"))
 local Guardians = require(script.Parent:WaitForChild("Guardians"))
 local Strikes = require(script.Parent:WaitForChild("Strikes"))
 local Tanks = require(script.Parent:WaitForChild("Tanks"))
+local Crawler = require(script.Parent:WaitForChild("Crawler"))
+local Perks = require(script.Parent:WaitForChild("Perks"))
 local Gadgets = require(script.Parent:WaitForChild("Gadgets"))
 local Grenades = require(script.Parent:WaitForChild("Grenades"))
 local Takedown = require(script.Parent:WaitForChild("Takedown"))
 local PlasmaCore = require(script.Parent:WaitForChild("PlasmaCore"))
 local ClassRules = require(Shared.Rules:WaitForChild("ClassRules"))
+local ChainRules = require(Shared.Rules:WaitForChild("ChainRules"))
+local LootRules = require(Shared.Rules:WaitForChild("LootRules"))
+local PerkRules = require(Shared.Rules:WaitForChild("PerkRules"))
+local TankRoads = require(Shared.Config:WaitForChild("TankRoads"))
 local Ferry = require(script.Parent:WaitForChild("Ferry"))
 local FerryRules = require(Shared.Rules:WaitForChild("FerryRules"))
 local TrainingService = require(script.Parent:WaitForChild("TrainingService"))
@@ -54,6 +60,7 @@ local runs: { [Player]: RunRules.Run } = {} -- on the planet, not settled yet
 local beenDown: { [Player]: boolean } = {} -- settled in this mission
 local mission = 0 -- bumped when a mission starts or ends
 local elapsed = 0 -- unpaused seconds since the first landing
+local fought = 0 -- the same clock for the kill chains: also on the test map, and never sped up
 local lastPickup: number? = nil
 local drill: { TrainingRules.State }? = nil -- how far each of them is, while they are all in training
 local range = false -- on Studio's test map (TestRange): nobody is sent, nothing is paid, nobody dies
@@ -81,8 +88,9 @@ local function pickupWait(): number
 	return RunRules.pickupWait(if drill then elapsed + RunRules.PICKUP_UNLOCK else elapsed, if drill then nil else lastPickup)
 end
 
-local function notifyAll(msg: string)
-	Net.fireAll("UINotice", msg)
+-- line, lane: what is said over the radio with it (Config/RadioLines)
+local function notifyAll(msg: string, line: string?, lane: string?)
+	Net.fireAll("UINotice", msg, line, lane)
 end
 
 -- Standing on the planet and able to act.
@@ -113,10 +121,10 @@ local function showRun(player: Player)
 	-- What it says on the visor (Outpost/ObjectiveCard): the next small order that isn't done.
 	local order: string? = nil
 	if run and not drill and not range and not TrainingRules.loan(player:GetAttribute("Training")) then
-		order = if not run.armor and Tanks.count() > 0 then "Tank" elseif run.infantry < 3 then "Trooper" elseif not run.intercept then "Dropship" elseif not run.armor then "TankSoon" else nil
+		order = if not run.armor and Tanks.count() > 0 then "Tank" elseif run.infantry < 3 then "Trooper" elseif not run.intercept then "Dropship" else "More" .. (RunRules.task(run) :: RunRules.Task).kind
 	end
 	player:SetAttribute("FieldOrder", order)
-	player:SetAttribute("FieldCount", if order == "Trooper" and run then run.infantry else nil)
+	player:SetAttribute("FieldCount", if order == "Trooper" and run then run.infantry elseif order == "MoreTrooper" and run then run.count else nil)
 end
 
 -- Who a timed event can still pay: everybody down here who has finished the training and hasn't had this one. nil: nobody, or not now.
@@ -158,7 +166,7 @@ local function offer(kind: string, target: Instance, at: Vector3?)
 end
 
 -- target: what was done. nil: time is up, or it got away. held: the assault is over and they are still there.
-local MISSED = { Core = "The core burned out.", Gunship = "The gunship got away.", Armor = "The tank got through." }
+local MISSED = { Core = "The core burned out.", Gunship = "The gunship got away.", Armor = "The tank got through.", Boss = "Too slow for the bounty. It is still coming!" }
 local function resolve(target: Instance?, held: boolean?)
 	local active = event
 	if not active or (target and active.target ~= target) then return end
@@ -183,13 +191,20 @@ local function resolve(target: Instance?, held: boolean?)
 	end
 end
 
+-- Every ship is called out, not twice in the same words. %s: the lane.
+local INBOUND = { "Enemy dropship inbound: %s", "Another dropship. Watch the approach: %s", "Contact in the sky, heading for: %s", "They're not done. Dropship coming in: %s" }
+
 local function creditSquad(kind: string)
 	if drill then return end
 	for player, run in runs do
 		if not TrainingRules.loan(player:GetAttribute("Training")) then
 			local before, kills = RunRules.orders(run), run.infantry
-			RunRules.credit(run, kind)
-			if before ~= RunRules.orders(run) or kills ~= run.infantry then
+			local count = run.count
+			local paid = RunRules.credit(run, kind)
+			if paid then
+				Net.fireClient(player, "UINotice", `Good work. +{paid} points if you get home alive.`)
+			end
+			if paid or before ~= RunRules.orders(run) or kills ~= run.infantry or count ~= run.count then
 				showRun(player)
 			end
 		end
@@ -200,9 +215,12 @@ local function endMission()
 	mission += 1
 	table.clear(ready)
 	table.clear(beenDown)
+	for _, player in Players:GetPlayers() do
+		player:SetAttribute("BeenDown", nil)
+	end
 	event = nil
 	PlasmaCore.clear()
-	elapsed, lastPickup, drill, range = 0, nil, nil, false
+	elapsed, fought, lastPickup, drill, range = 0, 0, nil, nil, false
 	RobotSpawner.clear()
 	Dropships.clear()
 	Tanks.clear()
@@ -241,11 +259,13 @@ local function settle(player: Player, outcome: RunRules.Outcome, data: any?)
 	if not run or not save then
 		return
 	end
+	Perks.clear(player)
 	local threat = threatNow()
 	local payout = RunRules.settle(run, outcome, threat, save.Streak)
 	runs[player] = nil
 	unmark(player)
 	beenDown[player] = true
+	player:SetAttribute("BeenDown", true) -- the pods on the ship go by it (Outpost/BayDressing)
 	TurretService.disarm(player)
 	Guardians.disarm(player)
 	Strikes.disarm(player)
@@ -262,6 +282,7 @@ local function settle(player: Player, outcome: RunRules.Outcome, data: any?)
 		RunRules.bank(data, payout, elapsed)
 		return -- they are leaving: nobody to show it to
 	end
+	local level, xp = save.Level, save.XP
 	DataService.update(player, function(d)
 		RunRules.bank(d, payout, elapsed)
 	end)
@@ -271,18 +292,48 @@ local function settle(player: Player, outcome: RunRules.Outcome, data: any?)
 		haul = run.haul, points = payout.points, claimed = run.claimed,
 		foundXenite = run.xenite, xenite = payout.xenite,
 		foundXP = run.xp, xp = payout.xp, streak = payout.streak,
+		level = level, levelXP = xp, kills = run.kills, chain = run.best,
 	})
 end
 
-local function onKilled(killer: Player?, elite: boolean)
+-- Pieces that fly to you; they are yours already.
+local function pay(player: Player, kind: string, at: Vector3)
+	local run = runs[player]
+	if run then
+		local loot = LootRules.of(kind, if PerkRules.has(player, "Loot") then PerkRules.LOOT else 1)
+		RunRules.loot(run, loot)
+		showRun(player)
+		Net.fireClient(player, "Loot", at, loot.pieces, loot.points, loot.xenite)
+	end
+end
+
+local function onKilled(killer: Player?, elite: boolean, robot: Model)
 	local run = killer and runs[killer]
 	if not killer or not run then
 		return
 	end
 	local worth = RunRules.addKill(run, GameConfig.KILL_REWARD.Trooper, threatNow(), elite)
+	local at, humanoid = robot:GetPivot().Position, robot:FindFirstChildOfClass("Humanoid")
+	local window = ChainRules.WINDOW + (if PerkRules.has(killer, "Hold") then PerkRules.HOLD else 0)
+	local chain, more = RunRules.link(run, fought, window)
+	Net.fireClient(killer, "KillChain", chain, more, window)
 	creditSquad("Trooper")
 	showRun(killer)
 	Net.fireClient(killer, "PointsGained", worth, "Kill")
+	local fx = killer:GetAttribute("WornKill")
+	if fx and fx ~= "" then
+		Net.fireAll("KillFx", fx, at)
+	end
+	if robot:GetAttribute("Gold") then
+		notifyAll(`{killer.DisplayName} caught the golden trooper!`)
+		for player in runs do -- it is everybody's: nobody has to race a friend for it
+			pay(player, "Gold", at)
+		end
+	elseif elite then
+		pay(killer, "Elite", at)
+	end
+	local head = humanoid ~= nil and humanoid:GetAttribute("Zone") == "head" and not humanoid:GetAttribute("ByTurret")
+	Perks.killed(killer, fighting(killer), at, head, run.kills)
 	local back = ClassRules.of(killer).armor
 	if back and fighting(killer) then
 		killer:SetAttribute("SuitArmor", math.min(RunRules.SUIT_ARMOR, (killer:GetAttribute("SuitArmor") or 0) + back))
@@ -302,16 +353,26 @@ local function payFor(by: Player, kind: string)
 end
 
 local function onShipLost(by: Player, target: Model)
-	notifyAll("Enemy dropship shot down")
+	notifyAll("Enemy dropship shot down", "ShipDown")
 	payFor(by, "Dropship")
 	resolve(target)
 end
 
 local function onTankLost(by: Player, at: Vector3, target: Model)
-	notifyAll("Enemy tank destroyed")
+	notifyAll("Enemy tank destroyed", "TankDown")
 	payFor(by, "Tank")
 	resolve(target)
 	RobotSpawner.blast(by, at, DropshipRules.CRUSH / 2, 16) -- its ammunition goes up
+end
+
+local function onCrawlerLost(by: Player, at: Vector3, target: Model)
+	notifyAll("The crawler is down!", "CrawlerDown")
+	payFor(by, "Crawler")
+	resolve(target)
+	for player in runs do
+		pay(player, "Boss", at)
+	end
+	RobotSpawner.blast(by, at, DropshipRules.CRUSH, 40) -- the machines round it go with it
 end
 
 -- Somebody is up, or in a pod on the way down; or the ride home stands next to you with somebody on it, and takes you along (onLeave).
@@ -360,7 +421,7 @@ local function onHit(prey: Model, damage: number, from: Vector3)
 	DownService.knock(player, humanoid, prey.PrimaryPart :: BasePart)
 	for _, other in Players:GetPlayers() do
 		if other ~= player then
-			Net.fireClient(other, "UINotice", `{player.DisplayName} is down! Reach them within {RunRules.REVIVE_WINDOW} seconds.`)
+			Net.fireClient(other, "UINotice", `{player.DisplayName} is down! Reach them within {RunRules.REVIVE_WINDOW} seconds.`, "ManDown")
 		end
 	end
 end
@@ -504,7 +565,7 @@ local function onLeave()
 	end
 	closePickup()
 	for player in runs do
-		Net.fireClient(player, "UINotice", `It left without you. You can call it again in {RunRules.PICKUP_RECALL} seconds.`)
+		Net.fireClient(player, "UINotice", `It left without you. You can call it again in {RunRules.PICKUP_RECALL} seconds.`, "Left")
 	end
 end
 
@@ -532,13 +593,16 @@ local function onCallPickup(player: Player)
 	for down in runs do
 		TrainingService.event(down, "portal")
 	end
-	notifyAll("Follow blue smoke. Board either side.")
+	notifyAll("Follow blue smoke. Board either side.", "Follow")
 end
 
 -- ===== a mission =====
 local function runMission(id: number)
 	local nextShip, nextCircle, nextTank, threat = DropshipRules.FIRST_AT, DropshipRules.CIRCLE_FROM, 0, 1
+	local lastShip, calls = 0, 0
+	local nextGold, boss = LootRules.gold(0, math.random()), RunRules.BOSS_AT
 	local plan = RunRules.plan(math.random(), math.random())
+	local order: number? = nil -- the commander told you to leave: when it says so again
 	while mission == id do
 		local running, waited = Timing.activeWait(STEP, function()
 			return mission ~= id
@@ -546,6 +610,7 @@ local function runMission(id: number)
 		if not running then
 			return
 		end
+		fought += waited
 		DownService.tick(waited, canHelp)
 		TurretService.tick(waited)
 		Guardians.tick(waited)
@@ -573,12 +638,28 @@ local function runMission(id: number)
 			for player in runs do showRun(player) end
 		end
 		if now > threat then
-			notifyAll(`Threat level {now}`)
+			notifyAll(`Threat level {now}`, "Threat")
+			for player in runs do
+				Perks.offer(player, elapsed)
+			end
+		end
+		for player in runs do
+			Perks.tick(player, elapsed)
 		end
 		threat = now
 		state:SetAttribute("Threat", threat)
 		state:SetAttribute("RunTime", math.floor(elapsed))
-		state:SetAttribute("PickupWait", math.ceil(pickupWait()))
+		local wait = pickupWait()
+		state:SetAttribute("PickupWait", math.ceil(wait))
+		if drill or phase() ~= "OnPlanet" or wait > 0 then
+			order = nil
+		elseif not order then
+			order = elapsed + RunRules.REMIND
+			notifyAll("Your ship is ready. Call it in and head for extraction. That's an order!", "Extract")
+		elseif elapsed >= order then
+			order = math.huge -- once is a reminder, twice is nagging
+			notifyAll("Your ship is still waiting. Call it in and get out of there.", "Waiting")
+		end
 
 		local players = 0
 		for _ in squad() do
@@ -588,7 +669,12 @@ local function runMission(id: number)
 			local spot = pickupSpot()
 			offer("Core", PlasmaCore.drop(spot), spot)
 			plan.Core, nextShip = math.huge, math.min(nextShip, elapsed + 3)
-		elseif elapsed >= plan.Assault and eligible("Assault") then
+		elseif elapsed >= boss and eligible("Boss") then
+			boss = math.huge
+			local lane, road = Tanks.road()
+			offer("Boss", Crawler.call(road, GameConfig.coopScale(players).health))
+			notifyAll(`A crawler is coming: {lane}. Shoot what glows!`, "Crawler")
+		elseif elapsed >= plan.Assault and not Crawler.up() and eligible("Assault") then
 			offer("Assault", state)
 			plan.Assault, nextShip = math.huge, math.min(nextShip, elapsed)
 		end
@@ -596,21 +682,35 @@ local function runMission(id: number)
 		local d = RunRules.director(threat, players, surge and not drill)
 		if drill then
 			d.cap, d.every = TrainingRules.cap(drill), TrainingRules.EVERY
+		elseif Crawler.up() then -- it is the show now
+			d.cap = math.ceil(d.cap * 0.6)
+		end
+		if players > 0 and not drill and elapsed >= nextGold and not Crawler.up() then
+			nextGold = LootRules.gold(elapsed, math.random())
+			local road = TankRoads[math.random(#TankRoads)]
+			local runner = { health = d.health * LootRules.GOLD_HEALTH, damage = 0, speed = LootRules.GOLD_SPEED, shooters = 0 }
+			if RobotSpawner.gold({ table.unpack(road.points, 1, #road.points - 1) }, runner, hooks, function()
+				notifyAll("The golden trooper got away.")
+			end) then
+				notifyAll(`Golden trooper on {road.lane}! Get it before it runs off.`, "Gold")
+			end
 		end
 		local function add(at: Vector3, out: Vector3)
 			RobotSpawner.spawn(at, d, math.random() < d.eliteChance, hooks, out)
 		end
-		if players > 0 and elapsed >= nextShip then -- nobody comes any other way; and not for one or two
-			local squad = DropshipRules.squad(d.every, d.cap - RobotSpawner.aliveCount() - Dropships.aboard())
+		local alive = RobotSpawner.aliveCount()
+		local early = not drill and calls > 0 and elapsed < nextShip and DropshipRules.early(elapsed - lastShip, alive, Dropships.aboard(), threat)
+		if players > 0 and (elapsed >= nextShip or early) then -- nobody comes any other way; and not for one or two, unless you are ahead of them
+			local squad = DropshipRules.squad(d.every, d.cap - alive - Dropships.aboard())
 			local circles = not drill and threat >= DropshipRules.CIRCLES and elapsed >= nextCircle
 			local lane: string?, craft: Model? = nil, nil
-			if squad > 0 and squad >= math.min(3, d.cap) then
-				lane, craft = Dropships.call(squad, threat, circles)
+			if squad > 0 and squad >= math.min(if early then 2 else 3, d.cap) then
+				lane, craft = Dropships.call(squad, threat, circles, nil, if calls == 0 then DropshipRules.FIRST_IN else nil)
 			end
 			if lane then
-				if circles or nextShip == DropshipRules.FIRST_AT then -- not every one: they keep coming
-					notifyAll(if circles then `Enemy gunship inbound: {lane}. It will circle us!` else `Enemy dropship inbound: {lane}`)
-				end
+				lastShip = elapsed
+				calls += 1
+				notifyAll(if circles then `Enemy gunship inbound: {lane}. It will circle us!` else string.format(INBOUND[(calls - 1) % #INBOUND + 1], lane), if circles then "Gunship" else "Dropship", if circles then nil else lane)
 				-- Reserve the first armor arrival so a late flight cannot mask the bigger opportunity.
 				local armorAt = (TankRules.FROM - 1) * RunRules.THREAT_STEP
 				if circles and craft and (elapsed + RunRules.EVENTS.Gunship.seconds < armorAt or (elapsed >= armorAt and nextTank > elapsed)) then
@@ -621,12 +721,12 @@ local function runMission(id: number)
 			end
 		end
 		Dropships.tick(waited, add)
-		if players > 0 and not drill and elapsed >= nextTank and Tanks.count() < TankRules.most(threat) then
+		if players > 0 and not drill and elapsed >= nextTank and not Crawler.up() and Tanks.count() < TankRules.most(threat) then
 			nextTank = elapsed + TankRules.AGAIN
 			local lane, tank = Tanks.call(threat, GameConfig.coopScale(players).health)
 			if lane then
 				for player in runs do showRun(player) end
-				notifyAll(`Enemy tank on the road: {lane}`)
+				notifyAll(`Enemy tank on the road: {lane}`, "Tank")
 				if tank then offer("Armor", tank) end
 			end
 		end
@@ -647,6 +747,7 @@ local function onLanded(player: Player)
 		return
 	end
 	runs[player] = RunRules.newRun()
+	Perks.clear(player)
 	player:SetAttribute("SuitArmor", RunRules.SUIT_ARMOR)
 	if not range then
 		TrainingService.event(player, "landed")
@@ -667,7 +768,7 @@ local function onLanded(player: Player)
 		elapsed = 0
 		state:SetAttribute("Phase", "OnPlanet")
 		if not drill and not range then
-			notifyAll("Hold the beachhead. You can call your ride home after 3 minutes.")
+			notifyAll("Hold the beachhead. You can call your ride home after 3 minutes.", "Hold")
 		end
 		task.spawn(runMission, mission)
 	end
@@ -773,6 +874,10 @@ function PhaseService:Start()
 	Dropships.onLost, Dropships.hooks = onShipLost, hooks
 	Tanks.init(hooks)
 	Tanks.onLost = onTankLost
+	Crawler.onLost = onCrawlerLost
+	Crawler.onCore = function(by, at)
+		pay(by, "Core", at)
+	end
 	TurretService.air = Dropships
 	Guardians.targets, Strikes.squad = hooks.targets, squad
 	Ferry.onBoard, Ferry.onLeave, Ferry.onHome = onBoard, onLeave, bringHome
@@ -785,11 +890,21 @@ function PhaseService:Start()
 	end
 	endMission()
 
-	for index, prompt in DropService.doors() do
+	local function isReady(player: Player): boolean
+		return ready[player.UserId] == true
+	end
+	local doors = DropService.doors()
+	task.spawn(function()
+		while true do -- asked, not told: people board, land, die and leave in a dozen places
+			for index, prompt in doors do
+				(prompt.Parent :: Instance):SetAttribute("Holder", DropService.holder(index, isReady))
+			end
+			task.wait(0.25)
+		end
+	end)
+	for index, prompt in doors do
 		prompt.Triggered:Connect(function(player)
-			if DropService.choose(player, index, function(other)
-				return ready[other.UserId] == true
-			end) then
+			if DropService.choose(player, index, isReady) then
 				onDeploy(player)
 			else
 				Net.fireClient(player, "UINotice", "That pod is taken. Board another one.")
@@ -836,6 +951,11 @@ function PhaseService:Start()
 			TurretService.fire(player, model, spot)
 		end
 	end, 3)
+	Net.on("PickPerk", { "number" }, function(player, i)
+		if runs[player] and not paused() then
+			Perks.pick(player, i)
+		end
+	end, 4)
 	Net.on("SetPaused", { "boolean" }, onSetPaused, 6)
 
 	-- Leaving mid-run counts as going down, so quitting never saves a bad run. A server shutdown is nobody's fault: the run is banked.

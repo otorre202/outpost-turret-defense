@@ -106,10 +106,12 @@ function DropActor.board(s: number): Pose
 end
 
 -- ===== out of the hatch and onto the beach =====
+local BRACE: Pose = { Waist = V(-14, 6, 0), Neck = V(5, -10, 0), LeftHip = V(61, 0, 0), RightHip = V(53, 0, 0), LeftKnee = V(-88, 0, 0), RightKnee = V(-84, 0, 0), LeftAnkle = V(27, 0, 0), RightAnkle = V(31, 0, 0) }
 local LOAD: Pose = { Waist = V(-24, 0, 0), Neck = V(10, 0, 0), LeftHip = V(78, 0, 0), RightHip = V(66, 0, 0), LeftKnee = V(-104, 0, 0), RightKnee = V(-98, 0, 0), LeftAnkle = V(26, 0, 0), RightAnkle = V(32, 0, 0) }
 local LEAP: Pose = { Waist = V(-10, 0, 0), Neck = V(6, 0, 0), LeftHip = V(52, 0, 0), RightHip = V(-6, 0, 0), LeftKnee = V(-66, 0, 0), RightKnee = V(-22, 0, 0), RightAnkle = V(-22, 0, 0) }
-local REACH: Pose = { Waist = V(-8, 0, 0), Neck = V(-6, 0, 0), LeftHip = V(34, 0, 0), RightHip = V(12, 0, 0), LeftKnee = V(-30, 0, 0), RightKnee = V(-20, 0, 0), LeftAnkle = V(-8, 0, 0), RightAnkle = V(-10, 0, 0) }
+local REACH: Pose = { Waist = V(-8, 0, 0), Neck = V(-6, 0, 0), LeftHip = V(22, 0, 0), RightHip = V(18, 0, 0), LeftKnee = V(-26, 0, 0), RightKnee = V(-51, 0, 0), LeftAnkle = V(4, 0, 0), RightAnkle = V(31, 0, 0) }
 local CRUSH: Pose = { Waist = V(-30, 0, 0), Neck = V(18, 0, 0), LeftHip = V(88, 0, 0), RightHip = V(72, 0, 0), LeftKnee = V(-104, 0, 0), RightKnee = V(-114, 0, 0), LeftAnkle = V(16, 0, 0), RightAnkle = V(40, 0, 0) }
+local RECOVER: Pose = { Waist = V(-23, -5, 3), Neck = V(17, -14, -2), LeftHip = V(78, 0, 0), RightHip = V(59, 0, 0), LeftKnee = V(-98, 0, 0), RightKnee = V(-96, 0, 0), LeftAnkle = V(20, 0, 0), RightAnkle = V(37, 0, 0) }
 local STAND: Pose = { LeftHip = V(6, 0, 0), RightHip = V(-5, 0, 0), LeftKnee = V(-7, 0, 0), RightKnee = V(-4, 0, 0), LeftAnkle = V(1, 0, 0), RightAnkle = V(9, 0, 0) }
 
 export type Beats = { jump: number, land: number, rise: number, stand: number }
@@ -120,12 +122,12 @@ end
 function DropActor.landing(T: Beats): Clip
 	local sink = DropActor.sink(T)
 	return DropActor.clip({
-		{ T.jump - 0.15, LOAD },
+		{ T.jump - 0.15, BRACE },
 		{ T.jump, LOAD },
 		{ T.jump + (T.land - T.jump) * 0.42, LEAP },
 		{ T.land - 0.02, REACH }, -- the legs go out to meet the ground
 		{ T.land + sink, CRUSH },
-		{ T.rise, CRUSH },
+		{ T.rise, RECOVER },
 		{ T.stand, STAND },
 	}, {
 		{ at = T.land + sink, hz = 2.6, damping = 6, pose = { Waist = V(-8, 0, 0), Neck = V(-14, 0, 0) } },

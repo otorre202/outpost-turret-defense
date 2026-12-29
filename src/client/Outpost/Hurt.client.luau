@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local RunRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("RunRules"))
+local jolt = require(script.Parent:WaitForChild("Jolt"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local player = Players.LocalPlayer
@@ -50,6 +51,11 @@ local hurt = 0
 
 ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Hurt").OnClientEvent:Connect(function(from: Vector3)
 	hurt = 1
+	SoundRecipes.play("Struck")
+	local camera = Workspace.CurrentCamera
+	if camera then
+		jolt(0.5, camera.CFrame.Position)
+	end
 	local pick = marks[1]
 	for _, m in marks do
 		if (m.from - from).Magnitude < 6 then -- the same one again
@@ -73,6 +79,9 @@ local function pulse(): number
 		SoundRecipes.fade(heart, 0.8)
 		heart = nil
 		return 0
+	end
+	if not heart then
+		player:SetAttribute("Vitals", os.clock()) -- the radio warns you (OutpostUI)
 	end
 	local h = heart or SoundRecipes.play("LowHealth", nil, 1, 0.4)
 	heart = h

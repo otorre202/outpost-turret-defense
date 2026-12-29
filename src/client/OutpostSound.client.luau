@@ -9,6 +9,9 @@ local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio"))
 local Domes = require(ReplicatedStorage.Shared:WaitForChild("Domes"))
 local Shots = require(ReplicatedStorage.Shared:WaitForChild("Shots"))
 local impact = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Impact"))
+local SoundRecipes = require(script.Parent.Outpost:WaitForChild("SoundRecipes"))
+local jolt = require(script.Parent.Outpost:WaitForChild("Jolt"))
+local GunSound = require(script.Parent.Outpost:WaitForChild("GunSound"))
 local Shield = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Shield"))
 local clips = ReplicatedStorage:WaitForChild("AgentAudio")
 local player = Players.LocalPlayer
@@ -17,7 +20,15 @@ local tracer = remotes:WaitForChild("TracerShot")
 local ambience = clips:FindFirstChild("OutpostAmbience")
 if ambience then
     ambience.Looped = true
-    GameAudio.play(ambience, {bus = "Environmental"})
+    local beach = GameAudio.play(ambience, {bus = "Environmental", volume = 0})
+    if beach then
+        local function mix()
+            local outside = player:GetAttribute("Aboard") == false and not player:GetAttribute("Dropping") and not player:GetAttribute("Riding")
+            game:GetService("TweenService"):Create(beach, TweenInfo.new(0.85), {Volume = if outside then ambience.Volume * 0.72 else 0}):Play()
+        end
+        for _, key in {"Aboard", "Dropping", "Riding"} do player:GetAttributeChangedSignal(key):Connect(mix) end
+        mix()
+    end
 end
 
 -- The score: a piece for the ship, and four that build on the planet with the threat (MusicRules). GameAudio crossfades them.
@@ -54,9 +65,10 @@ musicOn()
 -- parallel to it.
 local LASER_COLOR = GunneryConfig.PlasmaColor
 local LASER_CORE_COLOR = GunneryConfig.PlasmaCoreColor
-local ENEMY_COLOR, ENEMY_CORE_COLOR = Color3.fromRGB(255, 40, 24), Color3.fromRGB(255, 150, 120)
+local ENEMY_COLOR, ENEMY_CORE_COLOR = Color3.fromRGB(255, 40, 24), Color3.fromRGB(255, 84, 56)
 local BOLT_CONVERGE_DISTANCE = 220
 local TOOL_NAME = "PlasmaMG"
+local CLOSE = 11 -- studs: an enemy bolt that passes this near your head is heard
 
 local function gunMuzzle(shooter: Player?, character: Model?): Attachment?
     -- your own gun is drawn on the camera (GunView), not on your body, unless you look over your shoulder
@@ -67,8 +79,8 @@ local function gunMuzzle(shooter: Player?, character: Model?): Attachment?
 end
 
 
--- heavy: a launcher's round, a slow ball of plasma
-local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ignore: Instance?, enemy: boolean, heavy: boolean?)
+-- heavy: a launcher's round, a slow ball of plasma. enemy: 1 a trooper's, 2 a gunship's
+local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ignore: Instance?, enemy: number?, heavy: boolean?)
     local color, core = if enemy then ENEMY_COLOR else LASER_COLOR, if enemy then ENEMY_CORE_COLOR else LASER_CORE_COLOR
     local bolt = Instance.new("Part")
     bolt.Name = "LaserBolt"
@@ -78,14 +90,19 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
     bolt.CastShadow = false
     bolt.Material = Enum.Material.Neon
     bolt.Color = core
-    bolt.Size = if heavy then Vector3.new(0.95, 0.95, 1.3) else Vector3.new(0.26, 0.26, 1.6)
+    bolt.Size = if heavy then Vector3.new(0.95, 0.95, 1.3) elseif enemy == 2 then Vector3.new(0.75, 0.75, 7) elseif enemy then Vector3.new(0.36, 0.36, 3.2) else Vector3.new(0.26, 0.26, 1.6)
     bolt.CFrame = CFrame.new(origin, origin + velocity)
+    bolt:SetAttribute("NoMotionBlur", true) -- it has a trail
+    if enemy then -- pointed at both ends: close to your eye a box shows its corners
+        local shape = Instance.new("SpecialMesh")
+        shape.MeshType, shape.Parent = Enum.MeshType.Sphere, bolt
+    end
     bolt.Parent = workspace
 
     local light = Instance.new("PointLight")
     light.Color = color
-    light.Range = if heavy then 22 else 10
-    light.Brightness = if enemy then 1.2 else 3 -- theirs end in your face
+    light.Range = if heavy then 22 elseif enemy == 2 then 20 elseif enemy then 14 else 10
+    light.Brightness = if enemy == 2 then 2.4 elseif enemy then 1.6 else 3 -- theirs end in your face
     light.Parent = bolt
 
     local a0 = Instance.new("Attachment"); a0.Position = Vector3.new(0, 0, 0.7); a0.Parent = bolt
@@ -96,7 +113,12 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
     trail.Color = ColorSequence.new(core, color)
     trail.LightEmission = 1
     trail.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1)})
-    trail.Lifetime = if heavy then 0.5 else 0.18
+    trail.Lifetime = if heavy then 0.5 elseif enemy == 2 then 0.3 elseif enemy then 0.2 else 0.18
+    if enemy then -- a burning streak behind it, from every side
+        local wide = if enemy == 2 then 0.6 else 0.24
+        trail.FaceCamera, trail.WidthScale = true, NumberSequence.new(1, 0)
+        a0.Position, a1.Position = Vector3.new(0, wide, 0), Vector3.new(0, -wide, 0)
+    end
     if heavy then trail.FaceCamera, trail.WidthScale = true, NumberSequence.new(1, 0) a0.Position, a1.Position = Vector3.new(0, 0.42, 0.4), Vector3.new(0, -0.42, 0.4) end
     trail.Parent = bolt
 
@@ -104,6 +126,7 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
     local pos = origin
     local vel = velocity
     local elapsed = 0
+    local heard = not enemy
     local conn
     conn = RunService.Heartbeat:Connect(function(dt)
         elapsed += dt
@@ -116,6 +139,16 @@ local function fireBolt(origin: Vector3, velocity: Vector3, gravity: number, ign
         if shieldAt and generator then
             stopPos = shieldAt
             Shield.flash(shieldAt, Domes.middle(generator))
+        end
+        if not heard then
+            local eye = workspace.CurrentCamera.CFrame.Position
+            local way = stopPos - pos
+            local along = (eye - pos):Dot(way) / math.max(way:Dot(way), 1e-6)
+            if along >= 0 and along < 1 and (pos + way * along - eye).Magnitude < CLOSE then -- along 1: it stopped in you, that has its own
+                heard = true
+                SoundRecipes.play("NearMiss", pos + way * along, if enemy == 2 then 1.5 else 1)
+                jolt(if enemy == 2 then 0.4 else 0.2, eye) -- you feel it go by
+            end
         end
         if (stopPos - pos).Magnitude > 0.05 then
             bolt.CFrame = CFrame.new(pos, stopPos)
@@ -139,12 +172,13 @@ tracer.OnClientEvent:Connect(function(shooter, origin, velocity, gravity, id)
     if typeof(origin) ~= "Vector3" or typeof(velocity) ~= "Vector3" then return end
     local isPlayer = typeof(shooter) == "Instance" and shooter:IsA("Player")
     local body = if isPlayer then shooter.Character else shooter -- a turret's shot comes from the turret's Model, and starts at its muzzle already
-    local enemy = not isPlayer and body ~= nil and body.Parent ~= nil and (body.Parent.Name == "ActiveRobots" or body.Parent.Name == "EnemyAir")
+    local from = if not isPlayer and body ~= nil and body.Parent ~= nil then body.Parent.Name else nil
+    local enemy = if from == "EnemyAir" then 2 elseif from == "ActiveRobots" then 1 else nil
     local ours = not isPlayer and body ~= nil and body.Parent ~= nil and body.Parent.Name == "FriendlyAir" -- a Guardian
     local muzzle = if isPlayer then gunMuzzle(shooter, body) elseif enemy or ours then body:FindFirstChild("Muzzle", true) else nil
-    local shot = clips:FindFirstChild("TurretShot")
     local gun = if type(id) == "string" then Arsenal.GUNS[id] else nil
-    if shot then GameAudio.play(shot, {pitch = gun and gun.voice, at = (muzzle and muzzle.Parent) or (not isPlayer and body and body.PrimaryPart) or nil, cooldown = 0.05}) end
+    if shooter ~= player then GunSound.theirs(gun, enemy ~= nil, (muzzle and muzzle.Parent) or (body and body.PrimaryPart) or nil, enemy == 2) end -- your own: GunClient
+    if enemy == 2 and muzzle then SoundRecipes.play("ShipGun", muzzle.WorldPosition) end
     if muzzle and velocity.Magnitude > 0 then
         local from = muzzle.WorldPosition
         local target = origin + velocity.Unit * BOLT_CONVERGE_DISTANCE

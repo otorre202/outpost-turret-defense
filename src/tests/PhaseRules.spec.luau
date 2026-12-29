@@ -21,5 +21,13 @@ return function(Shared: any)
 				t.eq(R.deploy(phase, true), "wait")
 			end
 		end,
+		["a pod is shut when somebody else has it, or when pressing it would only be refused"] = function(t)
+			t.eq(R.shut("Ship", false, nil, 1), nil)
+			t.eq(R.shut("Ship", false, 1, 1), nil)
+			t.eq(R.shut("Ship", false, 2, 1), "TAKEN")
+			t.eq(R.shut("OnPlanet", false, nil, 1), nil)
+			t.eq(R.shut("OnPlanet", true, nil, 1), "SQUAD STILL OUT")
+			t.eq(R.shut("Deploying", false, nil, 1), "LAUNCHING")
+		end,
 	}
 end

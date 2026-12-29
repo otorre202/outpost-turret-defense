@@ -18,6 +18,7 @@ local Crew = require(Rules:WaitForChild("Crew"))
 local DropActor = require(Rules:WaitForChild("DropActor"))
 local Loader = require(Rules:WaitForChild("Loader"))
 local Dummy = require(script.Parent:WaitForChild("Dummy"))
+local CinematicAssets = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("CinematicAssets"))
 local PlanetLayers = require(script.Parent:WaitForChild("PlanetLayers"))
 local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
 local ArmoryHall = require(script.Parent:WaitForChild("ArmoryHall"))
@@ -25,6 +26,22 @@ local TurretBay = require(script.Parent:WaitForChild("TurretBay"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio")) :: any
 local player = Players.LocalPlayer
+local function roomSound(name: string, at: Instance | Vector3)
+	if player:GetAttribute("Aboard") and not player:GetAttribute("Dropping") then
+		SoundRecipes.play(name, at)
+	end
+end
+-- She hums around you for as long as you are aboard.
+local hum: SoundRecipes.Handle? = nil
+local function around()
+	local here = player:GetAttribute("Aboard") == true and not player:GetAttribute("Dropping")
+	if here and not hum then
+		hum = SoundRecipes.play("ShipRoom", nil, 1, 2)
+	elseif not here and hum then
+		SoundRecipes.fade(hum, 1)
+		hum = nil
+	end
+end
 local V = Vector3.new
 local CYAN, AMBER = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60)
 local INK = Color3.fromRGB(6, 20, 28)
@@ -80,7 +97,7 @@ local function rack()
 end
 
 -- ===== crew =====
-type Hand = { root: BasePart, joints: { [string]: Motor6D }, look: number }
+type Hand = { root: BasePart, joints: { [string]: AnimationConstraint }, look: number }
 local function hand(vest: Color3, pack: boolean): Hand?
 	local d = Dummy.new(room, pack)
 	if not d then
@@ -134,7 +151,7 @@ local function crew()
 		if on ~= burning then
 			burning = on
 			if on and weld then
-				SoundRecipes.play("Weld", weld)
+				roomSound("Weld", weld)
 			end
 		end
 		if sparks then
@@ -256,7 +273,7 @@ local function loader()
 		local standing = s.inHand == nil or s.held < 0.02
 		if standing and not stood then
 			thud.CFrame = O * CFrame.new(Loader.SPOTS[s.spot])
-			SoundRecipes.play("BoxDown", thud)
+			roomSound("BoxDown", thud)
 		end
 		stood = standing
 		pose(man, floor, p, if s.bend > 0 then 0 else 0.4, dt)
@@ -470,7 +487,32 @@ local function hologram()
 end
 
 -- ===== beacons, steam, dust, and the war outside =====
+-- Keep the original stars visible until the new texture is available locally.
+local function windowSky()
+	local backdrop = (ship :: Model):FindFirstChild("Backdrop")
+	if not backdrop then return end
+	for _, panel in backdrop:GetChildren() do
+		local stars = panel:FindFirstChildOfClass("SurfaceGui")
+		if panel.Name ~= "Space" or not stars then continue end
+		local galaxy = Instance.new("ImageLabel")
+		galaxy.Name, galaxy.Size, galaxy.BackgroundTransparency = "TidelineGalaxy", UDim2.fromScale(1, 1), 1
+		galaxy.Image, galaxy.ZIndex = CinematicAssets.windowSky, 2
+		galaxy.Parent = stars
+		local function ready()
+			if not galaxy.IsLoaded then return end
+			stars.PixelsPerStud = if ShipLight.lowQuality() then 4 else 8
+			for _, dot in stars:GetChildren() do
+				if dot:IsA("Frame") then dot.Visible = false end
+			end
+		end
+		galaxy:GetPropertyChangedSignal("IsLoaded"):Connect(ready)
+		ready()
+		break
+	end
+end
+
 local function machinery()
+	windowSky()
 	local beacons = {}
 	for index = 1, 4 do
 		local turn, s = Plan.pod(index)
@@ -516,23 +558,27 @@ local function machinery()
 		end)
 	end
 
+	for _, name in { "Aboard", "Dropping" } do
+		player:GetAttributeChangedSignal(name):Connect(around)
+	end
+	around()
 	local nextVent, nextClank = 5, 9
 	table.insert(steps, function(t)
 		for _, b in beacons do
 			b[1].CFrame = b[3] * CFrame.Angles(0, t * 2.6 * b[2], 0) * CFrame.Angles(math.rad(-22), 0, 0)
 		end
 		if t > nextVent then
-			nextVent = t + rng:NextNumber(6, 12)
+			nextVent = t + rng:NextNumber(4, 9)
 			local e = vents[rng:NextInteger(1, #vents)]
 			e.Rate = 34
 			task.delay(1.1, function()
 				e.Rate = 0
 			end)
-			SoundRecipes.play("ShipSteam", e.Parent)
+			roomSound("ShipSteam", e.Parent)
 		end
 		if t > nextClank then
-			nextClank = t + rng:NextNumber(8, 18)
-			SoundRecipes.play("ShipClank", (O * CFrame.new(rng:NextNumber(-26, 26), 14, 36)).Position)
+			nextClank = t + rng:NextNumber(5, 12)
+			roomSound("ShipClank", (O * CFrame.new(rng:NextNumber(-26, 26), 14, 36)).Position)
 		end
 	end)
 end
@@ -628,6 +674,7 @@ local function energy()
 	table.insert(steps, function(t)
 		for i, f in fields do
 			f.Transparency = 0.1 + 0.25 * math.sin(t * 1.7 + i)
+			f.Color = if ship and ship:GetAttribute("Shut" .. i) then Color3.fromRGB(255, 58, 44) else CYAN -- BayDressing says which
 		end
 		for _, r in runway do
 			local lit = 1 - math.clamp((t * 9 - r[2]) % 15 / 5, 0, 1)
@@ -785,11 +832,13 @@ local bed: AudioPlayer? = nil
 local clock = 0
 RunService.PreSimulation:Connect(function(dt)
 	local here = (ship :: Model).Parent ~= nil
-	local aboard = here and player:GetAttribute("Aboard") == true
+	local aboard = here and player:GetAttribute("Aboard") == true and not player:GetAttribute("Dropping")
 	if aboard and not bed then
 		bed = GameAudio.play(hum, { bus = "Environmental" })
 	elseif not aboard and bed then
-		bed:Destroy()
+		local fading = bed
+		game:GetService("TweenService"):Create(fading, TweenInfo.new(0.6), { Volume = 0 }):Play()
+		task.delay(0.65, fading.Destroy, fading)
 		bed = nil
 	end
 	if here then

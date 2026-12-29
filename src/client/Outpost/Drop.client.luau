@@ -6,7 +6,7 @@
 
 	SHOT LIST (full drop: 22.5 s real, story starts at -6.5; short drop: 3 s, the ground shots compressed).
 	The part inside the ship is Shared/Rules/DropRide (shots, the slide) and PodRide (the real room). The space half (EXIT, PASS, ENTRY) is one staged place: path and cameras in Shared/Rules/DropFilm, the set in DropSet.
-	Seen from outside, the soldier is hidden from the hatch shutting until the boots shot (user, 2026-12-20); LOCK is inside with him.
+	Seen from outside, the soldier is hidden from the hatch shutting until the leap (user, 2026-12-20); LOCK is inside with him.
 	HOW IT RUNS (2026-12-22): CineTimeline owns the state, the one-off beats and the cleanup; FxTail drives every
 	flame, light and glow along an envelope, so nothing is ever switched off; CineCamera owns the camera; DropActor moves the soldier.
 	| story s      | shot          | lens / focus                              | idea                                       |
@@ -20,11 +20,12 @@
 	| 0 - 2.4      | EXIT          | 16 -> 32 mm, under the bow                | the whole ship overhead, the pod drops out, the tilt finds the planet |
 	| 2.4 - 4.6    | PASS          | 24 -> 45 mm, fixed beside the path   | it tears past the lens and dwindles toward the light |
 	| 4.6 - 7.2    | ENTRY         | 27 -> 31 mm, close alongside, pushing in  | thin air streaks by, the shield lights up; WHITE FLASH |
-	| 7.2 - 9.8    | BEACH         | 32 -> 23 mm at a soldier's eye height  | looking up as it burns in, tilting down with it to the surf line |
-	| 9.8 - 10.25  | SLAM (0.35x)  | 44 -> 32 mm low, punch-in                       | flash, shockwave, dirt hangs in the air    |
+	| 7.2 - 7.98   | CLOUD         | 22 -> 27 mm tracking                       | second cloud hides the cut to shore |
+	| 7.98 - 9.8   | BEACH         | 32 -> 23 mm at a soldier's eye height  | looking up as it burns in, tilting down with it to the surf line |
+	| 9.8 - 10.25  | SLAM (0.35x)  | 35 -> 30 mm low, punch-in                       | flash, shockwave, dirt hangs in the air    |
 	| 10.25 - 11.4 | HATCH         | 35 mm three-quarters, focus on the hatch  | steam, then the canopy eject (0.5x)        |
-	| 11.4 - 12.3  | BOOTS         | 43 mm at ground level, shallow focus      | he drops into frame: only his boots        |
-	| 12.3 - 14.8  | HERO          | focus pulls boots -> face, 43 -> 41 mm    | camera cranes up as he aims at the enemy   |
+	| 11.4 - 12.3  | LEAP          | 30 mm beside the hatch                    | brace, push off, plant and compress        |
+	| 12.3 - 14.8  | HERO          | focus rises to the visor, 30 -> 40 mm    | camera cranes up as he aims at the enemy   |
 	Look: Shared/Rules/CinematicGrade (per-shot grade, flash curve). Assets: Shared/Config/CinematicAssets
 	(sky, planet mesh, flipbooks, optional entry clip, gun-raise animation); empty = the built-in fallback.
 	Others' drops and supply capsules: fall, slam and eject at their spot, no camera. ]]
@@ -49,6 +50,8 @@ local groundHit = require(script.Parent:WaitForChild("Landing"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
 local HeldGun = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HeldGun"))
+local Looks = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Looks"))
+local UnlockRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("UnlockRules"))
 local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local Dressing = require(script.Parent:WaitForChild("BayDressing"))
 local PodRide = require(script.Parent:WaitForChild("PodRide"))
@@ -97,6 +100,40 @@ local function smooth(x: number): number
 	x = clamp01(x)
 	return x * x * (3 - 2 * x)
 end
+-- Two banks at different depths sweep past the tracking camera. Story time
+-- keeps their movement in sync with the pod even on a slow frame or a skip.
+local function cloudPass(frame: Frame, low: boolean, calm: boolean): (number, number) -> ()
+	local wisps: { ImageLabel } = {}
+	for i = 1, if low then 5 else 10 do
+		local w = Instance.new("ImageLabel")
+		w.Name, w.Image, w.BackgroundTransparency = "Condensation", SMOKE_TEX, 1
+		w.AnchorPoint, w.Visible = Vector2.new(0.5, 0.5), false
+		w.Rotation = (i * 71) % 360
+		w.ImageColor3 = if i % 3 == 0 then Color3.fromRGB(255, 225, 193) else Color3.fromRGB(188, 211, 232)
+		w.Parent, wisps[i] = frame, w
+	end
+	local active = false
+	return function(t, density)
+		if density <= 0 then
+			if active then
+				for _, w in wisps do w.Visible = false end
+				active = false
+			end
+			return
+		end
+		active = true
+		for i, w in wisps do
+			local side = if i % 2 == 0 then 1 else -1
+			local z = (t * (if calm then 0.65 else 1.45 + 0.27 * (i % 4)) + i * 0.38197) % 1
+			local size = 0.36 + z * z * 1.45
+			w.Size = UDim2.fromScale(size, size * 1.18)
+			w.Position = UDim2.fromScale(0.5 + side * (0.08 + z * 0.44), 1.15 - 1.6 * z)
+			w.ImageTransparency = 1 - density * math.sin(math.pi * z) ^ 2 * 0.84
+			w.Visible = true
+		end
+	end
+end
+
 local function emitter(list: { ParticleEmitter }, parent: Instance, props: { [string]: any }): ParticleEmitter
 	local e = Instance.new("ParticleEmitter")
 	local glow = (props.LightEmission or 0) > 0
@@ -246,6 +283,7 @@ local function giveGun(avatar: Model): (Motor6D?, CFrame?)
 	g.C0 = aimC0
 	gun.Parent = avatar
 	HeldGun.dress(gun, (player:GetAttribute("Primary") :: string?) or Arsenal.START.Primary)
+	Looks.gun(gun, UnlockRules.worn(player, "Gun"))
 	return g, aimC0
 end
 
@@ -762,14 +800,16 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		table.insert(sounds, h)
 		return h
 	end
+	local wind: SoundRecipes.Handle? = nil
 	local bed: SoundRecipes.Handle? = nil
 	local roar: SoundRecipes.Handle? = nil
 	local hatchVel = front * 10 + up * 26 - right * 8 -- up and to the left: lands ~12 studs out, inside the eject framing
-	local hatchSpin = 0
+	local hatchFlight = 0
 	local hatchCF: CFrame? = nil
 	local hatchRest = false
 	local doorStart = CFrame.identity
 	local reduced = GuiService.ReducedMotionEnabled
+	local vapor = if flash and kind == "full" then cloudPass(flash, dim, reduced) else nil
 
 	-- Speed never drops to zero before contact: the fall keeps accelerating (600 -> 160 studs,
 	-- ~220 studs/s at the end), the burn brakes it hard, and it still hits at ~60 studs/s.
@@ -824,12 +864,16 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	local sill = (landCF * CFrame.new(0, 3.66, -3.4)).Position + up * 1.85 -- crouched, loaded to jump
 	local landing: DropActor.Clip? = if own then DropActor.landing(T) else nil
 	local touch = if landing then DropActor.reach(landing(T.land)) else 0
+	local reveal = math.max(T.cut, T.jump - 0.15)
 	local function avatarAt(s: number): CFrame
 		if s < T.land then -- the jump: an arc out of the hatch, falling fast at the end
 			local u = clamp01((s - T.jump) / (T.land - T.jump))
-			return CFrame.new(sill:Lerp(landPos + up * touch, u) + up * math.sin(math.pi * u) * 1.5) * face
+			local brace = 1 - Cine.smooth(reveal, T.jump, s)
+			local launch = sill + up * (0.23 * brace) - front * (0.36 * brace)
+			-- A short push off the sill and a constant-gravity arc into the lead foot.
+			return CFrame.new(launch:Lerp(landPos + up * touch - front * 0.28, u) + up * (2.8 * u * (1 - u))) * face
 		end
-		return CFrame.new(landPos + up * DropActor.reach((landing :: DropActor.Clip)(s))) * -- his legs carry him, so the boots stay on the sand
+		return CFrame.new(landPos - front * (0.28 * (1 - clamp01((s - T.land) / DropActor.sink(T))) ^ 2) + up * DropActor.reach((landing :: DropActor.Clip)(s))) * -- his legs carry him, so the boots stay on the sand
 			 face:Lerp(aimFace, Cine.smooth(T.rise, T.stand, s))
 	end
 
@@ -843,6 +887,22 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			bed = sfx("SpaceBed", nil, nil, 1.2)
 		end)
 		if ride then
+			-- Match the boot plants to the bob minima in DropActor.board.
+			local board = DropActor.BOARD
+			for i = 1, 4 do
+				timeline.at(board.start + i / 3.6, function()
+					sfx(if i % 2 == 0 then "DeckR" else "DeckL", nil, 0.9)
+					if i % 2 == 1 then sfx("Webbing", nil, 0.65) end
+				end)
+			end
+			timeline.at(board.plant, function()
+				sfx("DeckL", nil, 1.25)
+				sfx("Pack")
+			end)
+			timeline.at(board.sat, function()
+				sfx("Brace")
+				sfx("Sling")
+			end)
 			timeline.at(D.slam, function()
 				sfx("HatchSeal")
 				shake(0.07, 0.4)
@@ -873,6 +933,20 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end)
 		timeline.at(DropFilm.PASS_AT + 0.05, function()
 			shake(0.45, 0.8)
+		end)
+		-- The first rush peaks as we enter the bank, the second as the lens clears.
+		timeline.at(T.reentry - 0.23, function()
+			wind = sfx("CloudRush", nil, 1, 0.21)
+			local pressure = (wind :: SoundRecipes.Handle).players[1]
+			if pressure then
+				TweenService:Create(pressure, TweenInfo.new(1.05), { PlaybackSpeed = 1.23 }):Play()
+			end
+		end)
+		timeline.at(T.reentry + 0.54, function()
+			sfx("CloudBreak")
+		end)
+		timeline.at(T.braking + 0.04, function()
+			SoundRecipes.fade(wind, 0.34)
 		end)
 		timeline.at(T.reentry - 0.1, function()
 			SoundRecipes.fade(bed, 1.4) -- rolls on under the white flash and into the sky
@@ -905,7 +979,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			table.insert(emitters, e)
 		end)
 		throwDebris()
-		shake(1.5, 1.3)
+		shake(0.92, 0.58)
 	end)
 	timeline.at(T.impact, function()
 		for _, r in rocks do
@@ -935,9 +1009,21 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 	end)
 	timeline.at(T.eject, function()
 		doorStart = hatch:GetPivot()
+		local height = math.max(0, doorStart.Position.Y - ground.Y - 0.4)
+		hatchFlight = (26 + math.sqrt(26 ^ 2 + 140 * height)) / 70
 		hatchCF = doorStart
 	end, true)
 	if own then
+		timeline.at(reveal, function()
+			sfx("Brace")
+		end)
+		timeline.at(T.jump, function()
+			sfx("DeckL", nil, 1.35)
+			sfx("Webbing")
+		end)
+		timeline.at(T.rise, function()
+			sfx("Pack")
+		end)
 		timeline.at(T.land, function()
 			sfx("BootsLand")
 			shake(0.05, 0.35)
@@ -946,6 +1032,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			end
 		end)
 		timeline.at(T.draw, function()
+			sfx("Sling")
 			sfx("GunReady")
 		end)
 	end
@@ -969,7 +1056,12 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		-- capsule: the thicker the air, the more it shudders; the hit rocks it and it settles
 		local h = capsuleHeight(s)
 		local air = 0.02 * Cine.smooth(lit, lit + grow, s) * (1 - Cine.smooth(T.impact - 0.1, T.impact, s))
-		local rock = math.rad(1.6) * Cine.ring(s - T.impact, 2, 6)
+		local cloudTime = s - T.reentry
+		local cloud = if kind == "full" then Cine.smooth(-0.26, 0.06, cloudTime) * (1 - Cine.smooth(0.86, 1.32, cloudTime)) else 0
+		local veil = cloud * (0.28 + 0.67 * Cine.smooth(0.46, 0.76, cloudTime))
+		local gust = cloud * (0.65 + 0.35 * math.sin(cloudTime * 16))
+		air += gust * 0.034
+		local rock = math.rad(2.3) * Cine.ring(s - T.impact, 2.7, 8)
 		local wobble = CFrame.Angles(math.sin(s * 9 + vary.phase) * air + rock, 0, math.cos(s * 7 + vary.phase) * air - rock * 0.6)
 		local staged = set ~= nil and s < T.reentry
 		capsule:PivotTo(if staged or s >= T.fallFrom or kind ~= "full" then podCF(s) * wobble else landCF + up * 2000)
@@ -1002,20 +1094,17 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		smokeTrail.Enabled = not staged and s >= math.max(T.reentry, lit + 0.1) -- it stays on: a landed pod lays no more of it, and what hangs there thins out
 		-- the beach lights up as it comes in, before the hit
 		slamLight.Brightness = if s >= T.impact then 2 * (1 - clamp01((s - T.impact) / 0.6)) elseif kind == "full" and not staged then 1.6 * clamp01(1 - h / 170) ^ 2 else 0
-		rim.Brightness = if s >= T.cut then 1.4 * smooth((s - T.cut) / 0.6) else 0
+		rim.Brightness = if s >= T.cut then 1.8 * smooth((s - T.cut) / 0.46) else 0
 		timeline.step(s)
 		-- hatch flight and debris: ballistic in story time, so slow motion slows them too
 		if hatchCF and not hatchRest then
-			hatchVel -= up * 70 * ds
-			hatchSpin += ds * 9
-			local pos = (hatchCF :: CFrame).Position + hatchVel * ds
-			if pos.Y <= ground.Y + 0.4 and hatchVel.Y < 0 then
-				pos = Vector3.new(pos.X, ground.Y + 0.4, pos.Z)
-				hatchRest = true
-				hatchCF = CFrame.lookAt(pos, pos + up) -- lies face up
-			else
-				hatchCF = CFrame.new(pos) * (doorStart - doorStart.Position) * CFrame.Angles(-hatchSpin, 0, 0)
-			end
+			-- Evaluate from release, so a slow frame never shifts the hatch into the exit path.
+			local age = math.clamp(s - T.eject, 0, hatchFlight)
+			local pos = doorStart.Position + hatchVel * age - up * (35 * age ^ 2)
+			local spin = doorStart.Rotation * CFrame.Angles(-age * 9, 0, 0)
+			local flat = CFrame.lookAt(Vector3.zero, up, front)
+			hatchCF = CFrame.new(pos) * spin:Lerp(flat, Cine.smooth(hatchFlight - 0.16, hatchFlight, age))
+			hatchRest = age >= hatchFlight
 		end
 		if hatchCF then
 			hatch:PivotTo(hatchCF :: CFrame)
@@ -1033,7 +1122,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 		end
 		-- avatar copy and gun
 		if avatar then
-			local seen = s >= T.jump or (indoors and s < DropRide.T.drop)
+			local seen = s >= reveal or (indoors and s < DropRide.T.drop)
 			if seen ~= avatarSeen then
 				avatarSeen = seen
 				for _, d in (avatar :: Model):GetDescendants() do
@@ -1062,7 +1151,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 					currentPose[name] = if d then CFrame.Angles(math.rad(d.X), math.rad(d.Y), math.rad(d.Z)) else CFrame.identity
 				end
 			end
-			if s >= T.jump and not gunOn and gunJoint then
+			if s >= reveal and not gunOn and gunJoint then
 				gunOn = true
 				if gunModel then
 					for _, p in (gunModel :: Instance):GetDescendants() do
@@ -1089,11 +1178,16 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				local x = clamp01((s - T.draw) / math.max(0.01, T.ready - T.draw))
 				holdW = 0.55 + 0.45 * smooth(math.min(1, x * 1.25))
 				drawPose, elbowOpening = GunRig.drawC0(aimC0, x)
+				-- Counter the chest pitch while the knees fold so the muzzle clears the sand.
+				local carry = Cine.smooth(T.jump, T.land, s) * (1 - Cine.smooth(T.rise, T.stand, s))
+				if carry > 0 then
+					drawPose = CFrame.new(0, 0.19 * carry, 0) * CFrame.Angles(0.42 * carry, 0, 0) * drawPose
+				end
 				-- Hands follow the grip through compression, rebound, then the deliberate raise.
 				if s >= T.land and s < T.draw then
 					local age = (s - T.land) / (T.draw - T.land)
 					local load = math.sin(2 * math.pi * age) * (1 - age) ^ 3
-					drawPose = CFrame.new(0, -0.24 * load, 0.08 * load) * CFrame.Angles(-0.14 * load, 0, 0.04 * load) * drawPose
+					drawPose = CFrame.new(0, -0.11 * load, 0.08 * load) * CFrame.Angles(-0.07 * load, 0, 0.04 * load) * drawPose
 					elbowOpening += 0.12 * load
 				end
 				if s > T.ready then
@@ -1134,20 +1228,30 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				local cf = set.stage * shot.cf
 				id, pos, look, mm, hand, basis = shot.id, cf.Position, p, shot.mm, shot.hand, cf.Rotation
 				rough = id == "entry" -- grows with the heat: DropFilm
+			elseif kind == "full" and cloudTime < 0.78 then
+				-- Ride just off the heat shield. Pull away as the second cloud hides the cut.
+				id, rough = "cloud", true
+				local u = smooth(cloudTime / 0.78)
+				local drift = if reduced then 0 else gust
+				pos = p + right * (22 + 10 * u) - front * (10 - 15 * u) + up * (3 - 11 * u)
+				look = p + up * (6.3 - 0.6 * u + drift * 0.24 * math.sin(25 * cloudTime))
+				mm, hand = 22 + 5 * u, 0.28 + 1.2 * gust
+				basis = CFrame.lookAt(pos, look).Rotation * CFrame.Angles(0, 0, math.rad(drift * (3.5 * math.sin(8 * cloudTime) + 0.9 * math.sin(34 * cloudTime))))
 			elseif s < T.impact then
 				-- Track the real position through the turn, leading down toward the horizon.
 				id = "herowide"
 				pos = BEACH_CAM(spot)
 				local angle, lens = DropFilm.beachLens(h)
 				local flat = (p - pos) * Vector3.new(1, 0, 1)
-				look, mm, hand = pos + flat + up * (flat.Magnitude * math.tan(angle)), lens, 0.26
+				look, mm, hand = pos + flat + up * (flat.Magnitude * math.tan(angle)), lens, 0.19 + 0.75 * gust
+				rough = cloud > 0
 			elseif s < T.impact + T.slam then
-				-- 6 SLAM, 44 to 32 mm low: punched in, easing back through the slow motion
+				-- 6 SLAM, 35 to 30 mm low: punched in, easing back through the slow motion
 				id = "slam"
 				local u = (s - T.impact) / T.slam
 				pos = (ground + front * 18 + right * 14 + up * 0.9):Lerp(ground + front * 16 + right * 12.5 + up * 1, u)
-				look = ground + up * 4.5
-				mm, focus, dof, hand = 32 + 12 * (1 - smooth(u)), ground + up * 4, { 8, 0.3, 0.5 }, 0.5 * (1 - u) ^ 2
+				look = ground + up * (5.1 - (if reduced then 0 else 0.55 * Cine.ring(s - T.impact, 4, 9)))
+				mm, focus, dof, hand = 30 + 5 * (1 - smooth(u)), ground + up * 4, { 8, 0.3, 0.5 }, 0.5 * (1 - u) ^ 2
 				rough = true
 			elseif s < T.cut then
 				-- 7 HATCH, 35 mm three-quarters: focus on the hatch, the steam in front soft; slow push, then the eject
@@ -1156,16 +1260,15 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				pos = (ground + right * 12 + front * 15 + up * 5):Lerp(ground + right * 10.5 + front * 13 + up * 5.3, u)
 				look, mm, focus, dof, hand = doorRest, 35, doorRest, { 4, 0.35, 0.55 }, 0.15
 			else
-				-- 8 BOOTS -> 9 HERO, 43 to 41 mm: starts at boot height 7 studs out (only boots and shins in frame),
-				-- focus pulls from the boots to the face as the camera cranes up to chest height and back,
-				-- so the raised weapon reads level, not aimed at the sky; a slow push into the final frame
+				-- Follow the whole jump from the hatch side, then close in as the rifle rises.
 				id = "hero"
-				local u = smooth((s - T.rise) / math.max(0.01, T.ready + 0.3 - T.rise))
-				local push = smooth((s - T.ready) / math.max(0.01, T.finish - T.ready))
-				local dist = 7 + 4 * u - 1.2 * push
-				pos = landPos + front * dist + right * (1.2 + 4.1 * u) + up * (0.48 + 3.1 * u)
-				look = landPos + up * (0.76 + 3.13 * u)
-				mm, focus, dof, hand, lag = 43 - 2 * u, landPos + up * (0.3 + 4.1 * u), { 1 + 1.5 * u, 0.55, 0 }, 0.1, 12
+				local travel = Cine.smooth(reveal, T.land + 0.11, s)
+				local u = Cine.smooth(T.land + 0.12, T.ready, s)
+				local push = Cine.smooth(T.stand, T.finish, s)
+				local target = landPos - front * (2.6 * (1 - travel))
+				pos = landPos + front * (10.8 - 2.1 * push) + right * (9 - 3.7 * u) + up * (2.5 - 1.2 * travel + 2.3 * u)
+				look = target + up * (4.1 - 2.05 * travel + 1.82 * u)
+				mm, focus, dof, hand, lag = 30 + 10 * u, target + up * (3.8 - 1.4 * travel + 1.85 * u), { 2.6, 0.32, 0.08 }, 0.09, 19
 			end
 			if id == "slam" or id == "hatch" or id == "hero" then
 				-- Leave headroom for handheld shake on uneven landing sites.
@@ -1202,6 +1305,8 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				-- Cold planetary bounce on the ship's underside, falling off as the pod leaves it.
 				local bounce = Color3.fromRGB(138, 157, 181):Lerp(Color3.fromRGB(60, 72, 92), smooth((s - 0.6) / 1.5))
 				Lighting.Ambient, Lighting.OutdoorAmbient = bounce, bounce
+			elseif id == "hero" then
+				Lighting.Ambient = Lighting.Ambient:Lerp(Color3.fromRGB(150, 162, 177), 0.34)
 			elseif id == "pass" then
 				-- Earthlight on the rear cap as the silhouette crosses the dark hemisphere.
 				local bounce = Color3.fromRGB(60, 68, 84):Lerp(Color3.fromRGB(98, 115, 142), smooth((s - 2.9) / 1.2))
@@ -1221,7 +1326,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 				Lighting.GeographicLatitude = if sun then sun.latitude else baseLatitude
 			end
 			if spaceSky then -- the space sky stands in for the map's sky during the space shots
-				local want = g.clock == "night"
+				local want = g.clock == "night" or id == "chase" or id == "mouth" -- up already in the tube: its pictures take half a second to come
 				if want and spaceSky.Parent ~= Lighting then
 					if mapSky then
 						mapSky.Parent = nil
@@ -1234,17 +1339,21 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 					end
 				end
 			end
-			Lighting.ExposureCompensation = baseExposure + g.exposure
+			Lighting.ExposureCompensation = baseExposure + g.exposure - 0.32 * veil + 0.15 * cloud * Cine.smooth(0.8, 1.1, cloudTime)
 			local cc = grade[1] :: ColorCorrectionEffect?
 			if cc then
-				cc.Brightness, cc.Contrast, cc.Saturation, cc.TintColor = g.brightness, g.contrast, g.saturation, g.tint
+				cc.Brightness, cc.Contrast, cc.Saturation, cc.TintColor = g.brightness + 0.045 * veil, g.contrast - 0.24 * veil, g.saturation - 0.28 * veil, g.tint:Lerp(Color3.fromRGB(255, 232, 200), veil)
 			end
 			if flash then -- the white-flash cut from the entry to the live landing, then the pop of the hit
 				local white = if kind == "full" then CinematicGrade.flash(s, T.reentry) else 0
 				if s >= T.impact then
-					white = (if reduced then 0.12 else 0.42) * (1 - clamp01((s - T.impact) / 0.16)) ^ 2
+					white = (if reduced then 0.06 else 0.18) * (1 - clamp01((s - T.impact) / 0.16)) ^ 2
 				end
-				(flash :: Frame).BackgroundTransparency = 1 - white
+				local wipe = if kind == "full" then Cine.smooth(0.64, 0.76, cloudTime) * (1 - Cine.smooth(0.8, 1.05, cloudTime)) else 0
+				local screen = flash :: Frame
+				screen.BackgroundColor3 = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(172, 156, 128), cloud)
+				screen.BackgroundTransparency = 1 - math.max(white, 0.34 * veil, wipe)
+				if vapor then vapor(cloudTime, cloud) end
 			end
 			if clip then -- optional pre-rendered entry: plays under the flash, else the live shots show
 				local v = clip :: VideoFrame

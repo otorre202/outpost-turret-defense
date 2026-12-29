@@ -7,8 +7,8 @@ local TweenService = game:GetService("TweenService")
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 
 ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("HitConfirmed").OnClientEvent:Connect(function(enemy: Instance?)
-	if not enemy then
-		return -- not streamed in here
+	if not enemy or enemy.Name == "Crawler" then
+		return -- not streamed in here; or so big that you wouldn't see its weak spots for the red
 	end
 	local flash = enemy:FindFirstChild("HitFlash") :: Highlight?
 	if not flash then

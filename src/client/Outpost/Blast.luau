@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 local Ring = require(script.Parent:WaitForChild("Ring"))
 local jolt = require(script.Parent:WaitForChild("Jolt"))
 local Sheets = require(script.Parent:WaitForChild("Sheets"))
+local Grime = require(script.Parent:WaitForChild("Grime"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local Rules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("BlastRules"))
 
@@ -102,7 +103,7 @@ local function scorch(at: Vector3, up: Vector3, radius: number, color: Color3)
 	end)
 end
 
--- radius: studs the ring runs out to. afar: you watch it from above, so the sound is flat and nothing shakes.
+-- radius: studs the ring runs out to. afar: you watch it from above, so it sounds as loud as from close by and nothing shakes.
 -- hot: burning, not plasma.
 return function(at: Vector3, radius: number, afar: boolean?, hot: boolean?)
 	local down = Workspace:Raycast(at + V(0, 3, 0), V(0, -3 - radius * 0.6, 0), ground)
@@ -165,6 +166,9 @@ return function(at: Vector3, radius: number, afar: boolean?, hot: boolean?)
 			EmissionDirection = Enum.NormalId.Right, SpreadAngle = AROUND, Lifetime = NumberRange.new(1.4, 2.4), Speed = NumberRange.new(radius * 2, radius * 3.6), Drag = 4.5, Acceleration = V(0.8, 0.6, 0.2), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-12, 12),
 			Size = curve({ 0, radius * 0.25, 0.3, radius * 0.6, 1, radius * 0.95 }), Color = ColorSequence.new(R3(214, 176, 146)), LightInfluence = 1, Transparency = smoky({ 0, 0.55, 0.15, 0.4, 0.6, 0.6, 1, 0.9 }, veil),
 		}):Emit(some(if hot and radius >= 10 then 14 else 9)) -- the skirt around its foot
+		if fine and down.Material ~= Enum.Material.Water then
+			Grime.crater(down.Position, down.Normal, radius, down.Material)
+		end
 		if radius >= 8 then
 			scorch(down.Position, down.Normal, radius * (if hot then 1 else 0.7), color)
 		end
@@ -190,7 +194,12 @@ return function(at: Vector3, radius: number, afar: boolean?, hot: boolean?)
 		end
 	end)
 
-	SoundRecipes.play("MortarHit", if afar then nil else at, if afar then 0.6 else 1)
+	local heard = at
+	if afar and camera then -- as loud from anywhere, but from where it is
+		local eye = camera.CFrame.Position
+		heard = eye + (at - eye).Unit * 16
+	end
+	SoundRecipes.play(if radius < 9 then "BlastSmall" elseif radius < 15 then "BlastMid" else "BlastBig", heard)
 	if not afar then
 		jolt((0.08 * radius + 0.4) * (if hot then 1 else 0.7), at, 110)
 	end

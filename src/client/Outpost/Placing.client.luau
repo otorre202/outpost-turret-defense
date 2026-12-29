@@ -19,6 +19,7 @@ local TurretSpot = require(Shared:WaitForChild("TurretSpot"))
 local Shield = require(script.Parent:WaitForChild("Shield"))
 local ShieldRules = require(Shared.Rules:WaitForChild("ShieldRules"))
 local TurretSlots = require(script.Parent:WaitForChild("TurretSlots"))
+local UiSound = require(script.Parent:WaitForChild("UiSound"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 
 local player = Players.LocalPlayer
@@ -44,11 +45,13 @@ local buttons = H.new("Frame", "Buttons", row, "Layout", { AutomaticSize = Enum.
 H.list(buttons, true, 10)
 H.button(buttons, "Rotate", { text = "Rotate", icon = "arrow-rotate-right", tag = "QuietButton", height = 52, order = 1, key = Enum.KeyCode.R, gamepad = Enum.KeyCode.ButtonX, onPress = function()
 	turned -= QUARTER
+	UiSound.play("Turn")
 end })
 H.button(buttons, "Place", { text = "PLACE", icon = "crosshairs", tag = "PrimaryButton", height = 52, order = 2, key = Enum.KeyCode.F, gamepad = Enum.KeyCode.ButtonR2, onPress = function()
 	task.defer(place) -- once the gun has seen that this trigger was not for it
 end })
 H.button(buttons, "Cancel", { text = "Cancel", icon = "x", tag = "QuietButton", height = 52, order = 3, key = Enum.KeyCode.T, gamepad = Enum.KeyCode.ButtonB, onPress = function()
+	UiSound.play("Close")
 	cancel()
 end })
 local rowScale = Instance.new("UIScale")
@@ -182,6 +185,7 @@ function open(name: string, which: Model?)
 	kind, moving = name, which
 	if not can() then
 		moving = nil
+		UiSound.play("Deny")
 		return
 	end
 	ghost = ghosts[name]
@@ -190,11 +194,15 @@ function open(name: string, which: Model?)
 		b.Enabled = name == "MG" -- the mortar and the SAM site reach all round, and a shield shows its dome
 	end
 	turned, checked = 0, 0
+	UiSound.play("Holo")
 	player:SetAttribute("Placing", true)
 	RunService:BindToRenderStep("TurretPlacing", Enum.RenderPriority.Camera.Value + 4, follow)
 end
 function place()
-	if player:GetAttribute("Placing") and allowed and checked > 0 then
+	if player:GetAttribute("Placing") and not allowed and checked > 0 then
+		UiSound.play("Deny")
+	elseif player:GetAttribute("Placing") and allowed and checked > 0 then
+		UiSound.play("Call")
 		local look = at.LookVector
 		if moving then
 			Net.fire("MoveTurret", moving, at.Position, math.atan2(-look.X, -look.Z))

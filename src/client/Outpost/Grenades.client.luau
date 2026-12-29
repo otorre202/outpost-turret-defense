@@ -136,6 +136,7 @@ local presses = 0
 UserInputService.InputBegan:Connect(function(input, processed)
 	if held and (input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == PadRules.AIM) then
 		away() -- changed your mind
+		SoundRecipes.play("GrenadeAway")
 	elseif input.KeyCode == PadRules.EMP then -- a tap there is the class gadget
 		presses += 1
 		local this = presses
@@ -159,7 +160,7 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 if UserInputService.TouchEnabled then
 	local hud = player:WaitForChild("PlayerGui"):WaitForChild("GunnerHUD")
-	local turn = Vector2.zero -- how far that thumb has pulled the view since the last frame, in pixels
+	local ThumbTurn = require(script.Parent:WaitForChild("ThumbTurn"))
 	for kind in Rules.KINDS do
 		local button = hud:WaitForChild(kind .. "Button") :: TextButton
 		local word = Instance.new("TextLabel")
@@ -180,17 +181,9 @@ if UserInputService.TouchEnabled then
 				return
 			end
 			take(kind)
-			local at = input.Position
-			local moved = UserInputService.InputChanged:Connect(function(change)
-				if change == input and held == kind then
-					turn += Vector2.new(change.Position.X - at.X, change.Position.Y - at.Y)
-					at = change.Position
-				end
+			ThumbTurn.follow(input, function()
+				return if held == kind then Vector2.one * 0.0055 * (667 / math.max(667, (Workspace.CurrentCamera :: Camera).ViewportSize.X)) else nil
 			end)
-			while input.UserInputState ~= Enum.UserInputState.End and input.UserInputState ~= Enum.UserInputState.Cancel do
-				task.wait()
-			end
-			moved:Disconnect()
 			if held == kind then
 				if input.UserInputState == Enum.UserInputState.End then
 					throw()
@@ -200,15 +193,6 @@ if UserInputService.TouchEnabled then
 			end
 		end)
 	end
-	RunService:BindToRenderStep("ThrowTurn", Enum.RenderPriority.Camera.Value + 1, function() -- your thumb is on the button: it turns the view from there
-		local camera = Workspace.CurrentCamera
-		if camera and turn.Magnitude > 0 then
-			local yaw, pitch = PadRules.angles(camera.CFrame.LookVector)
-			local speed = 0.0055 * (667 / math.max(667, camera.ViewportSize.X))
-			camera.CFrame = CFrame.new(camera.CFrame.Position) * CFrame.fromOrientation(math.clamp(pitch - turn.Y * speed, -1.35, 1.35), yaw - turn.X * speed, 0)
-		end
-		turn = Vector2.zero
-	end)
 end
 
 -- From the camera: the fist comes up from the lower left with the back of the glove to you, and the grenade stands on it.

@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local SamRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("SamRules"))
 local blast = require(script.Parent:WaitForChild("Blast"))
+local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local WHITE, CYAN, SMOKE = Color3.fromRGB(225, 250, 255), Color3.fromRGB(70, 225, 255), Color3.fromRGB(168, 176, 182)
 local HANG = 2.6 -- seconds the smoke stays
@@ -39,6 +40,7 @@ return function(from: Vector3, out: Vector3, to: Vector3, time: number)
 	local light = Instance.new("PointLight")
 	light.Color, light.Range, light.Brightness, light.Parent = CYAN, 24, 4, rig
 	rig.Parent = Workspace
+	local motor = SoundRecipes.play("RocketMotor", rig, 1, 0.15)
 
 	local turn, gone = math.random() * 6.28, 0
 	local loop
@@ -64,6 +66,7 @@ return function(from: Vector3, out: Vector3, to: Vector3, time: number)
 				(it[1] :: BasePart):Destroy()
 			end
 			light:Destroy()
+			SoundRecipes.fade(motor, 0.1)
 			blast(to, SamRules.SPLASH, true)
 			task.delay(HANG, puff.Destroy, puff)
 			task.delay(0.3, rig.Destroy, rig)

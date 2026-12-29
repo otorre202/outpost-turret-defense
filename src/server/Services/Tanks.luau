@@ -4,6 +4,7 @@
 -- the hull), Health (its share left), Charge (server time its next salvo leaves, nil otherwise), Spot (where, once the line holds still),
 -- Target (ObjectValue), Stunned and Dead.
 -- Rockets do the same wherever they hit; bolts and mortar shells scratch it (TankRules).
+-- The crawler is armor too: what is asked here about being hit goes on to it (Crawler).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,6 +17,8 @@ local Shots = require(Shared:WaitForChild("Shots"))
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local Roads = require(Shared.Config:WaitForChild("TankRoads"))
 local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("TankRules"))
+
+local Crawler = require(script.Parent:WaitForChild("Crawler"))
 
 local Tanks = {}
 Tanks.onLost = nil :: ((by: Player, at: Vector3, target: Model) -> ())? -- PhaseService pays for it, and hurts who stood by
@@ -129,6 +132,9 @@ end
 
 -- A bolt met this part. true: it was a tank's.
 function Tanks.struck(by: Player, part: Instance, damage: number): boolean
+	if Crawler.struck(by, part, damage) then
+		return true
+	end
 	for t in tanks do
 		if part == t.body or part == t.top then
 			harm(t, by, damage * Rules.ARMS, 0)
@@ -141,6 +147,7 @@ end
 -- A rocket burst here.
 -- damage: a rocket's when not given.
 function Tanks.blast(by: Player, at: Vector3, radius: number, damage: number?)
+	Crawler.blast(by, at, radius, damage or Rules.ROCKET)
 	for t in table.clone(tanks) do
 		local share = Arsenal.burst(damage or Rules.ROCKET, Rules.away(t.at, at), radius)
 		if share > 0 then
@@ -151,6 +158,7 @@ end
 
 -- An EMP went off here: they stand still, and what they were charging is lost.
 function Tanks.stun(at: Vector3, radius: number, seconds: number)
+	Crawler.stun(at, radius, seconds)
 	for t in tanks do
 		if Rules.away(t.at, at) <= radius then
 			t.stun, t.charge, t.frozen = math.max(t.stun, seconds), nil, false
@@ -163,6 +171,7 @@ end
 
 -- A mortar round landed here: damage in its middle, and how far it reaches.
 function Tanks.shelled(by: Player, at: Vector3, damage: number, radius: number)
+	Crawler.blast(by, at, radius, damage, 1)
 	for t in table.clone(tanks) do
 		local away = Rules.away(t.at, at)
 		if away <= radius then
@@ -181,13 +190,30 @@ function Tanks.course(from: Vector3): (((ahead: number) -> Vector3)?, number)
 		end
 	end
 	local t = best
-	if not t then
+	local walks, left, on = Crawler.course()
+	if walks and (on - from).Magnitude < least then
+		return walks, left
+	elseif not t then
 		return nil, 0
 	end
 	return function(ahead)
 		local on = Rules.along(t.points, math.clamp(t.s + t.speed * ahead, 0, t.far))
 		return Vector3.new(on.X, t.at.Y + 3, on.Z)
 	end, t.health
+end
+
+-- A road nobody is on, for the crawler.
+function Tanks.road(): (string, { Vector3 })
+	for _ = 1, 20 do
+		local i, free = math.random(#Roads), true
+		for t in tanks do
+			free = free and t.road ~= i
+		end
+		if free then
+			return Roads[i].lane, Roads[i].points
+		end
+	end
+	return Roads[1].lane, Roads[1].points
 end
 
 function Tanks.count(): number
@@ -241,6 +267,17 @@ function Tanks.call(threat: number, coop: number, only: { Vector3 }?): (string?,
 end
 
 -- ===== driving and shooting
+-- own: it doesn't come out of a tank's gun, so the clients have to be told where it starts.
+local function launch(model: Model, side: number, from: Vector3, to: Vector3, own: boolean?)
+	local hit = Workspace:Raycast(from, (to - from) * 1.02, sight())
+	local at = if hit then hit.Position else to
+	local stop, dome = Domes.stop(from, at)
+	at = stop or at
+	local time = (at - from).Magnitude / Rules.SHELL
+	Net.fireAll("TankShot", model, side, at, time, if own then from else nil)
+	shells[{ from = from, at = at, left = time, dome = dome }] = true
+end
+
 local function fire(t: Tank)
 	for _, side in { -1, 1 } do
 		task.delay(if side == 1 then Rules.PAIR else 0, function()
@@ -249,13 +286,7 @@ local function fire(t: Tank)
 			end
 			local from = Rules.muzzle(t.at, t.yaw, t.tilt, side)
 			local to = t.aim + Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 3
-			local hit = Workspace:Raycast(from, (to - from) * 1.02, sight())
-			local at = if hit then hit.Position else to
-			local stop, dome = Domes.stop(from, at)
-			at = stop or at
-			local time = (at - from).Magnitude / Rules.SHELL
-			Net.fireAll("TankShot", t.model, side, at, time)
-			shells[{ from = from, at = at, left = time, dome = dome }] = true
+			launch(t.model, side, from, to)
 		end)
 	end
 end
@@ -356,6 +387,12 @@ function Tanks.init(given: Hooks)
 	hooks = given
 	folder = Instance.new("Folder")
 	folder.Name, folder.Parent = "EnemyArmor", Workspace
+	Crawler.init({
+		folder = folder, targets = given.targets, hit = given.hit, middle = middle, floor = floorAt, sight = sight,
+		launch = function(model, from, to)
+			launch(model, 1, from, to, true)
+		end,
+	})
 	local since = 0
 	RunService.Heartbeat:Connect(function(dt)
 		if state:GetAttribute("Paused") then
@@ -373,6 +410,7 @@ function Tanks.init(given: Hooks)
 			for t in table.clone(tanks) do
 				step(t, math.min(since, 0.25))
 			end
+			Crawler.step(math.min(since, 0.25))
 			since = 0
 		end
 	end)
@@ -381,6 +419,7 @@ end
 function Tanks.clear()
 	table.clear(tanks)
 	table.clear(shells)
+	Crawler.clear()
 	folder:ClearAllChildren()
 end
 

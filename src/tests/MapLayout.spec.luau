@@ -158,6 +158,37 @@ return function(Shared: any)
 			end
 			t.near(L.shoal(L.SHOAL.x1 - 2, -200), L.SEA_BED, 0.6)
 		end,
+		["no ship of theirs or ours flies through the land"] = function(t)
+			local Ship, Ferry = require(Shared.Rules.DropshipRules) :: any, require(Shared.Rules.FerryRules) :: any
+			local function clear(at: CFrame, what: string)
+				for _, c in { { 0, 0 }, { 12, 0 }, { -12, 0 }, { 0, 24 }, { 0, -24 } } do
+					local p = at * Vector3.new(c[1], 0, c[2])
+					local arch = if math.abs(p.Z - L.ARCH.mid.Z) < L.ARCH.half + 6 and math.abs(p.X - L.ARCH.mid.X) < 10 then L.ARCH.top + L.ARCH.thick + 1 else 0
+					local top = math.max(L.height(p.X, p.Z), arch)
+					t.ok(top < 9 or p.Y > top + 2, `{what} at {p}, land {top}`)
+				end
+			end
+			local fields = {}
+			for _, f in L.FIELDS do table.insert(fields, CFrame.new(f)) end
+			for _, f in L.FLANKS do table.insert(fields, CFrame.new(f[1]) * CFrame.Angles(0, math.rad(f[2]), 0)) end
+			for i, f in fields do
+				for _, from in Ship.WAYS do
+					for _, mirror in { false, true } do
+						for _, circles in { false, true } do
+							local flight = Ship.flight(f, from, mirror, circles)
+							for at = 0, Ship.total(flight), 0.5 do
+								clear(f * Ship.at(at, flight), `field {i} from {from} {mirror} {circles} {at} s`)
+							end
+						end
+					end
+				end
+			end
+			for i, at in L.PORTALS do
+				for s = 0, Ferry.COMES + 10, 0.5 do
+					clear(Ferry.ground(at) * Ferry.at(s, Ferry.COMES), `our craft to {i} {s} s`)
+				end
+			end
+		end,
 		["each spawn has its own way in"] = function(t)
 			local doors = { (L.PLAY.x0 + L.GAPS[1]) / 2 - 20, L.GAPS[1], L.GAPS[2] } -- the beach, the two gaps
 			for i, s in L.SPAWNS do

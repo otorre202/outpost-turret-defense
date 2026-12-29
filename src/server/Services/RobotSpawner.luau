@@ -15,20 +15,20 @@ local Net = require(Shared:WaitForChild("Net"))
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local Timing = require(Shared:WaitForChild("Rules"):WaitForChild("Timing"))
 local TrooperRules = require(Shared.Rules:WaitForChild("TrooperRules"))
+local Takes = require(Shared:WaitForChild("Takes"))
+local RobotSounds = require(Shared:WaitForChild("RobotSounds"))
 local EnemyFire = require(script.Parent:WaitForChild("EnemyFire"))
 
 local RobotSpawner = {}
 
 export type Hooks = {
-	onDied: (killer: Player?, elite: boolean) -> (),
+	onDied: (killer: Player?, elite: boolean, robot: Model) -> (),
 	targets: () -> { Model }, -- the characters it may hunt
 	air: () -> { Model }, -- our Guardians: they draw a share of the fire, nobody walks after them
 	hit: EnemyFire.Hit, -- its bolt landed
 }
 export type Stats = { health: number, damage: number, speed: number, shooters: number }
 
-local GameAudio: any
-local clips: Instance
 local template: Model
 local activeFolder: Folder
 local frozen: { [Model]: any } = {}
@@ -40,6 +40,7 @@ local startled: { [Model]: () -> () } = {} -- one next to it was just shot down
 local generation = 0 -- bumped by clear(); stale robot loops exit
 
 local ELITE = { size = 1.3, health = 3, damage = 1.5, tint = Color3.fromRGB(255, 96, 84) } -- red reads as "tougher" at a glance
+local GOLD = Color3.fromRGB(255, 196, 70)
 local MUZZLE = Vector3.new(0.3, 0.7, -2.6) -- from its root; clients draw the bolt from the rifle itself
 local LIES = 4 -- seconds the pieces stay (Troopers.client fades them)
 -- It comes apart in seven: head, arms, legs, torso and rifle (vault: Enemy break-apart studies)
@@ -104,8 +105,6 @@ local function setRobotFrozen(robot: Model, shouldFreeze: boolean)
 end
 
 function RobotSpawner.init()
-	GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio")) :: any
-	clips = ReplicatedStorage:WaitForChild("AgentAudio")
 	template = ServerStorage:WaitForChild("EnemyTrooper") :: Model -- built by tools/PrepareEnemyTrooper
 	local folder = Instance.new("Folder")
 	folder.Name = "ActiveRobots"
@@ -557,10 +556,7 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 				Net.fireClient(lastGunner, "HitConfirmed", robot, humanoid:GetAttribute("Zone"))
 				Net.fireClient(lastGunner, "EnemyDamaged", robot.Name, math.max(0, health), humanoid.MaxHealth, previousHealth - health)
 			end
-			local hit = clips:FindFirstChild("EnemyHit")
-			if hit then
-				GameAudio.play(hit, { at = root or robot, cooldown = 0.05 })
-			end
+			Takes.play(RobotSounds.STRUCK, { at = root or robot, volume = 0.145, pitch = 1.15, spread = 0.07, every = 0.05 })
 		end
 		previousHealth = health
 	end)
@@ -579,12 +575,10 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 			end
 		end
 		if generation == run then
-			hooks.onDied(lastGunner or shooterOf(humanoid), elite)
+			hooks.onDied(lastGunner or shooterOf(humanoid), elite, robot)
 		end
-		local clip = clips:FindFirstChild("RobotBurst")
-		if clip then
-			GameAudio.play(clip, { at = root or robot })
-		end
+		Takes.play(RobotSounds.BURST, { at = root or robot, volume = 0.4, pitch = 0.95, spread = 0.08, every = 0.05 })
+		Takes.play(RobotSounds.TORN, { at = root or robot, volume = 0.13, pitch = 0.85, spread = 0.1, every = 0.05 })
 		if root then
 			local from = lastGunner and lastGunner.Character and lastGunner.Character:GetPivot().Position
 			local away = if from then (root.Position - from) * Vector3.new(1, 0, 1) else Vector3.zero
@@ -619,6 +613,67 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 		end)
 	end
 	return robot
+end
+
+-- The golden one: it runs in along these places, has a look, and runs back out. Attribute Gold. gone: it got away.
+function RobotSpawner.gold(points: { Vector3 }, stats: Stats, hooks: Hooks, gone: () -> ()): Model?
+	local robot = RobotSpawner.spawn(points[1], stats, false, hooks, nil, true)
+	local humanoid = robot and robot:FindFirstChildOfClass("Humanoid")
+	local root = robot and robot.PrimaryPart
+	if not robot or not humanoid or not root then
+		return nil
+	end
+	for _, part in robot:GetDescendants() do
+		if part:IsA("SurfaceAppearance") then
+			part.Color = GOLD
+		end
+	end
+	robot:SetAttribute("Gold", true)
+	local run = generation
+	task.spawn(function()
+		local way = table.clone(points)
+		for i = #points - 1, 1, -1 do
+			table.insert(way, points[i])
+		end
+		for i, at in way do
+			local left = 20 -- seconds for one leg of it, should something be in its way
+			while left > 0 and ((at - root.Position) * Vector3.new(1, 0, 1)).Magnitude > 3 do
+				humanoid:MoveTo(at)
+				if not activeWait(0.15, run, robot) or humanoid.Health <= 0 or not robot.Parent then
+					return
+				end
+				left -= 0.15
+			end
+			if i == #points and not activeWait(1.2, run, robot) then
+				return
+			end
+		end
+		if humanoid.Health > 0 and robot.Parent then
+			robot:Destroy()
+			gone()
+		end
+	end)
+	return robot
+end
+
+-- Who is within `radius` studs, nearest first.
+function RobotSpawner.near(at: Vector3, radius: number): { Model }
+	local found: { { robot: Model, away: number } } = {}
+	for robot in alive do
+		local root, humanoid = robot.PrimaryPart, robot:FindFirstChildOfClass("Humanoid")
+		local away = if root and humanoid and humanoid.Health > 0 then (root.Position - at).Magnitude else math.huge
+		if away <= radius then
+			table.insert(found, { robot = robot, away = away })
+		end
+	end
+	table.sort(found, function(a, b)
+		return a.away < b.away
+	end)
+	local out = {}
+	for i, it in found do
+		out[i] = it.robot
+	end
+	return out
 end
 
 -- Something of `by`'s bursts: every robot takes its share.

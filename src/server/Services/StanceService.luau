@@ -10,11 +10,16 @@ local Net = require(Shared:WaitForChild("Net"))
 local CameraRules = require(Shared:WaitForChild("Rules"):WaitForChild("CameraRules"))
 local MoveRules = require(Shared:WaitForChild("Rules"):WaitForChild("MoveRules"))
 
+local Perks = require(script.Parent:WaitForChild("Perks"))
+
 local StanceService = {}
 
 function StanceService:Start()
 	Net.on("Stance", { "string" }, function(player, stance)
 		player:SetAttribute("Stance", if MoveRules.POSES[stance] and not player:GetAttribute("Downed") then stance else nil)
+		if stance == "slide" then
+			Perks.slid(player)
+		end
 	end, 10)
 	Net.on("AimPitch", { "number" }, function(player, degrees)
 		player:SetAttribute("AimPitch", CameraRules.pitch(degrees))

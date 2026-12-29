@@ -17,6 +17,7 @@ local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local Ring = require(script.Parent:WaitForChild("Ring"))
 local blast = require(script.Parent:WaitForChild("Blast"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
+local UiSound = require(script.Parent:WaitForChild("UiSound"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 
 local player = Players.LocalPlayer
@@ -62,10 +63,14 @@ Net.listen("MortarShot", function(model: any, from: any, speed: any, time: any)
 	mark.CFrame, mark.Parent = CFrame.new(target), Workspace
 	local edge, closing = Ring.new(mark, 0.3, CYAN, 0.8), Ring.new(mark, 0.45, CYAN, 0.8)
 	edge.move(MortarRules.SPLASH)
-	local born = os.clock()
+	local born, falls = os.clock(), false
 	local loop
 	loop = RunService.Heartbeat:Connect(function()
 		local t = os.clock() - born
+		if t > time - 0.6 and not falls then
+			falls = true
+			SoundRecipes.play("ShellFalls", mark)
+		end
 		if t >= time then
 			loop:Disconnect()
 			shell:Destroy()
@@ -170,6 +175,7 @@ local function reload(model: Model): number -- seconds left
 	return if typeof(ready) == "number" then math.max(0, ready - Workspace:GetServerTimeNow()) else 0
 end
 
+local waited = false -- it was loading a moment ago
 local function follow(dt: number)
 	local model, camera = viewing, Workspace.CurrentCamera
 	if not model or not camera or not mayStay(model) then
@@ -205,6 +211,10 @@ local function follow(dt: number)
 
 	local left = reload(model)
 	local ready = left <= 0
+	if ready and waited then
+		UiSound.play("Ready")
+	end
+	waited = not ready
 	fireWord.Text = if ready then "FIRE" else string.format("RELOADING  %.1f", left)
 	local color = if ready then WHITE else HEAT
 	splashLine.Color, coreLine.Color = color, color
@@ -255,6 +265,8 @@ function fire()
 	local model = viewing
 	if model and rose >= 1 and reload(model) <= 0 then
 		Net.fire("FireMortar", model, aim)
+	elseif model and rose >= 1 then
+		UiSound.play("Deny")
 	end
 end
 
@@ -264,6 +276,7 @@ function close()
 		return
 	end
 	viewing = nil
+	UiSound.play("Close")
 	RunService:UnbindFromRenderStep("MortarView")
 	gui.Enabled, lamp.Parent = false, nil
 	for part, hidden in shown do
@@ -296,7 +309,8 @@ local function open(model: Model)
 	if viewing or not char or not root or not camera or not mayStay(model) or player:GetAttribute("Placing") then
 		return
 	end
-	viewing, rose, startedAt = model, 0, camera.CFrame
+	viewing, rose, startedAt, waited = model, 0, camera.CFrame, false
+	UiSound.play("Open")
 	local at = base(model)
 	aim = at.Position + at.LookVector * 60
 	root.Anchored, anchored = true, root -- your body waits at the mortar

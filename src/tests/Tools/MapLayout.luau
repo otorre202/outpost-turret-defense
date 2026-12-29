@@ -17,7 +17,7 @@ local Layout = {}
 
 Layout.HOME = V(0, 2, -4) -- between the two DropSpots
 Layout.CLEAR = 24 -- studs kept flat and empty around each: the pod's crater and the landing shots
-Layout.STAGE = { x0 = -280, x1 = 280, z0 = -380, z1 = 180 } -- shaped land; past it plain ground, or sea
+Layout.STAGE = { x0 = -280, x1 = 400, z0 = -560, z1 = 180 } -- shaped land; past it plain ground, or sea
 Layout.SEA_BED = -14
 Layout.COAST = { west = -176, south = 80 }
 Layout.PLAY = { x0 = -196, x1 = 200, z0 = -296, z1 = 100 } -- unseen walls stand here
@@ -46,6 +46,16 @@ Layout.CRATERS = {
 	{ -128, -227, 13 }, { -176, -54, 8 }, { -108, -64, 12 }, { 15, -119, 9 }, { 142, -180, 10 }, { -4, -88, 9 }, { -13, -70, 9 }, { -161, -51, 8 }, { 106, -62, 12 },
 	{ 96, -42, 11 }, { -151, 21, 8 }, { -131, -18, 11 }, { -37, -133, 9 }, { 23, -187, 12 }, { -4, -211, 12 }, { -86, -34, 10 },
 } :: { { number } }
+-- What you find your way by (2026-12-26). Flat-topped rocks above the cliffs and out at sea: { x, z, studs across half, high }.
+Layout.BUTTES = { { -104, -352, 32, 88 }, { 104, -344, 28, 82 }, { 222, -200, 22, 56 }, { 236, -84, 26, 62 }, { -16, -338, 36, 50 }, { 196, -290, 24, 96 } }
+Layout.STACKS = { { -238, 84, 13, 32 }, { -218, 122, 8, 17 }, { -52, 152, 12, 27 }, { -28, 160, 7, 14 }, { 128, 146, 15, 36 }, { 158, 160, 8, 18 } }
+Layout.SPIRE = V(-16, 0, -338) -- theirs, on the fifth of the buttes: straight north of where you land, in sight from every lane
+-- Wind-cut pillars on top of the cliffs and out in the shallows, where nobody can go: { x, z, turn, scale }.
+Layout.PILLARS = {
+	{ -72, -318, 20, 1.15 }, { -48, -306, 140, 0.7 }, { 46, -316, 75, 1.3 }, { 74, -304, 200, 0.8 }, { 146, -312, 310, 1.05 }, { 214, -146, 40, 1.1 }, { 222, -118, 250, 0.65 }, { 218, -34, 160, 1.25 }, { 216, 52, 15, 0.8 },
+	{ -226, 22, 95, 0.95 }, { -238, 44, 280, 0.6 }, { -96, 132, 60, 0.8 }, { 38, 138, 330, 1.05 }, { 62, 150, 120, 0.6 },
+} :: { { number } }
+Layout.ARCH = { mid = V(68, 0, -140), half = 22, top = 23, thick = 5 } -- a rock arch over the pass between Crash and Gully
 Layout.RIDGE = -212 -- how far north it runs
 local RIDGE, RIDGE_WEST, CLIFF = Layout.RIDGE, -122, 170
 
@@ -96,8 +106,8 @@ end
 
 -- What stands on the land: studs wide, high, deep. cover: troopers hide behind it. Rocks are the land itself.
 Layout.PIECES = {
-	Barricade = { size = V(8, 3.3, 1.9), cover = true },
-	Wall = { size = V(10, 7.4, 3), cover = true },
+	Barricade = { size = V(8, 3.3, 1.9), cover = true, mound = 0.8 }, -- earth has blown up against them
+	Wall = { size = V(10, 7.4, 3), cover = true, mound = 1 },
 	Crate = { size = V(5, 4.6, 5), cover = true },
 	Pod = { size = V(12.4, 5.6, 6.8), cover = true, mound = 1.5 }, -- one of our own, on its side
 	Upright = { size = V(7.6, 9, 7.6), cover = true, mound = 2.4 }, -- and one that stuck where it hit
@@ -153,6 +163,13 @@ Layout.WRECK = {
 	{ "Slab", V(-372, 13, -190), 62, 250, 8 },
 } :: { { any } }
 
+-- The carrier's bones in the shallows off the Beach, one behind the other: { middle, pitch, yaw, roll, scale }. And its skin, blown inland
+-- against the rock walls: { middle, pitch, yaw, roll }.
+Layout.BONES = {
+	{ V(-214, 5, -148), 6, 72, 4, 1 }, { V(-209, 4, -128), -7, 80, -5, 0.94 }, { V(-206, 1, -106), 12, 88, 8, 0.86 }, { V(-208, -3, -84), 20, 96, -12, 0.78 },
+} :: { { any } }
+Layout.SKIN = { { V(60, 9, -100), 62, 82, 6 }, { V(178, 14, -118), 58, 268, -10 }, { V(-58, 9, -176), 56, 250, 8 }, { V(-196, 1, -30), 14, 40, 24 } } :: { { any } }
+
 local function rocks(x: number, z: number): number
 	local top = 0
 	for _, p in Layout.PLACED do
@@ -161,7 +178,7 @@ local function rocks(x: number, z: number): number
 			local a, dx, dz = math.rad(p[4]), x - p[2], z - p[3]
 			local u, w = (dx * math.cos(a) - dz * math.sin(a)) / piece.size.X, (dx * math.sin(a) + dz * math.cos(a)) / piece.size.Z
 			local out = 2 * math.sqrt(u * u + w * w) + 0.3 * wave(x, z, 11, 13)
-			top = math.max(top, if piece.mound then piece.mound * (1 - smooth(0.7, 1.9, out)) else piece.size.Y * (1 + 0.3 * wave(x, z, 14, 17)) * (1 - smooth(0.5, 1.15, out)))
+			top = math.max(top, if piece.mound then piece.mound * (1 - smooth(0.7, if piece.mound > 1.2 then 1.9 else 1.45, out)) else piece.size.Y * (1 + 0.3 * wave(x, z, 14, 17)) * (1 - smooth(0.5, 1.15, out)))
 		end
 	end
 	return top
@@ -177,6 +194,22 @@ end
 -- A flat top you can walk up to from either end.
 local function lookout(x: number, z: number): number
 	return 6.5 * (1 - smooth(6.5, 10.5, math.abs(x + 64 - 2 * wave(z, 2, 20, 8)))) * smooth(-140, -120, z) * (1 - smooth(-80, -60, z))
+end
+
+-- Layers of rock: flat ledges, steep steps between them.
+local function strata(h: number, x: number, z: number): number
+	local step = 12
+	local k = h / step + 0.35 * wave(x, z, 60, 31)
+	return math.max(0, (math.floor(k) + smooth(0.3, 0.85, k % 1) - 0.35 * wave(x, z, 60, 31)) * step) * smooth(0, 8, h)
+end
+
+-- A flat-topped rock, broken at the edge.
+local function butte(x: number, z: number, b: { number }): number
+	local out = math.sqrt((x - b[1]) ^ 2 + (z - b[2]) ^ 2) + b[3] * (0.5 * wave(x, z, b[3] * 0.9, b[1]) + 0.2 * wave(x, z, 9, b[2]))
+	if out > b[3] * 1.5 then
+		return 0
+	end
+	return b[4] * (0.62 * (1 - smooth(b[3] * 0.5, b[3] * 0.72, out)) + 0.38 * (1 - smooth(b[3] * 0.85, b[3] * 1.35, out))) + 3 * wave(x, z, 12, 5)
 end
 
 -- How far a hit has thrown the ground up or dug it out here, and how close to one's middle this is: 0 at its rim, 1 in it.
@@ -223,12 +256,26 @@ function Layout.height(x: number, z: number, bare: boolean?): number
 	local across = z - RIDGE - 24 * wave(x, 2, 52, 4.2) - 7 * wave(x, 6, 15, 2.4)
 	local ridge = (14 + 13 * wave(x, z, 24, 11)) * (1 - smooth(4, if across > 0 then 15 else 20, math.abs(across))) * open * smooth(RIDGE_WEST, RIDGE_WEST + 20, x) * smooth(-2, 10, Layout.fromWay(x, z))
 	-- cliffs: east, and closing the north
-	local east = smooth(0, 13, x - CLIFF - 26 * wave(z, 4, 44, 6.6) - 9 * wave(z, 7, 14, 1.6)) * (30 + 22 * wave(x, z, 38, 3.9)) * smooth(-6, 22, d)
-	local north = smooth(0, 15, -270 - z + 26 * wave(x, 8, 48, 8.8) + 9 * wave(x, 3, 15, 4.8)) * (34 + 20 * wave(x, z, 42, 2.2)) * smooth(-6, 22, d)
+	local east = smooth(0, 13, x - CLIFF - 26 * wave(z, 4, 44, 6.6) - 9 * wave(z, 7, 14, 1.6)) * (30 + 24 * wave(x, z, 44, 3.9)) * (1 - 0.45 * math.exp(-((z - 18) / 42) ^ 2)) * smooth(-6, 22, d) -- lower where ships come in to the Cliffs
+	local north = smooth(0, 15, -270 - z + 26 * wave(x, 8, 48, 8.8) + 9 * wave(x, 3, 15, 4.8)) * (40 + 30 * wave(x, z, 46, 2.2)) * smooth(-6, 22, d)
+	-- and far mountains behind both, a second line against the sky
+	local back = math.max(smooth(0, 90, -400 - z + 40 * wave(x, 9, 70, 3.3)), 0.68 * smooth(0, 80, x - 290 - 40 * wave(z, 9, 70, 4.4)))
+	local range = back * (96 + 120 * wave(x, z, 105, 6.1) + 34 * wave(x, z, 37, 1.9)) * smooth(-6, 40, d)
+	local cliffs = strata(math.max(east, north), x, z)
+	for _, b in Layout.BUTTES do
+		cliffs = math.max(cliffs, butte(x, z, b))
+	end
+	if d < 0 then
+		for _, b in Layout.STACKS do
+			local rock = butte(x, z, b)
+			cliffs = if rock > 1 then math.max(cliffs, rock - h) else cliffs
+		end
+	end
+	cliffs = math.max(cliffs, range)
 	local walls = math.max(wall(x, z, -64, 12, -206, -148, 14), lookout(x, z), wall(x, z, 68, 12, -206, -66, 14, -140), wall(x, z, 74, 11, -290, -212, 14)) -- the last parts two spawns
 	walls *= smooth(-2, 8, Layout.fromWay(x, z))
 	local dig = Layout.crater(x, z)
-	return h + math.max(ridge, east, north, walls, if bare then 0 else rocks(x, z)) + dig
+	return h + math.max(ridge, cliffs, walls, if bare then 0 else rocks(x, z)) + dig
 end
 
 return Layout

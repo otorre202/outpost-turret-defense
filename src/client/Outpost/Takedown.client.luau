@@ -20,6 +20,7 @@ local Marker = require(Shared.Rules:WaitForChild("Marker"))
 local Cine = require(Shared.Rules:WaitForChild("Cine"))
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
+local Posing = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Posing"))
 local KeyTag = require(script.Parent:WaitForChild("KeyTag"))
 local jolt = require(script.Parent:WaitForChild("Jolt"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
@@ -61,9 +62,9 @@ local function pose(body: Body, p: DropActor.Pose)
 	for name, joint in body.joints do
 		local v = p[name]
 		if v then
-			joint.Transform = CFrame.Angles(math.rad(v.X), math.rad(v.Y), math.rad(v.Z))
+			Posing.set(joint, CFrame.Angles(math.rad(v.X), math.rad(v.Y), math.rad(v.Z)))
 		elseif name == "Root" then
-			joint.Transform = CFrame.new(0, DropActor.reach(p) - STANDING, 0) -- bent knees: lower, not in the air
+			Posing.set(joint, CFrame.new(0, DropActor.reach(p) - STANDING, 0)) -- bent knees: lower, not in the air
 		end
 	end
 end
@@ -198,7 +199,7 @@ Net.listen("Takedown", function(who: any, robot: any, kind: any, mine: any, his:
 	end
 end)
 
-RunService.PreSimulation:Connect(function(dt)
+Posing.each(function(dt)
 	for _, s in table.clone(scenes) do
 		if not state:GetAttribute("Paused") then
 			s.t += dt

@@ -25,6 +25,8 @@
 	visuals (C0/Transparency writes from the client don't replicate).
 ]]
 
+local Posing = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Posing"))
+
 local GunRig = {}
 
 GunRig.ROOT = "MainReceiver"
@@ -227,7 +229,7 @@ local function getJoint(part: Instance?, name: string): Joint?
 end
 
 local function setTransform(j: Joint, t: CFrame)
-	(j.inst :: any).Transform = t
+	Posing.set(j.inst, t)
 end
 
 function GunRig.getArm(character: Model, side: "Right" | "Left"): Arm?
@@ -378,7 +380,7 @@ local function fitGrip(arm: Arm, attachment: Attachment, root: CFrame): Vector3
 	return GunRig.reachCorrection(arm.shoulder.c0.Position, wrist, (arm.upperLen + arm.lowerLen) * 0.965)
 end
 
--- Every PreSimulation: chest turned by weight x BLADE and the head turned back (on top of
+-- Every frame, inside Posing.each: chest turned by weight x BLADE and the head turned back (on top of
 -- waistBase/neckBase, the rig's own pose for those joints), hands on the grips. Roblox
 -- IKControl can't do this: it obeys the avatar joint limits (wrist 30 degrees, shoulder
 -- cone) and stops short of the grips.

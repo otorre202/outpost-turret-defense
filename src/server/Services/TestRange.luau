@@ -18,6 +18,8 @@ local Grenades = require(script.Parent:WaitForChild("Grenades"))
 local PhaseService = require(script.Parent:WaitForChild("PhaseService"))
 local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
 local Tanks = require(script.Parent:WaitForChild("Tanks"))
+local Crawler = require(script.Parent:WaitForChild("Crawler"))
+local Perks = require(script.Parent:WaitForChild("Perks"))
 
 local TestRange = { Priority = 55 }
 
@@ -30,9 +32,10 @@ end
 local START = CFrame.lookAlong(place(0, 70), Vector3.zAxis)
 local BLASTS = place(0, 20) -- 50 studs in front of you
 local TANK = { place(52, -90), place(46, -45), place(52, 5) }
+local RUN = { place(-60, -70), place(-20, -50), place(20, -30) } -- the golden one
 local TARGETS = { { -12, 25 }, { 0, 0 }, { 12, 25 }, { -14, -25 }, { 14, -25 }, { 0, -60 } } -- x, z: 45 to 130 studs away
 local COVER = { { "Barricade", -20, 30 }, { "Crate", 24, 20 }, { "Wall", -30, -5 }, { "RockA", 30, -30 }, { "Barricade", 18, 0 }, { "RockB", -34, -45 }, { "Upright", 6, -40 } }
-local LEFT = 5 -- terminals on your left, the rest on your right
+local LEFT = 6 -- terminals on your left, the rest on your right
 local ON_KNEES = 12 -- seconds until you are up again
 local AGAIN = 3 -- seconds until a target stands there again
 
@@ -146,6 +149,14 @@ function TestRange:Start()
 				Tanks.call(1, 1, TANK)
 			end
 		end },
+		{ "Send", "CRAWLER", red, function()
+			if not Crawler.up() then
+				Crawler.call(TANK, 1)
+			end
+		end },
+		{ "Send", "GOLDEN TROOPER", orange, function()
+			RobotSpawner.gold(RUN, stats, PhaseService.hooks, function() end)
+		end },
 		{ "Send", "DROPSHIP", red, function()
 			if Dropships.aboard() == 0 then
 				Dropships.call(4, 1, false, field)
@@ -171,6 +182,9 @@ function TestRange:Start()
 		end },
 		{ "Blow up", "PLASMA BLAST", cyan, function()
 			Net.fireAll("Blast", BLASTS)
+		end },
+		{ "Pick", "POWER-UP", orange, function(player: Player)
+			Perks.offer(player, 0)
 		end },
 		{ "Refill", "GRENADES", cyan, function(player: Player)
 			Grenades.arm(player)

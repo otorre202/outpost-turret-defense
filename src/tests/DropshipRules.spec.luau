@@ -14,6 +14,13 @@ return function(Shared: any)
 	end
 	local HOME = Vector3.new(0, 3, -4)
 	return {
+		["a cleared field brings the next one early, but never on top of the last"] = function(t)
+			t.eq(R.early(R.EARLY, 1, 4, 1), true)
+			t.eq(R.early(R.EARLY, 1, 4, 2), false)
+			t.eq(R.early(R.EARLY, 1, 0, 2), true)
+			t.eq(R.early(R.EARLY, 2, 0, 1), false)
+			t.eq(R.early(R.EARLY - 1, 0, 0, 1), false)
+		end,
 		["it flies in one smooth line, never jumping or spinning"] = function(t)
 			for _, way in ways(FIELDS[1], false) do
 				local last = R.at(0, way)

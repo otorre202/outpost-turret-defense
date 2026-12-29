@@ -2,10 +2,12 @@
 -- Client set dressing. All parts share the ship's lifetime and never affect movement.
 local Plan = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("BayPlan"))
 local Dressing = {}
+local PhaseRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("PhaseRules"))
 local Fonts = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Fonts"))
 local V, RGB = Vector3.new, Color3.fromRGB
 local STEEL, DARK, GOLD = RGB(102,111,120), RGB(32,39,47), RGB(203,135,40)
 local ICE, READY, HOT = RGB(65,166,193), RGB(96,212,159), RGB(255,146,41)
+local SHUT = RGB(255,58,44) -- you can't take this one: red, and a word for who can't tell red from green
 
 local function label(p: BasePart, text: string, color: Color3, face: Enum.NormalId): TextLabel
 	local gui = Instance.new("SurfaceGui")
@@ -183,6 +185,7 @@ function Dressing.install(ship: Model, room: Model, steps: {(number, number) -> 
 	fill.Parent = beacon
 	-- A hard light behind each shoulder catches the contours against space.
 	local gantries: {(number) -> ()} = {}
+	local shut: {[number]: string} = {} -- why a pod can't be taken
 	for index = 1,4 do
 		local turn,side = Plan.pod(index)
 		frame = origin*turn
@@ -221,14 +224,23 @@ function Dressing.install(ship: Model, room: Model, steps: {(number, number) -> 
 			hose.CurveSize0,hose.CurveSize1,hose.Parent = side*1.3,side*2,clamp
 		end
 		local moving = {[carriage]=carriage.CFrame,[clamp]=clamp.CFrame,[lens]=lens.CFrame}
-		local last = -1
+		local last, said = -2, nil :: string?
+		local glows: {[BasePart]: Color3} = {}
+		for _,p in if pod then pod:GetDescendants() else {} do
+			if p:IsA("BasePart") and p.Material == Enum.Material.Neon then glows[p] = p.Color end
+		end
 		gantries[index] = function(progress: number)
-			if progress == last then return end
-			last = progress
 			local alert = progress >= 0
-			lens.Color = if alert then HOT else READY
+			local why = if alert then nil else shut[index] -- yours lights up as it goes, whoever holds it
+			if progress == last and why == said then return end
+			last, said = progress, why
+			lens.Color = if alert then HOT elseif why then SHUT else READY
 			sign.TextColor3 = lens.Color
-			sign.Text = ("0%d    /    %s"):format(index,if alert then "LAUNCH" else "READY")
+			sign.Text = ("0%d    /    %s"):format(index,if alert then "LAUNCH" else why or "READY")
+			for p,color in glows do
+				p.Color = if why then SHUT else color
+			end
+			ship:SetAttribute("Shut"..index, why) -- this client's own: ShipLife colours the shield over its pit
 			for p,cf in moving do
 				p.CFrame = cf + out*(math.max(0,progress)*1.5)
 			end
@@ -241,6 +253,29 @@ function Dressing.install(ship: Model, room: Model, steps: {(number, number) -> 
 		end
 		for light,normal in house do light.Brightness = normal * (if selected then 0.57 else 1) end
 	end
+	-- Which of them can you still take? (the server has the last word: DropService.choose)
+	local me = game:GetService("Players").LocalPlayer
+	local state = game:GetService("ReplicatedStorage"):WaitForChild("GameState")
+	local doors: {[number]: Instance} = {}
+	local function ask()
+		for index,door in doors do
+			shut[index] = PhaseRules.shut(state:GetAttribute("Phase") or "Ship", me:GetAttribute("BeenDown") == true, door:GetAttribute("Holder"), me.UserId) :: any
+			local prompt = door:FindFirstChildOfClass("ProximityPrompt")
+			if prompt then prompt.Enabled = shut[index] == nil end
+		end
+		cue()
+	end
+	local function door(d: Instance)
+		if d.Name == "DropPod" and d:GetAttribute("Index") then
+			doors[d:GetAttribute("Index") :: number] = d
+			d:GetAttributeChangedSignal("Holder"):Connect(ask)
+			ask()
+		end
+	end
+	ship.ChildAdded:Connect(door)
+	for _,d in ship:GetChildren() do door(d) end
+	state:GetAttributeChangedSignal("Phase"):Connect(ask)
+	me:GetAttributeChangedSignal("BeenDown"):Connect(ask)
 	ship:GetAttributeChangedSignal("Launching"):Connect(cue)
 	ship:GetAttributeChangedSignal("JawTravel"):Connect(cue)
 	cue()

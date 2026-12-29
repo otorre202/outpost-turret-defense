@@ -61,6 +61,7 @@ local function fly(folder: Instance)
 				still(p)
 				p.CanQuery = HULL[piece] == true
 				p.CastShadow = not piece:find("Glow")
+				p:SetAttribute("NoMotionBlur", piece:find("Glow") ~= nil) -- small lights would break up into dots
 				p.Parent = model
 				table.insert(parts, p)
 				hangs[#parts] = at * src.PivotOffset:Inverse()
@@ -179,6 +180,14 @@ local function fly(folder: Instance)
 	folder:GetAttributeChangedSignal("Fires"):Connect(function()
 		SoundRecipes.play("DropshipAim", heart)
 	end)
+	local whole = (folder:GetAttribute("Health") or 1) :: number -- at its last groan
+	folder:GetAttributeChangedSignal("Health"):Connect(function()
+		local health = (folder:GetAttribute("Health") or 1) :: number
+		if whole - health >= 0.2 and not folder:GetAttribute("Down") then
+			whole = health
+			SoundRecipes.play("DropshipHurt", heart)
+		end
+	end)
 	folder:GetAttributeChangedSignal("Born"):Connect(function() -- a pause is over
 		born = folder:GetAttribute("Born") :: number
 	end)
@@ -251,6 +260,7 @@ local function fly(folder: Instance)
 			end
 			blast(ship * ENGINE, 12, false, true)
 			SoundRecipes.play("DropshipHit", heart)
+			SoundRecipes.play("DropshipFalling", heart)
 			jolt(0.7, ship.Position, 200)
 		end
 		local low = math.clamp(1 - up / WASH_FROM, 0, 1)
@@ -262,8 +272,11 @@ local function fly(folder: Instance)
 			return
 		end
 		once("over", "DropshipPass", Rules.IN * 0.3, t)
-		once("open", "DropshipRamp", Rules.LANDED - 1.2, t)
-		once("shut", "DropshipRamp", Rules.LEAVES - 1.2, t)
+		once("brake", "DropshipBrake", Rules.IN - 0.3, t)
+		once("alarm", "DropshipAlarm", Rules.LANDED - 2.8, t)
+		once("open", "DropshipOpen", Rules.LANDED - 1.2, t)
+		once("shut", "DropshipShut", Rules.LEAVES - 1.2, t)
+		once("lift", "DropshipLift", Rules.LEAVES + 0.2, t)
 		once("away", "DropshipPass", Rules.LEAVES + 0.5, t)
 		if tour then
 			once("gone", "DropshipPass", Rules.total(flight) - Rules.EXIT, t)
@@ -282,8 +295,8 @@ dirt.Name, dirt.Size, dirt.Transparency, dirt.CastShadow = "Dirt", Vector3.new(1
 still(dirt)
 dirt.Parent = Workspace
 local puff = Instance.new("ParticleEmitter")
-puff.Texture, puff.Rate, puff.Lifetime, puff.Speed, puff.SpreadAngle, puff.Acceleration, puff.Drag = PUFF, 0, NumberRange.new(0.5, 1.1), NumberRange.new(9, 20), Vector2.new(22, 22), Vector3.new(0, -26, 0), 1.5
-puff.Size, puff.Rotation, puff.RotSpeed = NumberSequence.new(1.3, 5), NumberRange.new(0, 360), NumberRange.new(-60, 60)
+puff.Texture, puff.Rate, puff.Lifetime, puff.Speed, puff.SpreadAngle, puff.Acceleration, puff.Drag = PUFF, 0, NumberRange.new(0.6, 1.4), NumberRange.new(14, 30), Vector2.new(22, 22), Vector3.new(0, -26, 0), 1.5
+puff.Size, puff.Rotation, puff.RotSpeed = NumberSequence.new(2, 8), NumberRange.new(0, 360), NumberRange.new(-60, 60)
 puff.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(0.4, 0.62), NumberSequenceKeypoint.new(1, 1) })
 puff.Color, puff.LightInfluence, puff.Parent = ColorSequence.new(Color3.fromRGB(112, 92, 78)), 0.12, dirt -- hardly lit: at dusk it would be black, and pink beside the bolts
 local grit = Instance.new("ParticleEmitter") -- and hot sparks in it
@@ -302,7 +315,7 @@ ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TracerShot").OnClientEve
 	if hit and not Domes.stop(from, hit.Position) and hit.Instance:IsA("Terrain") then
 		task.delay(hit.Distance / velocity.Magnitude, function()
 			dirt.CFrame = CFrame.new(hit.Position, hit.Position + hit.Normal) * turn(-math.pi / 2, 0, 0)
-			puff:Emit(6)
+			puff:Emit(8)
 			grit:Emit(7)
 		end)
 	end

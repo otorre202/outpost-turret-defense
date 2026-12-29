@@ -4,6 +4,9 @@
 local GameConfig = require(script.Parent.Parent:WaitForChild("Config"):WaitForChild("GameConfig"))
 local Progression = require(script.Parent.Parent.Config:WaitForChild("Progression"))
 
+local ChainRules = require(script.Parent:WaitForChild("ChainRules"))
+local LootRules = require(script.Parent:WaitForChild("LootRules"))
+
 local RunRules = {}
 
 RunRules.SUIT_ARMOR = 25
@@ -31,6 +34,7 @@ RunRules.PICKUP_UNLOCK = 180 -- anybody may call the ride home from minute 3
 RunRules.PICKUP_MIN_DIST = 60 -- studs from the beachhead
 RunRules.PICKUP_MAX_DIST = 150
 RunRules.PICKUP_RADIUS = 12 -- studs: everyone this close when it finishes goes home
+RunRules.REMIND = 75 -- seconds after the order to go home until the commander says it once more
 RunRules.PICKUP_RECALL = 60 -- one left behind can call again this long after the last one left (owner, 2026-12-21)
 RunRules.REVIVE_HOLD = 3 -- seconds a partner holds to get you up
 RunRules.REVIVE_WINDOW = 20 -- seconds on the ground before you are out
@@ -45,12 +49,12 @@ local LOSS_KEEP_POINTS = 25 -- %
 local LOSS_KEEP_XP = 75 -- %
 local STREAK_MIN, STREAK_MAX = 10, 15 -- x1.0 .. x1.5 in tenths
 
-export type Run = { haul: number, xenite: number, xp: number, settled: boolean, infantry: number, intercept: boolean, armor: boolean, claimed: { [string]: boolean }, bounty: number, crystals: number }
+export type Run = { haul: number, xenite: number, xp: number, settled: boolean, infantry: number, intercept: boolean, armor: boolean, claimed: { [string]: boolean }, bounty: number, crystals: number, tasks: number, count: number, chain: number, best: number, last: number, kills: number } -- tasks: small jobs done; count: how far into the next; chain, best, last: ChainRules, and when the last kill was
 export type Outcome = "extracted" | "lost" -- "lost" covers going down for good and leaving mid-run
 export type Payout = { points: number, xenite: number, xp: number, streak: number }
 
 function RunRules.newRun(): Run
-	return { haul = 0, xenite = 0, xp = 0, settled = false, infantry = 0, intercept = false, armor = false, claimed = {}, bounty = 0, crystals = 0 }
+	return { haul = 0, xenite = 0, xp = 0, settled = false, infantry = 0, intercept = false, armor = false, claimed = {}, bounty = 0, crystals = 0, tasks = 0, count = 0, chain = 0, best = 0, last = -math.huge, kills = 0 }
 end
 
 function RunRules.threatAt(elapsed: number): number
@@ -97,6 +101,22 @@ function RunRules.addKill(run: Run, base: number, threat: number, elite: boolean
 	return worth
 end
 
+-- The kill is a link in a chain. now: mission seconds. Returns how long the chain is, and the points it added.
+function RunRules.link(run: Run, now: number, window: number): (number, number)
+	run.chain, run.last, run.kills = ChainRules.add(run.chain, now - run.last, window), now, run.kills + 1
+	run.best = math.max(run.best, run.chain)
+	local more = ChainRules.bonus(run.chain)
+	run.haul += more
+	run.xp += more
+	return run.chain, more
+end
+
+function RunRules.loot(run: Run, loot: LootRules.Loot)
+	run.haul += loot.pieces * loot.points
+	run.xp += loot.pieces * loot.points
+	run.xenite += loot.xenite
+end
+
 -- On the ground: `left` before you are out, `held` how long a partner has been at it.
 export type Down = { left: number, held: number }
 function RunRules.newDown(): Down
@@ -121,8 +141,27 @@ end
 -- Each participant counts squad actions from their own landing until boarding.
 -- A ship destroyed before unloading also repels the landing.
 RunRules.LANDING, RunRules.SHIP, RunRules.TANK = 30, 60, 60
-function RunRules.credit(run: Run, kind: string)
-	if run.settled then return end
+-- When the first orders are done there is always a next small job, in turn, for as long as you stay.
+export type Task = { kind: string, need: number, points: number }
+RunRules.TASKS = { { kind = "Trooper", need = 10, points = 25 }, { kind = "Dropship", need = 1, points = 40 } } :: { Task }
+function RunRules.task(run: Run): Task?
+	return if run.infantry == 3 and run.intercept then RunRules.TASKS[run.tasks % #RunRules.TASKS + 1] else nil
+end
+
+-- Returns the points of the small job this finished, if it did.
+function RunRules.credit(run: Run, kind: string): number?
+	if run.settled then return nil end
+	local task = RunRules.task(run)
+	if task and task.kind == kind then
+		run.count += 1
+		if run.count >= task.need then
+			run.tasks += 1
+			run.count = 0
+			run.bounty += task.points
+			return task.points
+		end
+		return nil
+	end
 	if kind == "Trooper" then
 		run.infantry = math.min(3, run.infantry + 1)
 	elseif kind == "Dropship" then
@@ -130,16 +169,20 @@ function RunRules.credit(run: Run, kind: string)
 	elseif kind == "Tank" then
 		run.armor = true
 	end
+	return nil
 end
 
 -- The big ones: against the clock, one at a time, each paid once a run and only if you get home. They stack with the orders above.
 -- Core: the stolen plasma core lies somewhere out there. Gunship, Armor: the marked one goes down in time. Assault: still standing at the end.
+-- Boss: the crawler (CrawlerRules); when its time is up it stays, only the bounty is gone.
 RunRules.EVENTS = {
 	Core = { seconds = 60, points = 60, xenite = 1 },
 	Gunship = { seconds = 45, points = 80, xenite = 1 },
 	Armor = { seconds = 50, points = 120, xenite = 2 },
+	Boss = { seconds = 150, points = 300, xenite = 3 },
 	Assault = { seconds = 45, points = 200, xenite = 3 },
 } :: { [string]: { seconds: number, points: number, xenite: number } }
+RunRules.BOSS_AT = 360 -- mission seconds, or as soon as nothing else is going on after that
 RunRules.CORE_FALL, RunRules.CORE_HOLD = 1.6, 2.5 -- seconds: down from the sky, and holding E at it
 
 -- When the two that nobody sends come, in mission seconds. No two runs alike: half of them open with the core, before the first gunship;

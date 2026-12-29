@@ -25,8 +25,8 @@ function KitView.pieces(kit: Instance): { Piece }
 	return pieces
 end
 
--- flash: the TC-16's muzzle attachment, whose light and sparks every gun uses.
-function KitView.build(arms: Model, kit: Instance, gun: Arsenal.Gun, flash: Attachment): GunView.View
+-- flash: the TC-16's muzzle attachment, whose light and sparks every gun uses. light: the color its lamps have instead of their own.
+function KitView.build(arms: Model, kit: Instance, gun: Arsenal.Gun, flash: Attachment, light: Color3?): GunView.View
 	local hold = gun.hold :: Arsenal.Hold
 	local model = arms:Clone()
 	local hands: { { part: BasePart, seat: CFrame, left: boolean } } = {}
@@ -39,9 +39,21 @@ function KitView.build(arms: Model, kit: Instance, gun: Arsenal.Gun, flash: Atta
 	local muzzle = flash:Clone()
 	for _, piece in pieces do
 		piece.part.Parent = model
+		if piece.glow and light then
+			piece.color = light
+		end
 		if piece.part.Name == "KitMuzzle" then
 			muzzle.CFrame = piece.seat:Inverse() * CFrame.new(gun.muzzle :: Vector3)
 			muzzle.Parent = piece.part
+		end
+	end
+	-- Load only on Undertow equip. An absent or broken preview must leave the existing kit playable.
+	local empty: any = nil
+	if gun.kit == "GunLMG03" then
+		local module = Shared.Rules:FindFirstChild("UndertowEmpty")
+		if module and module:IsA("ModuleScript") then
+			local ok, value = pcall(require, module)
+			if ok then empty = value else warn("Using original Undertow motion", value) end
 		end
 	end
 	local rest = GunView.rest()
@@ -51,7 +63,8 @@ function KitView.build(arms: Model, kit: Instance, gun: Arsenal.Gun, flash: Atta
 		model = model,
 		muzzle = muzzle,
 		pose = function(view, m)
-			local p = GunMotion.pose(gun, m.since, m.shots, m.reload)
+			local motion = if empty and m.emptyDrum and m.reload ~= nil and not script:GetAttribute("OriginalUndertow") then empty else GunMotion
+			local p = motion.pose(gun, m.since, m.shots, m.reload)
 			local at = view * hip:Lerp(aimed, m.aim) * p.gun
 			for _, piece in pieces do
 				local own = p.parts[piece.group]

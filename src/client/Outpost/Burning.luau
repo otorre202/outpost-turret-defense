@@ -3,6 +3,7 @@
 local Debris = game:GetService("Debris")
 local Workspace = game:GetService("Workspace")
 local Sheets = require(script.Parent:WaitForChild("Sheets"))
+local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local Burning = {}
 local HIGH = 12 -- seconds a tall column's smoke climbs: about 150 studs
@@ -59,7 +60,9 @@ function Burning.leave(at: Vector3, size: number, seconds: number, tall: boolean
 		Lifetime = NumberRange.new(HIGH * 0.8, HIGH), Speed = NumberRange.new(12, 15), SpreadAngle = Vector2.new(4, 4), Acceleration = Vector3.new(0.7, 0, 0.2), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-10, 10), Rate = 5,
 		Size = curve({ 0, size * 1.1, 0.3, size * 2.8, 1, size * 5.5 }), Color = ColorSequence.new(Sheets.SOOT), LightInfluence = 0.5, Transparency = curve({ 0, 0.6, 0.05, 0.08, 0.6, 0.2, 1, 0.9 }),
 	}) else nil
+	local roar = SoundRecipes.play("Fire", fire, size / 7, 0.8)
 	task.delay(seconds, function()
+		SoundRecipes.fade(roar, 1.5)
 		flame.Rate, smoke.Rate, lit.Rate, light.Enabled = 0, 0, 0, false
 		if column then
 			column.Rate = 0

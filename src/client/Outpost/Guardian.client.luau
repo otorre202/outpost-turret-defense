@@ -39,6 +39,7 @@ local function add(folder: Instance)
 	local drive = SoundRecipes.play("GuardianDrive", heart, 1, 2)
 	local yaw, spin, gun, fast = Rules.facing(Workspace:GetServerTimeNow() - born, side), 0, 1, 0
 	local tilt, gaze = FLY, 0
+	local wound = false -- its guns are at speed
 	local ship = CFrame.identity
 	folder:GetAttributeChangedSignal("Born"):Connect(function() -- a pause is over
 		born = folder:GetAttribute("Born") :: number
@@ -86,6 +87,10 @@ local function add(folder: Instance)
 		tilt += (FLY + (HANG - FLY) * Rules.hover(t) - tilt) * (1 - math.exp(-5 * dt))
 		fast *= math.exp(-3 * dt)
 		spin += 40 * fast * dt
+		if wound and fast < 0.2 then
+			wound = false
+			SoundRecipes.play("GunWindsDown", heart)
+		end
 		gaze += ((if at then 0 else 0.7 * math.sin(t * 0.6)) - gaze) * (1 - math.exp(-3 * dt))
 		look.place(ship, tilt, spin, gaze, gun)
 		look.shine.Brightness *= math.exp(-26 * dt)
@@ -102,7 +107,7 @@ local function add(folder: Instance)
 
 	crafts[folder] = {
 		shot = function()
-			gun, fast, look.shine.Brightness = -gun, 1, 7
+			gun, fast, wound, look.shine.Brightness = -gun, 1, true, 7
 			look.spark:Emit(2)
 		end,
 		launch = function(which, to, time)

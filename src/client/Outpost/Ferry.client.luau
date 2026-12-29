@@ -374,7 +374,10 @@ local function add(folder: Instance)
 		lamp.Brightness = (if under then 1.6 else 5) * near
 		jolt(0.12 * near + 0.03, ship.Position, 90)
 		once("over", "GuardianPass", Rules.COMES - Rules.FLIES * 0.62, t)
+		once("brake", "FerryBrake", Rules.COMES - 3.4, t)
+		once("ready", "FerryReady", Rules.COMES - 0.3, t)
 		if leaves then
+			once("lift", "FerryLift", leaves, t)
 			once("away", "GuardianPass", leaves + 1.1, t)
 		end
 		if film[1] then
@@ -477,6 +480,7 @@ local function add(folder: Instance)
 		local dummy = Dummy.new(model, true)
 		if dummy then
 			riders[i] = { dummy = dummy, since = folder:GetAttribute(`Seat{i}At`) :: number, seat = i }
+			SoundRecipes.play("Aboard", look.heart)
 		end
 		if id == player.UserId then
 			play(i)

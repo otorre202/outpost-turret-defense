@@ -24,6 +24,7 @@ local LoadoutService = require(Services:WaitForChild("LoadoutService"))
 local RobotSpawner = require(Services:WaitForChild("RobotSpawner"))
 local Dropships = require(Services:WaitForChild("Dropships"))
 local Tanks = require(Services:WaitForChild("Tanks"))
+local Perks = require(Services:WaitForChild("Perks"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local FireGun = remotes:WaitForChild("FireGun") :: RemoteEvent
 local ReloadGun = remotes:WaitForChild("ReloadGun") :: RemoteEvent
@@ -189,7 +190,7 @@ FireGun.OnServerEvent:Connect(function(player: Player, direction: any, aiming: a
 	local velocity = SpreadRules.stray((direction :: Vector3).Unit, cone, random:NextNumber(), random:NextNumber()) * gun.speed
 	TracerShot:FireAllClients(player, origin, velocity, gun.drop, player:GetAttribute("Gun"))
 
-	local damage = GunRules.of(player, id, "Damage")
+	local damage = GunRules.of(player, id, "Damage") * Perks.power(player)
 	local power = damage / gun.damage
 	task.spawn(function()
 		local params = Shots.params({ character })
@@ -210,7 +211,9 @@ FireGun.OnServerEvent:Connect(function(player: Player, direction: any, aiming: a
 					burst(player, result.Position, damage, gun.blast, power)
 				elseif target and target.Health > 0 then
 					local zone = GunRules.zone(result.Instance.Name)
-					hurt(player, target, damage * GunRules.ZONES[zone] * GunRules.fade(gun, (result.Position - origin).Magnitude), zone)
+					local share = GunRules.fade(gun, (result.Position - origin).Magnitude)
+					hurt(player, target, damage * GunRules.ZONES[zone] * share, zone)
+					Perks.arc(player, target.Parent :: Model, result.Position, damage * share)
 				else
 					Tanks.struck(player, result.Instance, damage * (gun.armor or 1))
 				end

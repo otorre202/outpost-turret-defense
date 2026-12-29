@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local MoveInput = require(script.Parent:WaitForChild("MoveInput"))
 local PadRules = require(Shared:WaitForChild("Rules"):WaitForChild("PadRules"))
 local Shots = require(Shared:WaitForChild("Shots"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
@@ -76,7 +77,7 @@ RunService:BindToRenderStep("PadAim", Enum.RenderPriority.Camera.Value + 1, func
 	if to then
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		local walking = humanoid ~= nil and humanoid.MoveDirection.Magnitude > 0.1
+		local walking = humanoid ~= nil and MoveInput.get(humanoid).Magnitude > 0.1
 		if walking or math.abs(yaw) + math.abs(pitch) > STILL then -- your thumbs do the aiming; this only keeps up
 			local wasYaw, wasPitch = PadRules.angles(seen)
 			local isYaw, isPitch = PadRules.angles(to)

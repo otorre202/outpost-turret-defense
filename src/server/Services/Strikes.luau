@@ -56,7 +56,7 @@ function Strikes.call(player: Player, name: string)
 	end
 	player:SetAttribute(kind.wait, kind.every * (ClassRules.of(player).calls or 1))
 	runs[{ kind = kind, name = name, owner = player, t = -Rules.CALL, born = 0, model = nil, line = CFrame.identity, k = 0 }] = true
-	Net.fireAll("UINotice", `{kind.word} on its way. Stay out of its line.`)
+	Net.fireAll("UINotice", `{kind.word} on its way. Stay out of its line.`, "Strike")
 end
 
 local function ground(at: Vector3): Vector3
@@ -111,7 +111,7 @@ local function step(r: Run, dt: number)
 			if r.owner:GetAttribute(kind.wait) ~= nil then
 				r.owner:SetAttribute(kind.wait, 0)
 			end
-			Net.fireAll("UINotice", `{kind.word} called off: nobody down there.`)
+			Net.fireAll("UINotice", `{kind.word} called off: nobody down there.`, "Called off")
 		end
 		return
 	end

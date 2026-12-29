@@ -15,6 +15,8 @@ DropshipRules.HINGE = Vector3.new(8.95, 1.65, 0) -- a ramp's, on its right; mirr
 DropshipRules.OPEN, DropshipRules.SHUT = 26, -88 -- a ramp, degrees below level
 DropshipRules.FIRST, DropshipRules.GAP = 1.4, 0.7 -- seconds after landing for the first two troopers, and between pairs
 DropshipRules.FIRST_AT = 1 -- mission seconds: the first one is in the sky as you land
+DropshipRules.FIRST_IN = 5 -- seconds of its way in it has behind it by then, so you don't stand and wait
+DropshipRules.EARLY = 8 -- seconds after the last one, at least, when you are ahead of them
 DropshipRules.CARRIES = 18 -- each one brings the troopers for this many seconds (RunRules.director: every). Nobody comes any other way
 DropshipRules.CIRCLE_FROM, DropshipRules.CIRCLE_EVERY = 40, 75 -- mission seconds: the first that may stay to circle, and from one to the next
 
@@ -253,6 +255,12 @@ function DropshipRules.tumble(at: CFrame, speed: Vector3, u: number, fall: numbe
 end
 
 -- How many it brings. every: seconds a trooper (the director's). room: how many more there may be.
+-- You have (nearly) cleared the ground: the next one doesn't wait its turn. It is 14 seconds from its call to its first trooper.
+-- From threat 2 those still in the air count too, so you get to breathe.
+function DropshipRules.early(since: number, alive: number, aboard: number, threat: number): boolean
+	return since >= DropshipRules.EARLY and alive + (if threat > 1 then aboard else 0) <= 1
+end
+
 function DropshipRules.squad(every: number, room: number): number
 	return math.min(math.clamp(math.round(DropshipRules.CARRIES / every), 3, 12), math.max(room, 0))
 end

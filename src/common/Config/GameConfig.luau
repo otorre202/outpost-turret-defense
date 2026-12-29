@@ -12,7 +12,7 @@ function GameConfig.coopScale(playerCount: number): { budget: number, health: nu
 	return COOP[math.clamp(playerCount, 1, #COOP)]
 end
 
-GameConfig.KILL_REWARD = table.freeze({ Trooper = 10, Heavy = 25, Tank = 60, Dropship = 60 })
+GameConfig.KILL_REWARD = table.freeze({ Trooper = 10, Heavy = 25, Tank = 60, Dropship = 60, Crawler = 150 })
 
 function GameConfig.armorMax(level: number): number
 	return math.min(50 + 20 * level, 150)

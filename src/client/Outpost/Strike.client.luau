@@ -147,7 +147,7 @@ local function add(folder: Instance)
 			end
 		end
 	end
-	local over = -kind.path(0).Z / kind.speed -- when it is right over the spot
+	local over = kind.path(0).Z / kind.speed -- when it is right over the spot
 	local step
 	step = RunService.PreRender:Connect(function(dt)
 		if state:GetAttribute("Paused") then

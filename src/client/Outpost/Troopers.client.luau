@@ -2,21 +2,25 @@
 -- Enemy troopers as you see them: rifle at the shoulder and tilted at their target, the red line before a burst, the flash,
 -- and the sparks when one comes apart. The server owns them (RobotSpawner); joint Transforms don't replicate, so each client poses them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
+local Posing = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Posing"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local Muzzle = require(script.Parent:WaitForChild("Muzzle"))
+local Footfall = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("Footfall"))
 local Stride = require(script.Parent:WaitForChild("Stride"))
+local Grime = require(script.Parent:WaitForChild("Grime"))
 
 local RED, HEAT = Color3.fromRGB(255, 40, 24), Color3.fromRGB(255, 160, 60)
 local NEAR = 220 -- studs from the camera: further out nobody can see how the rifle is held
+local STEPS, TALKS = 75, 95 -- studs from the camera: as far as you hear their feet, and their radio
 local LIES, FADE = 4, 0.7 -- seconds: RobotSpawner removes it after LIES
 
 type Trooper = {
 	robot: Model, humanoid: Humanoid, root: BasePart, rifle: Instance, hold: GunRig.Hold?, body: Stride.Body?, muzzle: Attachment, tip: Attachment, line: Beam, flash: PointLight,
 	pitch: number, impact: number, lean: number, reel: number, aiming: number, numb: number, died: number?, meshes: { BasePart },
+	last: Vector3?, phase: number, size: number, -- its steps
 }
 local troopers: { [Instance]: Trooper } = {}
 
@@ -30,7 +34,7 @@ local function burst(parent: Instance, texture: string, props: { [string]: any }
 	return e
 end
 
-local function add(robot: Instance)
+local function add(robot: Instance, fresh: boolean?) -- fresh: it steps off a ship now
 	local humanoid, root, rifle = robot:WaitForChild("Humanoid", 10), robot:WaitForChild("HumanoidRootPart", 10), robot:WaitForChild("Rifle", 10)
 	local muzzle = rifle and (rifle:WaitForChild("MainReceiver", 10) :: any):WaitForChild("Muzzle", 10)
 	if not (humanoid and root and rifle and muzzle and robot.Parent) then
@@ -52,6 +56,7 @@ local function add(robot: Instance)
 	local t: Trooper = {
 		robot = robot :: Model, humanoid = humanoid :: Humanoid, root = root :: BasePart, rifle = rifle, hold = nil, body = nil, muzzle = muzzle :: Attachment, tip = tip, line = line, flash = flash,
 		pitch = 0, impact = 0, lean = 1, reel = 0, aiming = 0, numb = 0, died = nil, meshes = meshes,
+		last = nil, phase = math.random(), size = (robot :: Model):GetScale(),
 	}
 	troopers[robot] = t
 	local last = t.humanoid.Health
@@ -75,10 +80,22 @@ local function add(robot: Instance)
 			SoundRecipes.play("TrooperAim", t.root)
 		end
 	end)
+	robot:GetAttributeChangedSignal("Stance"):Connect(function()
+		SoundRecipes.play("TrooperMoves", t.root)
+	end)
+	robot:GetAttributeChangedSignal("Stunned"):Connect(function()
+		if t.humanoid.Health > 0 then
+			SoundRecipes.play(if robot:GetAttribute("Stunned") then "TrooperStunned" else "TrooperMoves", t.root)
+		end
+	end)
+	if fresh then
+		SoundRecipes.play("TrooperLands", t.root, t.size ^ 1.5)
+	end
 end
 
 local function comeApart(t: Trooper)
 	t.line.Enabled = false
+	SoundRecipes.play("TrooperDies", t.robot:FindFirstChild("UpperTorso") or t.root)
 	for _, name in { "UpperTorso", "Head", "RightUpperArm", "LeftUpperArm", "RightUpperLeg", "LeftUpperLeg" } do -- the torn ends
 		local part = t.robot:FindFirstChild(name)
 		if part then
@@ -89,7 +106,8 @@ local function comeApart(t: Trooper)
 		end
 	end
 	local torso = t.robot:FindFirstChild("UpperTorso")
-	if torso then
+	if torso and torso:IsA("BasePart") then
+		Grime.burst(torso, t.size)
 		burst(torso, "rbxasset://textures/particles/smoke_main.dds", {
 			Size = NumberSequence.new(1.2, 4.5), Lifetime = NumberRange.new(0.9, 1.8), Speed = NumberRange.new(3, 9), SpreadAngle = Vector2.new(180, 180), Drag = 3, Rotation = NumberRange.new(0, 360),
 			Color = ColorSequence.new(Color3.fromRGB(44, 41, 43)), LightInfluence = 0.8, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }),
@@ -102,6 +120,21 @@ local function comeApart(t: Trooper)
 		if part.Material == Enum.Material.Neon then
 			part.Material, part.Color = Enum.Material.SmoothPlastic, Color3.fromRGB(40, 12, 10) -- its lights go out
 		end
+	end
+end
+
+-- A clunk each time its feet have carried it one stride. A big one is slower and heavier.
+local function step(t: Trooper, eye: Vector3)
+	local at = t.root.Position
+	local last = t.last
+	t.last = at
+	if not last or (at - eye).Magnitude > STEPS then
+		return
+	end
+	local hit
+	t.phase, hit = Footfall.advance(t.phase, ((at - last) * Vector3.new(1, 0, 1)).Magnitude / t.size, "stand")
+	if hit then
+		SoundRecipes.play("TrooperStep", t.root, t.size ^ 1.5)
 	end
 end
 
@@ -149,7 +182,7 @@ local function pose(t: Trooper, dt: number, eye: Vector3)
 	end
 end
 
-RunService.PreSimulation:Connect(function(dt)
+Posing.each(function(dt)
 	local camera = Workspace.CurrentCamera
 	local eye = (game:GetService("Players").LocalPlayer:GetAttribute("LiveSpot") :: Vector3?) or (if camera then camera.CFrame.Position else Vector3.zero) -- LiveSpot: seen on the ship's screen (Outpost/Spectate)
 	for robot, t in troopers do
@@ -165,6 +198,7 @@ RunService.PreSimulation:Connect(function(dt)
 			t.died = os.clock()
 			comeApart(t)
 		elseif t.root.Parent and not t.robot:GetAttribute("Knifed") then -- Outpost/Takedown poses that one
+			step(t, eye)
 			pose(t, dt, eye)
 		end
 	end
@@ -174,12 +208,30 @@ ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TracerShot").OnClientEve
 	local t = if typeof(shooter) == "Instance" then troopers[shooter] else nil
 	if t then
 		t.flash.Brightness = 6
-		Muzzle.fire(t.muzzle, 0.6, RED, Color3.fromRGB(255, 190, 165))
+		Muzzle.fire(t.muzzle, "Needle", 1, RED, Color3.fromRGB(255, 190, 165))
 	end
 end)
 
 local folder = Workspace:WaitForChild("ActiveRobots")
-folder.ChildAdded:Connect(add)
+folder.ChildAdded:Connect(function(robot)
+	add(robot, true)
+end)
+-- One of those near you says something now and then.
+task.spawn(function()
+	while true do
+		task.wait(3.5 + 5 * math.random())
+		local camera = Workspace.CurrentCamera
+		local near = {}
+		for robot, t in troopers do
+			if camera and t.humanoid.Health > 0 and not robot:GetAttribute("Stunned") and (t.root.Position - camera.CFrame.Position).Magnitude < TALKS then
+				table.insert(near, t)
+			end
+		end
+		if near[1] then
+			SoundRecipes.play("TrooperTalks", near[math.random(#near)].root)
+		end
+	end
+end)
 for _, robot in folder:GetChildren() do
 	task.spawn(add, robot)
 end

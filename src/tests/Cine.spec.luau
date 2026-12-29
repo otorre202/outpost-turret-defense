@@ -66,6 +66,14 @@ return function(Shared: any)
 			end
 			t.ok(most > 1.5, `only {most} degrees`)
 		end,
+		["the soldier loads on the sill and transfers weight before standing"] = function(t)
+			for _, T in GROUND do
+				local f = A.landing(T)
+				t.ok(f(T.jump).LeftHip.X > f(T.jump - 0.15).LeftHip.X + 5, "anticipate push-off")
+				t.ok(f(T.rise).RightHip.X < f(T.land + A.sink(T)).RightHip.X - 3, "release trailing leg")
+				t.ok(f(T.rise + A.LATE.Neck).Neck.Y < -3, "look toward the beach before turning")
+			end
+		end,
 		["his boots carry him: tall when standing, both down in the crouch"] = function(t)
 			t.near(A.reach({}), 2.95, 0.01, "standing")
 			for _, T in GROUND do

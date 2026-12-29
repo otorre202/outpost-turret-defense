@@ -14,7 +14,7 @@ local Marker = require(Shared:WaitForChild("Rules"):WaitForChild("Marker"))
 
 local player = Players.LocalPlayer
 local AMBER = Color3.fromRGB(255, 190, 72)
-local SIGN = { Core = "lightning-bolt", Gunship = "rocket", Armor = "rocket" }
+local SIGN = { Core = "lightning-bolt", Gunship = "rocket", Armor = "rocket", Boss = "crosshairs" }
 local METRES = 0.28 -- a stud
 local NEAR = 22 -- studs
 local followed: { [Instance]: { heart: BasePart, height: number } } = {}

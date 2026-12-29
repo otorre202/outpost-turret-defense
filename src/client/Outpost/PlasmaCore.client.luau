@@ -56,6 +56,7 @@ local function show(core: Instance)
 	if Workspace:GetServerTimeNow() - born < 0.5 then
 		SoundRecipes.play("CoreFall", base)
 	end
+	local hum = SoundRecipes.play("CoreHum", base, 1, RunRules.CORE_FALL + 1)
 	local loop
 	loop = RunService.PreRender:Connect(function()
 		local t = Workspace:GetServerTimeNow() - born
@@ -70,11 +71,14 @@ local function show(core: Instance)
 		local taken = core:GetAttribute("Taken") :: boolean?
 		if (taken ~= nil or not core.Parent) and not gone then
 			gone = os.clock()
+			SoundRecipes.fade(hum, 0.6)
 			sparks.Enabled = false
 			if taken then
 				SoundRecipes.play("ShieldUp", base)
 				sparks.Speed, sparks.SpreadAngle = NumberRange.new(14, 40), Vector2.new(180, 180)
 				sparks:Emit(60)
+			else
+				SoundRecipes.play("ShieldDown", base) -- burnt out
 			end
 		end
 		local u = if gone then math.min(1, (os.clock() - gone) / 0.8) else 0

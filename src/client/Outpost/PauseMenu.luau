@@ -64,7 +64,7 @@ function PauseMenu.build(sheet: StyleSheet): () -> ()
 	local function keys(key: string): string
 		return if UserInputService.KeyboardEnabled then ` ({key})` else ""
 	end
-	for _, look in { { "Third", "person", "Third person" .. keys("X") }, { "Left", "two-arrows-left-right", "Left shoulder" .. keys("Z") }, { "Close", "crosshairs", "Aim up close" }, { "Music", "play-large", "Music" }, { "Blur", "eye", "Background blur" }, { "Marks", "hit", "Visor scratches" } } do
+	for _, look in { { "Third", "person", "Third person" .. keys("X") }, { "Left", "two-arrows-left-right", "Left shoulder" .. keys("Z") }, { "Close", "crosshairs", "Aim up close" }, { "Music", "play-large", "Music" }, { "Blur", "eye", "Blur" }, { "Marks", "hit", "Visor scratches" } } do
 		local key = look[1]
 		local function on(): boolean
 			return player:GetAttribute("Look" .. key) == true

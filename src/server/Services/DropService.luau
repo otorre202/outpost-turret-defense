@@ -197,19 +197,31 @@ function DropService.doors(): { ProximityPrompt }
 			door.CFrame, door.Parent = bay * CFrame.new(at.X - side * 5.5, at.Y + 6, at.Z + 1.5), ship -- its hatch looks at the bridge between them
 			prompt.ActionText, prompt.ObjectText, prompt.HoldDuration = "Board and drop", `Drop pod 0{index}`, 0.3
 			prompt.MaxActivationDistance, prompt.RequiresLineOfSight, prompt.Parent = 15, false, door
+			door:SetAttribute("Index", index)
 			doors[index] = prompt
 		end
 	end
 	return doors
 end
 
--- This pod, and the landing spot that goes with it. False: somebody went down in it, or sits in it (ready).
+-- Who went down in this pod, or sits in it (ready). nil: it is free.
+function DropService.holder(index: number, ready: (Player) -> boolean): number?
+	for player, theirs in spotOf do
+		if theirs == index and (not aboard[player] or ready(player)) then
+			return player.UserId
+		end
+	end
+	return nil
+end
+
+-- This pod, and the landing spot that goes with it. False: somebody else holds it.
 function DropService.choose(player: Player, index: number, ready: (Player) -> boolean): boolean
+	local holder = DropService.holder(index, ready)
+	if holder and holder ~= player.UserId then
+		return false
+	end
 	for other, theirs in spotOf do
 		if other ~= player and theirs == index then
-			if not aboard[other] or ready(other) then
-				return false
-			end
 			spotOf[other] = indexOf(player)
 		end
 	end
@@ -249,7 +261,7 @@ end
 -- the ground, so StarterCharacter has BreakJointsOnDeath off.
 local function comeApart(char: Model)
 	for _, limb in char:GetChildren() do
-		local joint = limb:FindFirstChildOfClass("Motor6D")
+		local joint = limb:FindFirstChildOfClass("AnimationConstraint")
 		if joint and limb:IsA("BasePart") then
 			joint:Destroy()
 		end

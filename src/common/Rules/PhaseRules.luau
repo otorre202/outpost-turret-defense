@@ -28,4 +28,16 @@ function PhaseRules.deploy(phase: string, beenDown: boolean): "ready" | "join" |
 	return if beenDown then "wait" else "join"
 end
 
+-- Why you can't take this pod, as its sign says it. nil: you can. holder: the UserId of whoever has it.
+function PhaseRules.shut(phase: string, beenDown: boolean, holder: number?, me: number): string?
+	if holder and holder ~= me then
+		return "TAKEN"
+	elseif phase ~= "Ship" and beenDown then
+		return "SQUAD STILL OUT"
+	elseif phase == "Deploying" then
+		return "LAUNCHING"
+	end
+	return nil
+end
+
 return PhaseRules

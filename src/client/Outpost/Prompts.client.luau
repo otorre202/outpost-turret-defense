@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 local KeyTag = require(script.Parent:WaitForChild("KeyTag"))
+local UiSound = require(script.Parent:WaitForChild("UiSound"))
 local Marker = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("Marker"))
 
 local gui = Instance.new("ScreenGui")
@@ -66,12 +67,16 @@ RunService:BindToRenderStep("Prompts", Enum.RenderPriority.Last.Value, function(
 	end
 end)
 
+PromptService.PromptTriggered:Connect(function()
+	UiSound.play("Press")
+end)
 PromptService.PromptShown:Connect(function(prompt)
 	if prompt.Style ~= Enum.ProximityPromptStyle.Custom then
 		return
 	end
 	local s = free()
 	s.on = prompt
+	UiSound.play("Hover")
 	local function say()
 		s.tag.say(prompt.ActionText, prompt.ObjectText, prompt.KeyboardKeyCode, prompt.GamepadKeyCode)
 	end

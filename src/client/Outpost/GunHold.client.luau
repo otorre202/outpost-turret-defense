@@ -5,14 +5,16 @@
 -- GunClient). Joint Transforms don't replicate, so every client runs this for everyone.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
 local HeldGun = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HeldGun"))
+local Looks = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Looks"))
+local UnlockRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("UnlockRules"))
 local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local CameraRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("CameraRules"))
 local MoveRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("MoveRules"))
 local Net = require(ReplicatedStorage.Shared:WaitForChild("Net"))
+local Posing = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Posing"))
 local Stride = require(script.Parent:WaitForChild("Stride"))
 
 local TOOL_NAME = "PlasmaMG"
@@ -23,6 +25,7 @@ local holds: { [Instance]: GunRig.Hold } = {}
 setmetatable(holds :: any, { __mode = "k" })
 
 local worn: { [Instance]: string } = {} -- which gun each tool is dressed as
+local lit = setmetatable({}, { __mode = "k" }) :: any -- the light each has on (UnlockRules)
 setmetatable(worn :: any, { __mode = "k" })
 
 local bodies: { [Instance]: Stride.Body } = {}
@@ -71,7 +74,7 @@ local function holdOf(character: Model): GunRig.Hold?
 	return fresh
 end
 
-RunService.PreSimulation:Connect(function(dt)
+Posing.each(function(dt)
 	local camera = workspace.CurrentCamera
 	local mine = if camera then math.asin(math.clamp(camera.CFrame.LookVector.Y, -1, 1)) else 0
 	tell(if localPlayer:GetAttribute("Aboard") == false and not localPlayer:GetAttribute("Dropping") and not localPlayer:GetAttribute("Mortar") then mine else 0)
@@ -92,7 +95,12 @@ RunService.PreSimulation:Connect(function(dt)
 				local tool = h.grip:FindFirstAncestorOfClass("Tool")
 				local id = (player:GetAttribute("Gun") :: string?) or Arsenal.START.Primary
 				if tool and Arsenal.GUNS[id] and worn[tool] ~= id and HeldGun.dress(tool, id) then
-					worn[tool] = id
+					worn[tool], lit[tool] = id, nil
+				end
+				local light = player:GetAttribute("WornGun") or ""
+				if tool and worn[tool] and lit[tool] ~= light then
+					lit[tool] = light
+					Looks.gun(tool, UnlockRules.worn(player, "Gun"))
 				end
 				local gun = Arsenal.GUNS[tool and worn[tool] or Arsenal.START.Primary]
 				local breath, elbow = GunRig.breathe(time())
@@ -112,7 +120,12 @@ RunService.PreSimulation:Connect(function(dt)
 			local body = bodies[character] or Stride.body(character)
 			if body and not (player:GetAttribute("Downed") or player:GetAttribute("Dropping")) then
 				bodies[character] = body
-				Stride.pose(body, dt, player:GetAttribute("Stance") :: string?)
+				local aside = if h then 0 else nil
+				if h and player == localPlayer and camera then -- High-Fidelity feet turn late when you stand and look round: the gun doesn't wait
+					local look = body.root.CFrame:VectorToObjectSpace(camera.CFrame.LookVector)
+					aside = math.atan2(-look.X, -look.Z)
+				end
+				Stride.pose(body, dt, player:GetAttribute("Stance") :: string?, aside)
 			end
 		end
 	end

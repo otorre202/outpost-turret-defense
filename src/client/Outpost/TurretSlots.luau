@@ -22,6 +22,7 @@ local SamRules = require(Shared.Rules:WaitForChild("SamRules"))
 local Marker = require(Shared.Rules:WaitForChild("Marker"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 
+local UiSound = require(script.Parent:WaitForChild("UiSound"))
 local Holo = require(script.Parent:WaitForChild("Holo"))
 
 local TurretSlots = {}
@@ -190,6 +191,9 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 			rounds[n] = r
 		end
 		H.shortcut(button, { key = it.key, gamepad = it.pad, hint = hint }, function()
+			if H.inputMode() == "Gamepad" and player:GetAttribute("PerkOffer") and it.pad ~= Enum.KeyCode.DPadDown and it.kind ~= "Gadget" then
+				return -- it picks a power-up now (Perks.client)
+			end
 			if H.inputMode() == "Gamepad" and (shared[it.pad] or it.kind == "Gadget") then -- a tap or a hold? The gadget's button aims the EMP when held (Grenades.client)
 				local from, down = os.clock(), true
 				local up = UserInputService.InputEnded:Connect(function(input)
@@ -202,6 +206,9 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 				if down ~= (it.hold == true) then
 					return
 				end
+			end
+			if not TurretRules.KINDS[it.kind] then -- it comes by itself: you call it now, or it says no (Placing.client has the others)
+				UiSound.play(if player:GetAttribute(waits) ~= 0 then "Deny" elseif it.kind == "Gadget" then "Press" else "Call")
 			end
 			press(it.kind)
 		end)
@@ -218,6 +225,7 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 				most = math.max(if was and was > 0 then most else 1, left)
 			elseif left == 0 and was and was > 0 then
 				came = os.clock()
+				UiSound.play("Ready")
 			end
 			was = left
 			local ready, cooling = left == 0, left ~= nil and left > 0

@@ -9,7 +9,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
 local HudIcons = require(Shared.Config:WaitForChild("HudIcons"))
 local RunRules = require(Shared:WaitForChild("Rules"):WaitForChild("RunRules"))
-local TankRules = require(Shared.Rules:WaitForChild("TankRules"))
 local Holo = require(script.Parent:WaitForChild("Holo"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
@@ -18,11 +17,12 @@ local state = ReplicatedStorage:WaitForChild("GameState")
 local GOLD, PALE, MUTED, RED, GREEN = Color3.fromRGB(255, 190, 72), Color3.fromRGB(239, 245, 249), Color3.fromRGB(172, 205, 220), Color3.fromRGB(255, 72, 56), Color3.fromRGB(120, 230, 165)
 local EVENTS: { [string]: { string } } = {
 	Core = { "lightning-bolt", "GET THE PLASMA CORE" }, Gunship = { "rocket", "SHOOT DOWN THE GUNSHIP" },
-	Armor = { "rocket", "DESTROY THE TANK" }, Assault = { "shield-check", "STAY ALIVE" },
+	Armor = { "rocket", "DESTROY THE TANK" }, Assault = { "shield-check", "STAY ALIVE" }, Boss = { "crosshairs", "DESTROY THE CRAWLER" },
 }
 local ORDERS: { [string]: { any } } = {
 	Trooper = { "crosshairs", "BEAT 3 TROOPERS", RunRules.LANDING, 0 }, Dropship = { "rocket", "SHOOT DOWN A DROPSHIP", RunRules.SHIP, 0 },
-	Tank = { "rocket", "DESTROY A TANK", RunRules.TANK, 1 }, TankSoon = { "clock", "A TANK IS COMING", RunRules.TANK, 1 },
+	Tank = { "rocket", "DESTROY A TANK", RunRules.TANK, 1 }, 
+	MoreTrooper = { "crosshairs", "TAKE OUT 10 MORE", RunRules.TASKS[1].points, 0 }, MoreDropship = { "rocket", "SHOOT DOWN ANOTHER SHIP", RunRules.TASKS[2].points, 0 },
 }
 local WIDE, TALL = 290, 54
 
@@ -87,14 +87,10 @@ return function(parent: Instance): Card
 			hot.show(it[1], it[2], pay.points, pay.xenite, `{left} s`, if left <= 10 then RED else PALE, math.clamp(left / pay.seconds, 0, 1))
 		elseif down and phase == "OnPlanet" then
 			local order = player:GetAttribute("FieldOrder") :: string?
-			local tank = (TankRules.FROM - 1) * RunRules.THREAT_STEP - time
-			if order and (state:GetAttribute("PickupWait") or 1) <= 0 and tank > 0 then
-				order = "TankSoon" -- a reason to stay, just when you may leave
-			end
 			local it = if order then ORDERS[order] else nil
-			if order and it and (order ~= "TankSoon" or tank > 0) then
+			if order and it then
 				id = order
-				cool.show(it[1], it[2], it[3], it[4], if order == "Trooper" then `{player:GetAttribute("FieldCount") or 0}/3` elseif order == "TankSoon" then string.format("%d:%02d", tank // 60, tank % 60) else "", MUTED, 0)
+				cool.show(it[1], it[2], it[3], it[4], if order == "Trooper" then `{player:GetAttribute("FieldCount") or 0}/3` elseif order == "MoreTrooper" then `{player:GetAttribute("FieldCount") or 0}/{RunRules.TASKS[1].need}` else "", MUTED, 0)
 			end
 		end
 		holder.Visible = id ~= nil

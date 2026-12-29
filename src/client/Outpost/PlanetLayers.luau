@@ -8,24 +8,25 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Planet = {}
 export type Planet = { step: (cam: Vector3, t: number) -> (), destroy: () -> () }
 
-local EDGE = "rbxassetid://108382520670013" -- white at one side, fading across: FX_AirEdge
+local EDGE = "rbxassetid://91016117681737" -- smooth alpha falloff to both sides of the limb
 local SOFT = "rbxasset://textures/particles/smoke_main.dds"
+local MERIDIAN = math.rad(135) -- frame the launch corridor between the two fault lines
 local MADE = 100 -- studs: the radius the layers were made at
 local RING = 150 -- studs: the air's edge hangs at most this near and wide, or phones cull it at its real distance
 local NEAR = 34
 local ARCS = 30
+local DUSTY = Color3.fromRGB(255, 218, 170)
 local INWARD = 0.35 -- the haze reaches this far in over the ground at most: seen from low down it would fill the whole planet
 
 local rgb = Color3.fromRGB
 -- The edge of the air, from the ground up, in thousandths of the planet's radius. far: its color away from the sun.
 type Band = { from: number, to: number, near: Color3, far: Color3, nearA: number, farA: number, power: number, glow: number }
 local BANDS: { Band } = {
-	{ from = -2, to = 13, near = rgb(255, 244, 226), far = rgb(120, 190, 255), nearA = 0.9, farA = 0.34, power = 3, glow = 2 }, -- the thin bright line
-	{ from = -2, to = 61, near = rgb(96, 168, 255), far = rgb(38, 96, 220), nearA = 0.85, farA = 0.3, power = 2, glow = 1.6 }, -- blue air
-	{ from = 0, to = 170, near = rgb(58, 84, 220), far = rgb(24, 34, 120), nearA = 0.6, farA = 0.2, power = 2, glow = 1.1 }, -- the last of it
-	{ from = -2, to = 61, near = rgb(255, 140, 62), far = rgb(255, 120, 60), nearA = 0.5, farA = 0, power = 9, glow = 1.6 }, -- sunrise, only by the sun
-	{ from = 3, to = -110, near = rgb(84, 150, 255), far = rgb(34, 76, 170), nearA = 0.5, farA = 0.2, power = 2, glow = 0.9 }, -- haze over the ground at the edge
-	{ from = 54, to = 92, near = rgb(96, 200, 190), far = rgb(60, 140, 170), nearA = 0.1, farA = 0.06, power = 1, glow = 1 }, -- a faint green glow that thins out; it also covers the outer edge of the blue, where the picture bleeds
+	{ from = -7, to = 9, near = rgb(255, 244, 226), far = rgb(214, 196, 160), nearA = 0.72, farA = 0.22, power = 4, glow = 1.3 },
+	{ from = -30, to = 38, near = rgb(240, 190, 122), far = rgb(150, 112, 70), nearA = 0.62, farA = 0.24, power = 3, glow = 1.05 },
+	{ from = -78, to = 88, near = rgb(176, 122, 72), far = rgb(84, 66, 46), nearA = 0.44, farA = 0.14, power = 2, glow = 0.95 },
+	{ from = -19, to = 23, near = rgb(255, 158, 86), far = rgb(255, 120, 60), nearA = 0.31, farA = 0, power = 10, glow = 1.1 },
+	{ from = -118, to = 32, near = rgb(226, 190, 136), far = rgb(116, 96, 70), nearA = 0.35, farA = 0.14, power = 2, glow = 0.95 },
 }
 
 -- sun: unit, toward it.
@@ -34,10 +35,14 @@ function Planet.hang(parent: Instance, at: CFrame, radius: number, sun: Vector3,
 	local holder = Instance.new("Folder")
 	holder.Name = "PlanetLayers"
 	local shells: { { part: BasePart, height: number, turn: number } } = {}
-	for _, l in { { "Ground", 1, 0 }, { "Cloud", 1.011, 0.12 }, { "High", 1.024, 0.3 } } :: { { any } } do
+	for _, l in { { "Ground", 1, 0 }, { "Cloud", 1.006, 0.018 }, { "High", 1.012, 0.052 } } :: { { any } } do
 		if l[1] ~= "High" or not low then
 			local p = (set:FindFirstChild(l[1]) :: BasePart):Clone()
 			p.Size *= radius * l[2] / MADE
+			local skin = p:FindFirstChildOfClass("SurfaceAppearance")
+			if skin then
+				skin.Color = DUSTY -- the same dust you stand in once you are down
+			end
 			p.Parent = holder
 			table.insert(shells, { part = p, height = radius * l[2], turn = l[3] })
 		end
@@ -50,7 +55,7 @@ function Planet.hang(parent: Instance, at: CFrame, radius: number, sun: Vector3,
 	-- each band is a ring of curved beams: { its corners }, set out in the ring's own plane with the sun at +Y
 	local bands: { { band: Band, beams: { Beam }, points: { Attachment } } } = {}
 	for i, band in BANDS do
-		if low and (i == 3 or i == 6) then
+		if low and i == 3 then
 			continue
 		end
 		local points, beams = {}, {}
@@ -97,17 +102,18 @@ function Planet.hang(parent: Instance, at: CFrame, radius: number, sun: Vector3,
 		local off = cam - at.Position
 		local d, dir = off.Magnitude, off.Unit
 		for i, s in shells do -- each a hair nearer the lens than the one below, so they always draw in order
-			s.part.CFrame = at * CFrame.Angles(0, math.rad(s.turn * t), 0) * CFrame.new(0, s.height / 2, 0) * CFrame.Angles(0, math.pi, 0) + dir * (i - 1) * radius * 0.0015
+			s.part.CFrame = at * CFrame.Angles(0, MERIDIAN + math.rad(s.turn * t), 0) * CFrame.new(0, s.height / 2, 0) * CFrame.Angles(0, math.pi, 0) + dir * (i - 1) * radius * 0.0015
 		end
 		-- the visible edge of a ball is a circle nearer the camera than its middle: hang ours where it covers that
 		local far = math.sqrt(math.max(1, d * d - radius * radius)) -- to the edge
 		local up = sun - dir * sun:Dot(dir)
 		-- in front of the highest clouds (their clear parts hide a beam too), also where the haze reaches furthest in, or it
 		-- ends in a hard line there; but never nearer than NEAR, where the pod is
-		local inner, top = math.atan((1 - INWARD) * radius / far), radius * 1.03
+		local inner, top = math.atan((1 - INWARD) * radius / far), radius * 1.018
 		local clouds = d * math.cos(inner) - math.sqrt(math.max(0, top * top - (d * math.sin(inner)) ^ 2))
 		local want = math.min(RING, math.max(NEAR, 0.95 * clouds * math.cos(inner)) * radius / far)
-		local k = want * d * d / (far * far) / 1000
+		-- Limit perspective growth near entry so haze stays on the horizon.
+		local k = want * math.min(2.9, d * d / (far * far)) / 1000
 		local changed = math.abs(k - wide) > wide * 0.02 or math.abs(want - reach) > reach * 0.02
 		if changed then
 			wide, reach = k, want
@@ -116,15 +122,15 @@ function Planet.hang(parent: Instance, at: CFrame, radius: number, sun: Vector3,
 		if changed then
 			for _, b in bands do
 				local from = b.band.from * k
-				local width = math.max((b.band.to - b.band.from) * k, -INWARD * reach - from)
+				local width = (b.band.to - b.band.from) * k
 				local r = reach + from + width / 2
 				local bend = 4 / 3 * math.tan(math.pi / 2 / ARCS) * r
 				for j, a in b.points do
 					local w = (j - 1) / ARCS * 2 * math.pi
-					a.CFrame = CFrame.fromMatrix(Vector3.new(math.sin(w), math.cos(w), 0) * r, Vector3.new(math.cos(w), -math.sin(w), 0), Vector3.zAxis * math.sign(width)) -- turned over, it fades inward
+					a.CFrame = CFrame.fromMatrix(Vector3.new(math.sin(w), math.cos(w), 0) * r, Vector3.new(math.cos(w), -math.sin(w), 0), Vector3.zAxis)
 				end
 				for _, m in b.beams do
-					m.Width0, m.Width1 = math.abs(width), math.abs(width)
+					m.Width0, m.Width1 = width, width
 					m.CurveSize0, m.CurveSize1 = bend, bend
 				end
 			end
@@ -135,7 +141,7 @@ function Planet.hang(parent: Instance, at: CFrame, radius: number, sun: Vector3,
 			local tilt = math.acos(math.min(1, radius / d)) * rng:NextNumber(0.1, 0.9) -- somewhere this side of the edge
 			local around = rng:NextNumber(0, 2 * math.pi)
 			local face = CFrame.lookAt(Vector3.zero, dir) * CFrame.Angles(0, 0, around) * CFrame.Angles(tilt, 0, 0)
-			storm.CFrame = CFrame.new(at.Position + face.LookVector * radius * (if ground then 1.003 else 1.016))
+			storm.CFrame = CFrame.new(at.Position + face.LookVector * radius * (if ground then 1.002 else 1.009))
 			if ground then hit:Emit(1) else bolt:Emit(1) end
 		end
 	end

@@ -184,6 +184,9 @@ local function add(model: Instance)
 	end)
 	model.Destroying:Once(function()
 		step:Disconnect()
+		if kind ~= "Repair" then
+			SoundRecipes.play("GadgetEnds", if model:GetAttribute("Owner") == player.UserId and kind == "Stim" then nil else spot)
+		end
 		show(info.lasts, 0, 0)
 	end)
 end

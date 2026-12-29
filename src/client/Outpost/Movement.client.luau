@@ -15,6 +15,8 @@ local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local ClassRules = require(Shared:WaitForChild("Rules"):WaitForChild("ClassRules"))
 local MoveRules = require(Shared:WaitForChild("Rules"):WaitForChild("MoveRules"))
 local PadRules = require(Shared:WaitForChild("Rules"):WaitForChild("PadRules"))
+local Footfall = require(Shared.Rules:WaitForChild("Footfall"))
+local MoveInput = require(script.Parent:WaitForChild("MoveInput"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local player = Players.LocalPlayer
@@ -32,6 +34,29 @@ local humanoid: Humanoid? = nil
 local tall, drop = 2, 0 -- HipHeight standing, and how far down now
 local dip, dipping = 0, 0 -- the camera's knees after a landing
 local fov, lean = FOV.stand, 0
+
+local lastPosition: Vector3? = nil
+local phase, left = 0.7, false
+local function boots(h: Humanoid, root: BasePart, blocked: boolean)
+	local position = root.Position * FLAT
+	local last = lastPosition
+	if blocked or move.stance == "slide" or h.FloorMaterial == Enum.Material.Air or MoveInput.get(h).Magnitude < 0.05 then
+		lastPosition, phase = nil, 0.7
+		return
+	end
+	lastPosition = position
+	if not last then return end
+	local hit
+	phase, hit = Footfall.advance(phase, (position - last).Magnitude, move.stance)
+	if hit then
+		left = not left
+		local cue = Footfall.cue(h.FloorMaterial, left)
+		local run = move.stance == "run"
+		local gain = if run then 1.17 elseif move.stance == "crouch" then 0.42 else 0.82
+		if cue then SoundRecipes.play(cue, nil, gain) end
+		if left or run then SoundRecipes.play(if left then "Webbing" else "Pack", nil, 0.63 * gain) end
+	end
+end
 
 local function stance(now: string)
 	if player:GetAttribute("Pace") == now then
@@ -53,12 +78,19 @@ local function onCharacter(character: Model)
 		return
 	end
 	humanoid, tall, drop, move, latched = h, h.HipHeight, 0, MoveRules.new(), false
+	lastPosition = nil
 	stance("stand")
 	local fall = 0
 	h.StateChanged:Connect(function(_, state)
 		if state == Enum.HumanoidStateType.Jumping then
 			jumped = true
+			if not player:GetAttribute("Dropping") then SoundRecipes.play("Pack") end
 		elseif state == Enum.HumanoidStateType.Landed then
+			if fall > 12 and not player:GetAttribute("Dropping") and h.Health > 0 then
+				local contact = Footfall.cue(h.FloorMaterial, true)
+				if contact then SoundRecipes.play(contact, nil, math.clamp(fall / 30, 0.8, 1.5)) end
+				SoundRecipes.play("Brace")
+			end
 			dipping += math.clamp(fall, 0, 60) * 0.12
 			fall = 0
 		end
@@ -73,6 +105,28 @@ end
 player.CharacterAdded:Connect(onCharacter)
 if player.Character then
 	task.spawn(onCharacter, player.Character)
+end
+
+-- High-Fidelity Motion puts up a red "AvatarJointUpgrade is not enabled" bar when it finds any Motor6D on you. It is enabled:
+-- the ones it finds are the gun's moving parts (GunRig). Its bar of key hints ("Space Jump") lies on the HUD, so that goes too.
+local playerGui = player:WaitForChild("PlayerGui")
+local function tidy(gui: Instance)
+	if gui.Name == "AvatarJointUpgradeRequired" then
+		task.defer(gui.Destroy, gui)
+	elseif gui.Name == "AbilitiesGui" then
+		local bar = gui:WaitForChild("AbilityKeybindBar", 10)
+		if bar and bar:IsA("GuiObject") then
+			local function hide()
+				bar.Visible = false
+			end
+			bar:GetPropertyChangedSignal("Visible"):Connect(hide)
+			hide()
+		end
+	end
+end
+playerGui.ChildAdded:Connect(tidy)
+for _, gui in playerGui:GetChildren() do
+	task.spawn(tidy, gui)
 end
 
 UserInputService.InputBegan:Connect(function(input, taken)
@@ -112,7 +166,7 @@ RunService:BindToRenderStep("OutpostMovement", Enum.RenderPriority.Input.Value +
 			h.WalkSpeed = MoveRules.CRAWL
 		end
 	else
-		local push, touch = h.MoveDirection * FLAT, UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local push, touch = MoveInput.get(h) * FLAT, UserInputService.PreferredInput == Enum.PreferredInput.Touch
 		pushed = if touch and push.Magnitude > (if pushed > PUSHED then EASED else FULL) then pushed + dt else 0
 		local look = camera.CFrame.LookVector * FLAT
 		local grounded = h.FloorMaterial ~= Enum.Material.Air
@@ -132,13 +186,14 @@ RunService:BindToRenderStep("OutpostMovement", Enum.RenderPriority.Input.Value +
 		if move.stance == "stand" then
 			latched = false
 		elseif move.stance == "slide" then
-			h:Move(move.dir)
+			MoveInput.set(h, move.dir)
 		end
 		local gun = Arsenal.GUNS[(player:GetAttribute("Gun") :: string?) or ""]
 		h.WalkSpeed = move.speed * (if player:GetAttribute("Stim") then ClassRules.GADGETS.Stim.legs :: number else 1) * (if gun and player:GetAttribute("Aboard") == false then gun.move else 1) -- a heavy gun slows you down
 	end
 	jumped = false
 	stance(move.stance)
+	boots(h, root, down or still or player:GetAttribute("Riding") == true)
 	local want = MoveRules.DROP[move.stance] or 0
 	if math.abs(want - drop) > 0.005 then
 		drop += (want - drop) * (1 - math.exp(-16 * dt))
@@ -168,3 +223,21 @@ RunService:BindToRenderStep("OutpostMoveView", Enum.RenderPriority.Camera.Value 
 	lean += (tilt - lean) * (1 - math.exp(-9 * dt))
 	camera.CFrame *= CFrame.new(0, -dip, 0) * CFrame.Angles(0, 0, math.rad(lean))
 end)
+
+-- High-Fidelity Motion moves you as fast as its clips do, 22.4 studs/s at most. A slide goes at the game's speed, and so
+-- does a run once its clip is at full speed. After its own step (3100), before the body moves. Last here: without
+-- Workspace.UseFixedSimulation this can't bind, and the Legacy Humanoid doesn't need it.
+local CLIP_TOP = 21
+RunService:BindToSimulation(function()
+	local h = humanoid
+	local manager = h and h.Health > 0 and h.Parent and h.Parent:FindFirstChildOfClass("ControllerManager")
+	if not manager then
+		return
+	end
+	local way = manager.MovingDirection
+	if move.stance == "slide" then
+		manager.MovingDirection = move.dir
+	elseif move.stance == "run" and way.Magnitude < 1 and way.Magnitude * manager.BaseMoveSpeed > CLIP_TOP then
+		manager.MovingDirection = way.Unit
+	end
+end, Enum.StepFrequency.Hz60, 3200)

@@ -28,7 +28,7 @@ type Look = { model: Model, hull: Group, engine: Group, plates: { Group }, lifts
 type Tank = {
 	model: Model, body: BasePart, look: Look, at: CFrame, yaw: number, tilt: number, kicks: { [number]: number }, lean: number, move: Vector3, speed: Vector3, -- move: right now; speed: the same, slower
 	lost: number, dead: boolean,
-	heart: BasePart, lamp: PointLight, wash: ParticleEmitter, smoke: ParticleEmitter, flame: ParticleEmitter, lines: { Beam }, ends: { Attachment }, starts: { Attachment }, drive: SoundRecipes.Handle, charged: boolean,
+	heart: BasePart, lamp: PointLight, wash: ParticleEmitter, smoke: ParticleEmitter, flame: ParticleEmitter, lines: { Beam }, ends: { Attachment }, starts: { Attachment }, drive: SoundRecipes.Handle, charged: boolean, whirred: number,
 }
 local tanks: { [Instance]: Tank } = {}
 
@@ -103,6 +103,9 @@ end
 
 local mark = require(script.Parent:WaitForChild("InterceptMarker"))
 local function add(model: Instance)
+	if model.Name ~= "Tank" then -- the crawler is drawn by Crawler.client
+		return
+	end
 	local body = model:WaitForChild("Body", 5)
 	local top = model:WaitForChild("Top", 5)
 	if not (model:IsA("Model") and body and body:IsA("BasePart") and top and top:IsA("BasePart")) or tanks[model] then
@@ -137,8 +140,13 @@ local function add(model: Instance)
 	local drive = SoundRecipes.play("TankDrive", heart, 1, 1.5)
 	tanks[model] = {
 		model = model, body = body, look = look, at = body.CFrame * CFrame.new(-Rules.HULL.at), yaw = 0, tilt = 0, kicks = { [-1] = 0, [1] = 0 }, lean = 0, move = Vector3.zero, speed = Vector3.zero, lost = 0, dead = false,
-		heart = heart, lamp = lamp, wash = wash, smoke = smoke, flame = flame, lines = lines, starts = starts, ends = ends, drive = drive, charged = false,
+		heart = heart, lamp = lamp, wash = wash, smoke = smoke, flame = flame, lines = lines, starts = starts, ends = ends, drive = drive, charged = false, whirred = 0,
 	}
+	model:GetAttributeChangedSignal("Stunned"):Connect(function()
+		if model:GetAttribute("Stunned") then
+			SoundRecipes.play("TankStunned", heart)
+		end
+	end)
 end
 
 local function finish(t: Tank)
@@ -203,7 +211,12 @@ local function draw(t: Tank, dt: number)
 	if aim then
 		yaw, tilt = Rules.aim(hull, aim)
 	end
+	local was = t.yaw
 	t.yaw = Rules.turn(t.yaw, yaw, dt)
+	if math.abs(t.yaw - was) > 12 * dt and now - t.whirred > 1.7 then
+		t.whirred = now
+		SoundRecipes.play("TankTurret", t.heart)
+	end
 	t.tilt += (tilt - t.tilt) * math.min(1, dt * 5)
 
 	local look = t.look
@@ -261,6 +274,7 @@ local function draw(t: Tank, dt: number)
 			t.lost = i
 			local g = look.plates[i]
 			blast(hull * (g.at.Position + V(0, 2, 0)), 5, false, true)
+			SoundRecipes.play("TankPlate", t.heart)
 			throw({ g }, hull:VectorToWorldSpace(V(math.sign(g.at.X) * 18, 12, 2)), 5, 9)
 		end
 	end
@@ -286,7 +300,7 @@ RunService.PreRender:Connect(function(dt)
 end)
 
 -- ===== its shells
-ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TankShot").OnClientEvent:Connect(function(model: any, side: any, to: any, time: any)
+ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TankShot").OnClientEvent:Connect(function(model: any, side: any, to: any, time: any, origin: any)
 	if typeof(to) ~= "Vector3" or typeof(time) ~= "number" then
 		return
 	end
@@ -297,6 +311,10 @@ ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TankShot").OnClientEvent
 		t.kicks[side] = 1
 		SoundRecipes.play("TankFire", from)
 		jolt(0.5, from, 70)
+	elseif typeof(origin) == "Vector3" then
+		from = origin
+		SoundRecipes.play("TankFire", from)
+		jolt(0.4, from, 70)
 	end
 	local shell = Instance.new("Part")
 	shell.Name, shell.Shape, shell.Material, shell.Color, shell.Size, shell.CastShadow, shell.CFrame = "TankShell", Enum.PartType.Ball, Enum.Material.Neon, WHITE, Vector3.one * 1.1, false, CFrame.new(from)

@@ -69,7 +69,7 @@ function Guardians.call(player: Player)
 		ready = 0, gun = 1, missiles = Rules.MISSILES, rest = 0,
 	}] = true
 	model.Parent = folder
-	Net.fireAll("UINotice", "Guardian inbound. Keep your head down.")
+	Net.fireAll("UINotice", "Guardian inbound. Keep your head down.", "Guardian")
 end
 
 -- Those the enemy can shoot at.
@@ -106,7 +106,7 @@ function Guardians.hit(model: Model, damage: number)
 		model:SetAttribute("Spot", spot)
 		model:SetAttribute("Fall", fall)
 		model:SetAttribute("Down", c.t) -- last: the clients wait for this one
-		Net.fireAll("UINotice", "Guardian shot down.")
+		Net.fireAll("UINotice", "Guardian shot down.", "GuardianDown")
 		again(c, Rules.LOST)
 		return
 	end

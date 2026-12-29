@@ -31,7 +31,7 @@ local BLOW = 0.3 -- seconds after the hit: the pod bursts and the turret unfolds
 local SMOKE, emitter = Sheets.SMOKE, Sheets.emitter
 
 type Turret = {
-	model: Model, look: TurretLook.Look, at: CFrame, born: number, last: number, yaw: number, pitch: number, kicks: { number }, locked: boolean, dead: number?, packed: number?, beep: number, lost: number, loose: { { any } }, rest: { { any } }, arcs: ((boolean) -> ())?, dome: ((number, boolean, number) -> ())?, bar: (share: number?, power: number?) -> (),
+	model: Model, look: TurretLook.Look, at: CFrame, born: number, last: number, yaw: number, pitch: number, kicks: { number }, locked: boolean, dead: number?, packed: number?, beep: number, whirred: number, hum: SoundRecipes.Handle?, lost: number, loose: { { any } }, rest: { { any } }, arcs: ((boolean) -> ())?, dome: ((number, boolean, number) -> ())?, bar: (share: number?, power: number?) -> (),
 	rig: BasePart, sight: Beam, spot: { Beam }, spotLight: PointLight, muzzles: { Attachment }, flash: PointLight, dust: ParticleEmitter, sparks: ParticleEmitter, smoke: ParticleEmitter, fire: ParticleEmitter,
 }
 local turrets: { [Model]: Turret } = {}
@@ -92,7 +92,7 @@ local function add(model: Instance)
 
 	look.model.Parent = Workspace
 	turrets[model] = {
-		model = model, look = look, at = at, born = born, last = Workspace:GetServerTimeNow() - born, yaw = 0, pitch = 0, kicks = { 0, 0, 0, 0 }, locked = false, dead = nil, packed = nil, beep = 0, lost = 0, loose = loose, rest = rest,
+		model = model, look = look, at = at, born = born, last = Workspace:GetServerTimeNow() - born, yaw = 0, pitch = 0, kicks = { 0, 0, 0, 0 }, locked = false, dead = nil, packed = nil, beep = 0, whirred = 0, hum = nil, lost = 0, loose = loose, rest = rest,
 		arcs = if kind == "Shield" then Shield.arcs(look) else nil, dome = if kind == "Shield" then Shield.dome(look.model, at.Position) else nil,
 		bar = turretBar(body, kind, BAR[kind] or 9),
 		rig = rig, sight = sight, spot = spot, spotLight = spotLight, muzzles = muzzles, flash = flash,
@@ -117,6 +117,7 @@ local function remove(model: Instance)
 	local t = turrets[model :: Model]
 	if t then
 		turrets[model :: Model] = nil
+		SoundRecipes.fade(t.hum, 0.3)
 		t.look.model:Destroy()
 	end
 end
@@ -196,6 +197,7 @@ local function step(t: Turret, dt: number)
 		t.dust:Emit(14) -- hides the pod turning into the turret
 		t.flash.Color, t.flash.Brightness = HEAT, 9 -- explosive bolts
 		SoundRecipes.play("TurretRise", t.at.Position)
+		SoundRecipes.play("TurretWakes", t.at.Position)
 	end
 	-- the place it will hit, until it does
 	local marked = math.clamp(now * 3, 0, 1) * math.clamp((hit - now) * 6, 0, 1)
@@ -293,7 +295,12 @@ local function step(t: Turret, dt: number)
 			local bearing, away = TurretRules.bearing(t.at, there)
 			want, tilt = bearing, math.deg(math.atan2(there.Y - t.at.Position.Y - TurretLook.PIVOT, math.max(away, 1)))
 		end
+		local was = t.yaw
 		t.yaw = TurretRules.turn(t.yaw, want, dt)
+		if prey and math.abs(t.yaw - was) > 60 * dt and now - t.whirred > 0.9 then
+			t.whirred = now
+			SoundRecipes.play("TurretTurns", t.at.Position)
+		end
 		t.pitch += (math.clamp(tilt, -30, 30) - t.pitch) * math.min(1, dt * 10)
 	end
 	if t.dead then -- only the hull is left: it slumps, burns and sinks
@@ -304,6 +311,13 @@ local function step(t: Turret, dt: number)
 			SoundRecipes.play("ShieldUp", t.at.Position)
 		end
 		t.arcs(up >= 1 and not t.dead)
+		local stands = t.model:GetAttribute("Dome") == true and not t.dead
+		if stands and not t.hum then
+			t.hum = SoundRecipes.play("ShieldHum", t.rig, 1, 1.5)
+		elseif not stands and t.hum then
+			SoundRecipes.fade(t.hum, 0.5)
+			t.hum = nil
+		end
 		t.dome(dt, t.model:GetAttribute("Dome") == true, share)
 	end
 	t.sight.Enabled = online and t.look.kind == "MG"
@@ -354,7 +368,7 @@ remotes:WaitForChild("TracerShot").OnClientEvent:Connect(function(shooter: any, 
 	end
 	local i = if (t.muzzles[1].WorldPosition - origin).Magnitude < (t.muzzles[2].WorldPosition - origin).Magnitude then 1 else 2
 	t.kicks[i], t.flash.Color, t.flash.Brightness = 0.6, CYAN, 5
-	Muzzle.fire(t.muzzles[i], 0.8)
+	Muzzle.fire(t.muzzles[i], "Fork", 1.5)
 end)
 
 CollectionService:GetInstanceAddedSignal("Turret"):Connect(add)

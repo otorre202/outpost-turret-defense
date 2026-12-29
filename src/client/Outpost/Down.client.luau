@@ -14,6 +14,7 @@ local Marker = require(Rules:WaitForChild("Marker"))
 local Crew = require(Rules:WaitForChild("Crew"))
 local DropActor = require(Rules:WaitForChild("DropActor"))
 local MoveRules = require(Rules:WaitForChild("MoveRules"))
+local Posing = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Posing"))
 local reviveSign = require(script.Parent:WaitForChild("ReviveSign"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
@@ -61,7 +62,7 @@ grade.Parent = Workspace.CurrentCamera
 local signs: { [Player]: reviveSign.Sign } = {}
 
 -- ===== who is down =====
-type Body = { joints: { [string]: Motor6D }, root: BasePart, level: number, along: number }
+type Body = { joints: { [string]: AnimationConstraint }, root: BasePart, level: number, along: number }
 local bodies: { [Player]: Body } = {}
 local STANDING = DropActor.reach({})
 
@@ -73,7 +74,7 @@ local function bodyOf(who: Player): Body?
 	end
 	local joints = {}
 	for _, d in char:GetDescendants() do
-		if d:IsA("Motor6D") and d.Parent and d.Parent.Parent == char then
+		if d:IsA("AnimationConstraint") and d.Parent and d.Parent.Parent == char then
 			joints[d.Name] = d
 		end
 	end
@@ -153,7 +154,7 @@ Players.PlayerRemoving:Connect(function(who)
 end)
 
 -- The body: after the animations, blended in and out. Joints don't replicate, so every client poses everyone.
-RunService.PreSimulation:Connect(function(dt)
+Posing.each(function(dt)
 	for who, b in bodies do
 		local down = who:GetAttribute("Downed") == true
 		b.level = math.clamp(b.level + (if down then dt / 0.35 else -dt / 0.5), 0, 1)
@@ -167,10 +168,10 @@ RunService.PreSimulation:Connect(function(dt)
 		local pose, k = Crew.downed(os.clock(), b.along), b.level * b.level * (3 - 2 * b.level)
 		for name, joint in b.joints do
 			if name == "Root" then
-				joint.Transform = joint.Transform:Lerp(CFrame.new(0, DropActor.reach(pose) - STANDING, 0), k)
+				Posing.set(joint, joint.Transform:Lerp(CFrame.new(0, DropActor.reach(pose) - STANDING, 0), k))
 			else
 				local v = pose[name] or Vector3.zero
-				joint.Transform = joint.Transform:Lerp(CFrame.Angles(math.rad(v.X), math.rad(v.Y), math.rad(v.Z)), k)
+				Posing.set(joint, joint.Transform:Lerp(CFrame.Angles(math.rad(v.X), math.rad(v.Y), math.rad(v.Z)), k))
 			end
 		end
 	end

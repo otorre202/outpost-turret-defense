@@ -74,8 +74,8 @@ end
 
 -- Sends one with this many aboard. circles: it stays a while and fires. Returns the lane it is bound for, or nil if every field is taken.
 -- At first they only land in front of you; from threat 2 on also at your side and your back (fields with the attribute Flank).
--- only: to this place, which isn't one of the map's.
-function Dropships.call(squad: number, threat: number, circles: boolean, only: BasePart?): (string?, Model?)
+-- only: to this place, which isn't one of the map's. age: seconds of its visit it already has behind it.
+function Dropships.call(squad: number, threat: number, circles: boolean, only: BasePart?, age: number?): (string?, Model?)
 	local fields = {}
 	for _, f in if only then { only :: Instance } else CollectionService:GetTagged("LandingField") do
 		if threat > 1 or not f:GetAttribute("Flank") then
@@ -95,6 +95,20 @@ function Dropships.call(squad: number, threat: number, circles: boolean, only: B
 	if again then
 		table.remove(fields, again)
 	end
+	if threat == 1 then -- while there are few of them, near you: no waiting for them to walk over
+		local function away(f: Instance): number
+			local least = math.huge
+			for _, player in Players:GetPlayers() do
+				local root = player.Character and player.Character.PrimaryPart
+				least = if root then math.min(least, ((f :: BasePart).Position - root.Position).Magnitude) else least
+			end
+			return least
+		end
+		table.sort(fields, function(a, b)
+			return away(a) < away(b)
+		end)
+		fields = { fields[1] }
+	end
 	local field = fields[math.random(#fields)] :: BasePart
 	lastField = field
 	if not air then
@@ -102,17 +116,18 @@ function Dropships.call(squad: number, threat: number, circles: boolean, only: B
 		air.Name, air.Parent = "EnemyAir", Workspace
 	end
 	local from, mirror = Rules.WAYS[math.random(#Rules.WAYS)], math.random() < 0.5
-	local model, now, health = Instance.new("Model"), Workspace:GetServerTimeNow(), Rules.health(threat)
+	local model, health = Instance.new("Model"), Rules.health(threat)
+	local now, t = Workspace:GetServerTimeNow(), age or 0
 	model.Name = "Dropship"
 	model:SetAttribute("Field", field.CFrame)
 	model:SetAttribute("From", from)
 	model:SetAttribute("Mirror", mirror)
-	model:SetAttribute("Born", now)
+	model:SetAttribute("Born", now - t)
 	model:SetAttribute("Circles", circles)
 	model:SetAttribute("Health", 1)
 	model.Parent = air
 	table.insert(ships, {
-		model = model, field = field, at = field.CFrame, t = 0, ticked = now, born = now, squad = squad, off = 0, floor = {},
+		model = model, field = field, at = field.CFrame, t = t, ticked = now, born = now - t, squad = squad, off = 0, floor = {},
 		flight = Rules.flight(field.CFrame, from, mirror, circles), gun = 1, next = Rules.circling(), burst = nil, health = health, most = health, down = nil,
 	})
 	return field:GetAttribute("Lane"), model

@@ -36,6 +36,12 @@ function KitView.build(arms: Model, kit: Instance, gun: Arsenal.Gun, flash: Atta
 		end
 	end
 	local pieces = KitView.pieces(kit)
+	for i = 1, #pieces do -- a second magazine, for the reloads that show two (ReloadTakes)
+		local piece = pieces[i]
+		if piece.group == (gun.motion :: any).load then
+			table.insert(pieces, { part = piece.part:Clone(), seat = piece.seat, group = "Spare", glow = piece.glow, color = piece.color })
+		end
+	end
 	local muzzle = flash:Clone()
 	for _, piece in pieces do
 		piece.part.Parent = model
@@ -54,18 +60,23 @@ function KitView.build(arms: Model, kit: Instance, gun: Arsenal.Gun, flash: Atta
 		model = model,
 		muzzle = muzzle,
 		pose = function(view, m)
-			local p = GunMotion.pose(gun, m.since, m.shots, m.reload)
-			local at = view * hip:Lerp(aimed, m.aim) * p.gun
+			local p = GunMotion.pose(gun, m.since, m.shots, m.reload, m.take)
+			local from = view * hip:Lerp(aimed, m.aim)
+			local at = from * p.gun
 			for _, piece in pieces do
-				local own = p.parts[piece.group]
+				local second = piece.group == "Spare"
+				local own = if second then p.spare else p.parts[piece.group]
 				piece.part.CFrame = (if own then at * own else at) * piece.seat
-				piece.part.LocalTransparencyModifier = if p.hidden == piece.group then 1 else 0
+				piece.part.LocalTransparencyModifier = if p.hidden == piece.group or second and not own then 1 else 0
 				if piece.glow then
-					local lit = if p.glow >= 0 then piece.color:Lerp(HOT, 0.75 * p.glow) else piece.color:Lerp(Color3.new(0.03, 0.06, 0.08), -0.9 * p.glow)
+					local lit = if second and not p.spent then piece.color elseif p.glow >= 0 then piece.color:Lerp(HOT, 0.75 * p.glow) else piece.color:Lerp(Color3.new(0.03, 0.06, 0.08), -0.9 * p.glow)
 					piece.part.Color = lit:Lerp(Color3.new(), m.dim or 0)
 				end
 			end
 			local right, left = at * CFrame.new(hold.grip) * rest.right, at * CFrame.new(p.left) * rest.left * p.lean
+			if p.level then
+				left = from.Rotation * rest.left.Rotation * p.lean + left.Position
+			end
 			for _, h in hands do
 				h.part.CFrame = (if h.left then left else right) * h.seat
 			end

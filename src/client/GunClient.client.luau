@@ -37,6 +37,7 @@ local Fonts = require(RS.Shared:WaitForChild("Config"):WaitForChild("Fonts"))
 local Arsenal = require(RS.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local SpreadRules = require(RS.Shared:WaitForChild("Rules"):WaitForChild("SpreadRules"))
 local GunRules = require(RS.Shared.Rules:WaitForChild("GunRules"))
+local ReloadTakes = require(RS.Shared.Rules:WaitForChild("ReloadTakes"))
 local PadRules = require(RS.Shared.Rules:WaitForChild("PadRules"))
 local MoveRules = require(RS.Shared.Rules:WaitForChild("MoveRules"))
 local CameraRules = require(RS.Shared.Rules:WaitForChild("CameraRules"))
@@ -341,7 +342,8 @@ applyInputMode()
 local reloadActive = false
 local reloadStart = 0
 local reloadDuration = 1
-local nextMarker = 1
+local beats: { ReloadTakes.Beat } = {} -- what this one sounds like
+local nextBeat, committed = 1, true
 
 -- Tuning aid: set the LocalPlayer attribute "DebugReloadT" (seconds, 0..1.8)
 -- from the command bar to freeze the reload pose at that moment.
@@ -369,18 +371,18 @@ player:GetAttributeChangedSignal("Reloading"):Connect(function()
 		reloadActive = true
 		reloadStart = time()
 		reloadDuration = GunRules.of(player, gunId, "Reload")
-		nextMarker = 1
+		beats, nextBeat, committed = ReloadTakes.beats(gunId, player:GetAttribute("ReloadTake")), 1, false
 		firing = false
-	elseif not reloading() and reloadActive and nextMarker <= #GunReload.MARKERS then -- cut short: a dash has filled it (server/Perks)
+	elseif not reloading() and reloadActive and not committed then -- cut short: a dash has filled it (server/Perks)
 		reloadActive = false
 	end
 end)
 
-local function onMarker(name: string)
-	if GunReload.MARKER_SOUNDS[name] then SoundRecipes.play(name) end
-	if name == "Ready" then
-		-- the new drum is locked: server refills and re-enables firing
-		ReloadGun:FireServer("Commit")
+local function onBeat(name: string)
+	SoundRecipes.play(`Reload{gunId}{name}`)
+	if name == "Vent" and equipped then
+		local spent = equipped.view.model:FindFirstChild("Kit" .. (gun.motion :: any).load)
+		if spent then Muzzle.vent(spent :: BasePart) end
 	end
 end
 
@@ -390,10 +392,13 @@ local function stepReload(): number?
 	if dbg and not reloadActive then return dbg / GunReload.REF_DURATION end
 	if not reloadActive then return nil end
 	local t = reloadT()
-	local markers = GunReload.MARKERS
-	while nextMarker <= #markers and markers[nextMarker].t <= t do
-		onMarker(markers[nextMarker].name)
-		nextMarker += 1
+	while nextBeat <= #beats and beats[nextBeat][1] * GunReload.REF_DURATION <= t do
+		onBeat(beats[nextBeat][2])
+		nextBeat += 1
+	end
+	if t >= GunReload.READY and not committed then
+		committed = true
+		ReloadGun:FireServer("Commit") -- the server refills it and re-enables firing
 	end
 	if t >= GunReload.REF_DURATION then
 		reloadActive = false
@@ -592,7 +597,7 @@ local function onRender()
 		camera.CFrame *= kick
 	end
 
-	e.view.pose(view, { since = now - shotTime, shots = shots, reload = stepReload(), aim = aim, dim = if aboard then CABIN_DIM else 0 })
+	e.view.pose(view, { since = now - shotTime, shots = shots, reload = stepReload(), take = player:GetAttribute("ReloadTake") :: string?, aim = aim, dim = if aboard then CABIN_DIM else 0 })
 	for _, p in e.view.model:GetChildren() do -- the hand that has the grenade is not on the gun
 		if p:IsA("BasePart") and p.Name:find("_Left$") then p.LocalTransparencyModifier = if player:GetAttribute("Throwing") then 1 else 0 end
 	end

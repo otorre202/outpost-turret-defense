@@ -3,7 +3,7 @@
 -- LandingField), it drops its squad and leaves.
 -- Clients draw it (Outpost/Dropship.client) from a model in Workspace.EnemyAir: Field (where, and which way home is), From and Mirror (which way it comes: DropshipRules.Flight), Born (server time it was called; moves on
 -- with every pause), Health (its share left), Circles (it goes round the beachhead before it leaves). A roof gun about to fire: Gun
--- (which), Aim (where), Fires (when, seconds into its visit). Shot down: Spot (where it will hit), Fall (seconds until it does), Down (when, seconds
+-- (which), Aim (where), Fires (when, seconds into its visit). Shot down: Spot (where it will hit), Fall (seconds until it does), Way (how), Down (when, seconds
 -- into its visit). Here it is a box to shoot at; and while it stands there its own hull, solid
 -- for feet and shots with the doors open, a floor, and two ramps the troopers walk off. They stand in the bay from when it starts to come down:
 -- children of the model, where they will be when it is down; the clients carry them along until then (RobotSpawner.land).
@@ -39,6 +39,7 @@ type Ship = {
 export type Step = (from: Vector3, to: Vector3, ship: Model) -> Model? -- a trooper comes aboard: he stands here, and will leave down the ramp to there
 
 local ships: { Ship } = {}
+local way: string? = nil -- the last one came down
 local lastField: BasePart? = nil
 local air: Folder
 
@@ -258,6 +259,8 @@ local function shake(s: Ship, by: Player, at: Vector3, rounds: number, radius: n
 	end
 	s.model:SetAttribute("Spot", spot)
 	s.model:SetAttribute("Fall", fall)
+	way = Rules.way(from.Y - spot.Y, way)
+	s.model:SetAttribute("Way", way)
 	s.model:SetAttribute("Down", t) -- last: the clients wait for this one
 	if Dropships.onLost then
 		Dropships.onLost(by, s.model)

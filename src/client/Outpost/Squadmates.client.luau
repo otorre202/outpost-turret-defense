@@ -6,12 +6,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local GunReload = require(ReplicatedStorage:WaitForChild("GunReload"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local Footfall = require(Shared:WaitForChild("Rules"):WaitForChild("Footfall"))
 local GunRules = require(Shared.Rules:WaitForChild("GunRules"))
 local MoveRules = require(Shared.Rules:WaitForChild("MoveRules"))
+local ReloadTakes = require(Shared.Rules:WaitForChild("ReloadTakes"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local FLAT = Vector3.new(1, 0, 1)
@@ -85,15 +85,16 @@ local function reload(player: Player, m: Mate)
 		return
 	end
 	local id = player:GetAttribute("Gun") :: string?
-	local pace = GunRules.of(player, if id and Arsenal.GUNS[id] then id else Arsenal.START.Primary, "Reload") / GunReload.REF_DURATION
+	local gun = if id and Arsenal.GUNS[id] then id else Arsenal.START.Primary
+	local seconds = GunRules.of(player, gun, "Reload")
 	m.load = task.spawn(function()
 		local t = 0
-		for _, marker in GunReload.MARKERS do
-			task.wait((marker.t - t) * pace)
-			t = marker.t
+		for _, beat in ReloadTakes.beats(gun, player:GetAttribute("ReloadTake")) do
+			task.wait((beat[1] - t) * seconds)
+			t = beat[1]
 			local root = rootOf(player)
-			if GunReload.MARKER_SOUNDS[marker.name] and near(root) then
-				SoundRecipes.play(marker.name, root, LOUD)
+			if near(root) then
+				SoundRecipes.play(`Reload{gun}{beat[2]}`, root, LOUD)
 			end
 		end
 	end)

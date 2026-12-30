@@ -398,7 +398,7 @@ local function add(folder: Instance)
 		end)
 		local line = Instance.new("TextLabel") -- while it waits for the others
 		line.BackgroundTransparency, line.FontFace, line.TextSize, line.TextColor3, line.TextStrokeTransparency = 1, Fonts.display(), 22, CYAN, 0.6
-		line.AnchorPoint, line.Position, line.Size, line.Text, line.Parent = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 0.88, 0), UDim2.fromOffset(500, 30), "", skip
+		line.AnchorPoint, line.Position, line.Size, line.Text, line.Parent = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 0.9, -34), UDim2.fromOffset(500, 30), "", skip
 		local key, fill = Instance.new("Part"), Instance.new("PointLight") -- on him, from the evening's side; and in space on the back of the craft
 		key.Name, key.Transparency, key.Size = "FilmKey", 1, Vector3.one
 		still(key)

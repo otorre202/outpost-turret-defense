@@ -1,6 +1,6 @@
 --!strict
 -- Draws the enemy's dropship for every model in Workspace.EnemyAir (server/Dropships): the flight from DropshipRules, ramps, lift
--- engines, the dust under it, its light and its noise; its roof guns, their red line and the dust where they hit. Shot down: an engine comes off, it rolls over and falls, and breaks up.
+-- engines, the dust under it, its light and its noise; its roof guns, their red line and the dust where they hit. Shot down: an engine comes off, it falls (three ways, DropshipRules.way) and breaks up.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -23,6 +23,8 @@ local WRECK, BURNS = 20, 15 -- seconds its pieces lie there, and the fire among 
 local ENGINE = Vector3.new(10.9, 6.4, 10.4) -- the one that goes first; it rolls over to that side
 local RED = Color3.fromRGB(255, 46, 30)
 local HULL = { Bay = true, Cockpit = true, Aft = true } -- what a bolt stops at
+
+local BREAKS: { [string]: { { string } } } = { Spin = { { "Cockpit", "Glass" }, { "Aft", "Bay", "Ramp" } }, Tail = { { "Bay", "Cockpit", "Glass", "Ramp" } } } -- on its belly it breaks in two; on its tail it loses that, and the rest falls flat
 
 local flashes: { [Instance]: () -> () } = {} -- a ship -> the flash of its gun
 
@@ -50,7 +52,7 @@ local function fly(folder: Instance)
 	local model = Instance.new("Model")
 	model.Name = "DropshipLook"
 	local parts, hangs, ramps, guns = {} :: { BasePart }, {} :: { CFrame }, {} :: { { any } }, {} :: { { any } }
-	local pieces = {} :: { { number } } -- what comes apart, and what stays together
+	local pieces, called = {} :: { { number } }, {} :: { string } -- what comes apart, and its names
 	local function add(name: string, at: CFrame): { number }
 		local mine = {}
 		for _, piece in { name, name .. "Glow" } do
@@ -68,6 +70,7 @@ local function fly(folder: Instance)
 			end
 		end
 		table.insert(pieces, mine)
+		table.insert(called, name)
 		return mine
 	end
 	for _, h in HANG do
@@ -160,12 +163,27 @@ local function fly(folder: Instance)
 	end
 
 	local lost = false -- the engine
-	local function crash(at: Vector3)
+	-- These stay together, the rest goes its own way. from: the middle of the bang.
+	local function part(names: { string }, from: Vector3, push: number)
+		local whole = {}
+		for _, name in names do
+			for i, piece in pieces do
+				if called[i] == name then
+					table.move(piece, 1, #piece, #whole + 1, whole)
+				end
+			end
+		end
+		throw(whole, from, Vector3.zero, push, WRECK + 3)
+	end
+	local function crash(at: Vector3, way: string)
+		for _, names in BREAKS[way] or {} do
+			part(names, at, 34)
+		end
 		for _, piece in pieces do
 			throw(piece, at, Vector3.zero, 26 + 10 * math.random(), WRECK + 3 * math.random())
 		end
-		blast(at, Rules.CRASH, false, true)
-		SoundRecipes.play("DropshipCrash", at)
+		blast(at, Rules.CRASH, false, true, "Fuel")
+		SoundRecipes.play(`DropshipCrash{way}`, at)
 		jolt(1.7, at, 260)
 		for i = 1, 3 do -- and again, from inside the wreck
 			task.delay(0.25 * i + 0.2 * math.random(), blast, at + Vector3.new(math.random(-9, 9), 2, math.random(-9, 9)), 9, false, true)
@@ -193,6 +211,7 @@ local function fly(folder: Instance)
 	local places = table.create(#parts, CFrame.identity)
 	local landed = field * Rules.at(Rules.LANDED, flight)
 	local bunks: { [BasePart]: CFrame } = {} -- its troopers, from the ship: the server has them where they will be when it is down
+	local touched = false
 	local step
 	step = RunService.PreRender:Connect(function(dt)
 		if state:GetAttribute("Paused") then
@@ -200,14 +219,23 @@ local function fly(folder: Instance)
 		end
 		t = Workspace:GetServerTimeNow() - born
 		local down, fall, spot = folder:GetAttribute("Down") :: number?, folder:GetAttribute("Fall") :: number, folder:GetAttribute("Spot") :: Vector3
-		if down and t >= down + fall then
+		local way = folder:GetAttribute("Way") :: string
+		if down and way == "Tail" and t >= down + fall and not touched then -- its tail folds under it
+			touched = true
+			local tail = parts[pieces[3][1]].Position * Vector3.new(1, 0, 1) + Vector3.new(0, spot.Y, 0)
+			part({ "Aft" }, tail, 20)
+			blast(tail, 13, false, true, "Ground")
+			SoundRecipes.play("DropshipTail", tail)
+			jolt(1.1, tail, 200)
+		end
+		if down and t >= down + Rules.ends(fall, way) then
 			step:Disconnect()
 			SoundRecipes.fade(drive, 0.2)
-			crash(spot)
+			crash(spot, way)
 			model:Destroy()
 			return
 		end
-		local ship = ground * (if down then Rules.falling(down, math.max(t - down, 0), fall, field:PointToObjectSpace(spot), flight) else Rules.at(t, flight))
+		local ship = ground * (if down then Rules.falling(down, math.max(t - down, 0), fall, field:PointToObjectSpace(spot), flight, way) else Rules.at(t, flight))
 		local up = ship.Position.Y - field.Y
 		if up < 3 and not down then
 			ship *= CFrame.new(0, 0.18 * math.sin(t * 2.1), 0) * turn(math.rad(0.5 * math.sin(t * 1.3)), 0, math.rad(0.7 * math.sin(t * 1.7)))
@@ -268,7 +296,7 @@ local function fly(folder: Instance)
 			end
 			blast(ship * ENGINE, 12, false, true)
 			SoundRecipes.play("DropshipHit", heart)
-			SoundRecipes.play("DropshipFalling", heart)
+			SoundRecipes.play(`DropshipFalling{way}`, heart)
 			jolt(0.7, ship.Position, 200)
 		end
 		local low = math.clamp(1 - up / WASH_FROM, 0, 1)

@@ -49,6 +49,7 @@ ReplicatedStorage.Remotes:WaitForChild("GrenadeThrown").OnClientEvent:Connect(fu
 end)
 -- The left hand from the chest: back behind the shoulder, and over it to the front.
 local COCKED, LET_GO = CFrame.new(-1.5, 1.35, 0.55) * CFrame.Angles(math.rad(165), 0, math.rad(-12)), CFrame.new(-0.8, 1.15, -1.5) * CFrame.Angles(math.rad(105), math.rad(-8), 0)
+local TILTS: { [string]: Vector3 } = { A = Vector3.new(9, 0, 22), B = Vector3.new(-6, 6, 46), C = Vector3.new(30, 8, 8) } -- degrees the gun is held at for each reload (ReloadTakes): level, on its side, up
 local SWING, AFTER = 0.16, 0.42 -- seconds to the front, and until it is back on the gun
 
 local told, tellAt = 0, 0
@@ -106,7 +107,8 @@ Posing.each(function(dt)
 				end
 				local gun = Arsenal.GUNS[tool and worn[tool] or Arsenal.START.Primary]
 				local breath, elbow = GunRig.breathe(time())
-				local busy = CFrame.Angles(math.rad(-24) * m.run + math.rad(9) * m.load, math.rad(16) * m.run, math.rad(22) * m.load) * CFrame.new(0, -0.06 * m.load, 0.14 * m.kick * gun.kick)
+				local tilt = TILTS[player:GetAttribute("ReloadTake") or "A"] or TILTS.A
+				local busy = CFrame.Angles(math.rad(-24) * m.run + math.rad(tilt.X) * m.load, math.rad(16) * m.run + math.rad(tilt.Y) * m.load, math.rad(tilt.Z) * m.load) * CFrame.new(0, -0.06 * m.load, 0.14 * m.kick * gun.kick)
 				local waist, neck, pose = GunRig.pitched(h.torso, m.pitch, breath * (gun.chest or CFrame.identity) * busy)
 				local turn, lean, cutting = Blade.body(player)
 				waist *= CFrame.Angles(-lean, -turn, 0)

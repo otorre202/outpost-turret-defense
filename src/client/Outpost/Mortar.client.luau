@@ -38,9 +38,9 @@ end
 -- ===== the rounds =====
 local viewing: Model? = nil -- the mortar this player is aiming
 
-Net.listen("Blast", function(at: any, hot: any) -- a launcher's round; hot: fire (the test map)
+Net.listen("Blast", function(at: any, hot: any, kind: any) -- a launcher's round; hot: fire; kind: another shape (the test map)
 	if typeof(at) == "Vector3" then
-		blast(at, Arsenal.GUNS.RL04.blast :: number, viewing ~= nil, hot == true)
+		blast(at, Arsenal.GUNS.RL04.blast :: number, viewing ~= nil, hot == true, kind)
 	end
 end)
 
@@ -75,7 +75,7 @@ Net.listen("MortarShot", function(model: any, from: any, speed: any, time: any)
 			loop:Disconnect()
 			shell:Destroy()
 			mark:Destroy()
-			blast(target, MortarRules.SPLASH, viewing ~= nil)
+			blast(target, MortarRules.SPLASH, viewing ~= nil, false, "Ground")
 			return
 		end
 		shell.CFrame = CFrame.new(MortarRules.at(from, speed, t))

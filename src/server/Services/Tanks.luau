@@ -2,7 +2,7 @@
 -- The enemy's hover tanks: they come down a lane's road, stop to charge and fire at turrets and players, and push on to the edge of
 -- the landing zone. Clients draw them (Outpost/Tank.client) from a model in Workspace.EnemyArmor: two unseen boxes to shoot at (Body is
 -- the hull), Health (its share left), Charge (server time its next salvo leaves, nil otherwise), Spot (where, once the line holds still),
--- Target (ObjectValue), Stunned and Dead.
+-- Target (ObjectValue), Stunned, Fate (how it goes) and Dead.
 -- Rockets do the same wherever they hit; bolts and mortar shells scratch it (TankRules).
 -- The crawler is armor too: what is asked here about being hit goes on to it (Crawler).
 local Players = game:GetService("Players")
@@ -106,11 +106,12 @@ local function setHealth(t: Tank, health: number)
 	t.model:SetAttribute("Health", math.max(0, health) / t.most)
 end
 
-local function lose(t: Tank, by: Player)
+local function lose(t: Tank, by: Player, damage: number)
 	tanks[t] = nil
 	t.body.CanQuery, t.top.CanQuery = false, false
 	t.model:SetAttribute("Charge", nil)
-	t.model:SetAttribute("Dead", true)
+	t.model:SetAttribute("Fate", Rules.fate(damage, t.speed))
+	t.model:SetAttribute("Dead", true) -- last: the clients wait for this one
 	task.delay(WRECKED, t.model.Destroy, t.model)
 	if Tanks.onLost then
 		Tanks.onLost(by, t.at.Position, t.model)
@@ -126,7 +127,7 @@ local function harm(t: Tank, by: Player, damage: number, least: number)
 		Net.fireClient(by, "EnemyDamaged", "Hover tank", math.max(0, t.health), t.most, before - t.health)
 	end
 	if t.health <= 0 then
-		lose(t, by)
+		lose(t, by, damage)
 	end
 end
 

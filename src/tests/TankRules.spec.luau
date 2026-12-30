@@ -40,6 +40,12 @@ return function(Shared: any)
 				t.ok(((mouth - ring) * Vector3.new(1, 0, 1)).Unit:Dot(((at - ring) * Vector3.new(1, 0, 1)).Unit) > 0.999, tostring(at))
 			end
 		end,
+		["what finishes it decides how it goes"] = function(t)
+			t.eq(Rules.fate(Rules.ROCKET, 0), "Toss")
+			t.eq(Rules.fate(Rules.ROCKET, 9), "Nose")
+			t.eq(Rules.fate(Rules.ROCKET, -9), "Nose")
+			t.eq(Rules.fate(20, 9), "Cook")
+		end,
 		["there is time to get out of a shell's way"] = function(t)
 			t.ok(Rules.FROZEN * 16 > Rules.SPLASH * 0.6) -- at a walk, out of the worst of it, before the shell has even left
 			t.ok(Rules.damage(0) * 2 < 100 + Run.SUIT_ARMOR, "a salvo never kills a healthy soldier")

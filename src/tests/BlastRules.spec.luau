@@ -11,6 +11,14 @@ return function(Shared: any)
 				last = Rules.size(f / 60)
 			end
 		end,
+		["what goes off decides the shape, and nothing throws earth up in the air"] = function(t)
+			t.eq(Rules.kind(nil, true), "Fire")
+			t.eq(Rules.kind("Ground", true), "Ground")
+			t.eq(Rules.kind("Fuel", false), "Air")
+			t.eq(Rules.kind("nonsense", true), "Fire")
+			t.eq(Rules.KINDS.Air.dirt + Rules.KINDS.Air.dust, 0)
+			t.ok(Rules.KINDS.Ground.fire < Rules.KINDS.Fire.fire and Rules.KINDS.Ground.dirt > Rules.KINDS.Fire.dirt)
+		end,
 		["its light holds while the fire burns, then goes out"] = function(t)
 			t.eq(Rules.light(0), 1)
 			t.eq(Rules.light(3 / 60), 1)

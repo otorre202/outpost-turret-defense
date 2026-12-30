@@ -2,8 +2,7 @@
 -- Layered one-shot sounds, played through ReplicatedStorage.GameAudio (its mixer and buses).
 -- A recipe is a list of layers; each layer is a Sound template built here, so the ids live in
 -- code (Rojo), not in a Studio folder. GameAudio.play accepts a Sound instance as the template.
--- Sources: Pro Sound Effects in the Roblox Creator Store and the existing
--- weapon's ButtonSound and MagInSound clips for the magazine catch and lock.
+-- Source: Pro Sound Effects in the Roblox Creator Store.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -37,11 +36,6 @@ local RECIPES: { [string]: { Layer } } = {
 	Brace = { { id = "Cloth", volume = 0.64, pitch = 0.84 } },
 	Sling = { { id = "Sling", volume = 0.34, pitch = 1.22 } },
 	Shoulder = { { id = "Cloth", volume = 0.52, pitch = 1.16 } },
-	Catch = { { id = 117629133235583, volume = 0.32, pitch = 1.21, length = 0.25 } },
-	DrumOut = { { id = 117963160131194, volume = 0.62, pitch = 0.87, offset = 0.3, length = 0.29 } },
-	DrumGuide = { { id = 9114776906, volume = 0.29, pitch = 1.48, offset = 0.36, length = 0.31 } },
-	DrumSeat = { { id = 9116673678, volume = 0.25, pitch = 1.25, length = 0.33 } },
-	Lock = { { id = 117963160131194, volume = 0.74, pitch = 1.14, offset = 0.77 } },
 	HatchSeal = {
 		{ id = 9114776906, volume = 0.6, pitch = 0.95 }, -- the same clank, lighter: the door slams
 		{ id = 9118883081, volume = 0.6, pitch = 1.2, delay = 0.12 }, -- the seal takes pressure
@@ -112,7 +106,7 @@ local RECIPES: { [string]: { Layer } } = {
 	},
 	DropshipLift = { { id = "Rumble", volume = 3.6, pitch = 0.5, most = 2 }, { id = "Thruster", volume = 4.8, pitch = 0.6 }, { id = "Thruster", volume = 3.5, pitch = 0.75, delay = 0.5 } }, -- off it goes
 	DropshipHurt = { { id = "Buckle", volume = 4, pitch = 0.8 }, { id = 9114776906, volume = 1.3, pitch = 0.55 } }, -- its hull gives
-	DropshipFalling = {
+	DropshipFallingRoll = {
 		{ id = 9119663427, volume = 2.6, pitch = 0.85, offset = 0.33, delay = 0.45 }, -- Submarine Alarm Klaxon 5: in the cockpit
 		{ id = 9117869522, volume = 2.4, pitch = 0.6, offset = 0.5, delay = 0.25 }, -- Power Down 3, low: the engines die
 	},
@@ -149,6 +143,15 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9120730275, volume = 2.4, pitch = 0.62 }, -- Whoosh Impact 1, low
 		{ id = 9126233944, volume = 1.3, pitch = 1.1, delay = 0.02 }, -- Whoosh Slam: the crack of it
 	},
+	TankNose = { -- its front pads die at full speed
+		{ id = 9114776906, volume = 1.6, pitch = 0.55 }, { id = "Buckle", volume = 3.4, pitch = 0.9, delay = 0.05 }, { id = "Rocks", volume = 3.4, pitch = 0.95, delay = 0.12 }, { id = 9117869522, volume = 2, pitch = 0.9, offset = 0.5, delay = 0.1 }, -- it ploughs, and the drive winds down
+		{ id = "RampStop", volume = 1.5, pitch = 0.6, delay = 0.75 }, { id = 9114034583, volume = 1.3, pitch = 0.9, delay = 1.3 },
+	},
+	TankCook = { -- a fire inside, louder and louder, until it has no room left
+		{ id = 9114776906, volume = 1.2, pitch = 0.7 }, { id = 9117869522, volume = 1.8, pitch = 1, offset = 0.5, delay = 0.1 },
+		{ id = 9118883081, volume = 2.4, pitch = 0.8, delay = 0.35 }, { id = "Thruster", volume = 1.6, pitch = 0.7, delay = 0.7 }, { id = "Thruster", volume = 2.4, pitch = 0.9, delay = 1.1 }, -- jets out of the hatches
+		{ id = "Pieces", volume = 0.9, pitch = 0.75, delay = 2.3 },
+	},
 	TankLost = {
 		{ id = 9126233944, volume = 2.8, pitch = 0.6 }, -- Whoosh Slam, low
 		{ id = 9114431677, volume = 2.4, pitch = 0.6, delay = 0.35 }, -- Fire Burst 2: the ammunition
@@ -170,7 +173,26 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9120730275, volume = 2.6, pitch = 0.75 }, -- Whoosh Impact 1: an engine goes
 		{ id = 9114428742, volume = 2.6, pitch = 0.6, delay = 0.15 }, -- Fireball Burning Whoosh By 1, slowed: down it comes
 	},
-	DropshipCrash = {
+	DropshipFallingSpin = { -- round and round: the engine that still runs comes by with every turn
+		{ id = 9119663427, volume = 2.2, pitch = 1, offset = 0.33, delay = 0.35 },
+		{ id = "Rush", volume = 2.4, pitch = 0.75, delay = 0.3 }, { id = "Rush", volume = 2.8, pitch = 0.85, delay = 1.1 }, { id = "Rush", volume = 3.2, pitch = 0.95, delay = 1.7 },
+	},
+	DropshipFallingTail = { -- nose to the sky, everything it has left at full power
+		{ id = 9114344096, volume = 3, pitch = 1.5, delay = 0.15 }, -- Energy Presence 6, higher: it strains
+		{ id = 9119663427, volume = 2, pitch = 0.75, offset = 0.33, delay = 0.7 },
+		{ id = 9117869522, volume = 2.6, pitch = 0.5, offset = 0.5, delay = 1.1 },
+	},
+	DropshipTail = { { id = 9114776906, volume = 2, pitch = 0.42 }, { id = "Buckle", volume = 4, pitch = 0.8, delay = 0.08 }, { id = "Rocks", volume = 2.4, pitch = 0.85, delay = 0.2 } }, -- it folds
+	DropshipCrashSpin = { -- on its belly: it slides and tears in two
+		{ id = "BigBoom", volume = 2.6, pitch = 0.7, most = 5 }, { id = "RampStop", volume = 1.6, pitch = 0.5 },
+		{ id = "Buckle", volume = 5, pitch = 0.65, delay = 0.15 }, { id = 9114776906, volume = 1.6, pitch = 0.45, delay = 0.55 },
+		{ id = "Pieces", volume = 1.2, pitch = 0.6, delay = 0.9 }, { id = 9114034583, volume = 1.6, pitch = 0.9, delay = 1.1 },
+	},
+	DropshipCrashTail = { -- the nose comes down after the rest
+		{ id = 9126233944, volume = 3.4, pitch = 0.42 }, { id = "Rumble", volume = 3.6, pitch = 0.55, delay = 0.02, most = 3 },
+		{ id = "RampStop", volume = 1.8, pitch = 0.42, delay = 0.12 }, { id = 9114431677, volume = 2.4, pitch = 0.55, delay = 0.2 }, { id = "Pieces", volume = 1.1, pitch = 0.65, delay = 0.8 },
+	},
+	DropshipCrashRoll = {
 		{ id = "Rumble", volume = 5, pitch = 0.45, most = 3 },
 		{ id = 9126233944, volume = 3, pitch = 0.5 }, -- Whoosh Slam, very low
 		{ id = 9114431677, volume = 2.6, pitch = 0.5, delay = 0.08 }, -- Fire Burst 2: the tanks go up
@@ -211,6 +233,30 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = "Rumble", volume = 1.8, pitch = 0.75, delay = 0.03, most = 2 },
 		{ id = "Rocks", volume = 3.3, pitch = 0.8, delay = 0.55 },
 	},
+	-- A shell or a bomb in the ground: a dull thump, then a lot of earth coming down.
+	BlastGroundSmall = { { id = "Crack", volume = 0.6, pitch = 0.85, most = 8 }, { id = "Boom", volume = 1.4, pitch = 0.8, most = 6 }, { id = "Rocks", volume = 1.6, pitch = 1.15, delay = 0.25 } },
+	BlastGroundMid = {
+		{ id = "Crack", volume = 1.2, pitch = 0.75, most = 8 }, { id = "Boom", volume = 3.2, pitch = 0.7, most = 6 }, { id = 9126233944, volume = 1.2, pitch = 0.55 }, -- a slam, low: the ground itself
+		{ id = "Rocks", volume = 3, pitch = 1.05, delay = 0.3 }, { id = 9114034583, volume = 1.1, pitch = 0.95, delay = 0.8 },
+	},
+	BlastGroundBig = {
+		{ id = "Crack", volume = 1.4, pitch = 0.65, most = 8 }, { id = "BigBoom", volume = 2.2, pitch = 0.7, most = 5 }, { id = "Rumble", volume = 2.2, pitch = 0.65, delay = 0.03, most = 2 },
+		{ id = "Rocks", volume = 4, pitch = 0.75, delay = 0.4 }, { id = 9114034583, volume = 1.6, pitch = 0.8, delay = 1 },
+	},
+	-- A machine's fuel: two bangs a blink apart (BlastRules.SECOND), then the fire tears upwards.
+	BlastFuelSmall = { { id = "Boom", volume = 1.4, pitch = 1.1, most = 6 }, { id = "Launch", volume = 0.6, pitch = 1.2, delay = 0.18 }, { id = 9114431677, volume = 1.1, pitch = 0.95, delay = 0.2 } },
+	BlastFuelMid = {
+		{ id = "Crack", volume = 1.6, pitch = 0.9, most = 8 }, { id = "Boom", volume = 3, pitch = 0.95, most = 6 }, { id = "Launch", volume = 1.4, pitch = 0.85, delay = 0.18 },
+		{ id = 9114431677, volume = 2.2, pitch = 0.65, delay = 0.22 }, { id = "Pieces", volume = 0.6, pitch = 0.8, delay = 0.95 },
+	},
+	BlastFuelBig = {
+		{ id = "Crack", volume = 2, pitch = 0.8, most = 8 }, { id = "BigBoom", volume = 2.4, pitch = 0.9, most = 5 }, { id = "Launch", volume = 1.9, pitch = 0.7, delay = 0.18 }, { id = "Rumble", volume = 1.8, pitch = 0.7, delay = 0.2, most = 2 },
+		{ id = 9114431677, volume = 3, pitch = 0.5, delay = 0.25 }, { id = "Pieces", volume = 0.9, pitch = 0.7, delay = 1.1 },
+	},
+	-- Up in the air: sharp and short, nothing falls on anything; the wave goes by.
+	BlastAirSmall = { { id = "Crack", volume = 1.1, pitch = 1.3, most = 8 }, { id = "Boom", volume = 0.9, pitch = 1.35, most = 6 } },
+	BlastAirMid = { { id = "Crack", volume = 2.3, pitch = 1.15, most = 8 }, { id = "Boom", volume = 2.6, pitch = 1.15, most = 6 }, { id = "Rush", volume = 0.9, pitch = 1.1, delay = 0.1 } },
+	BlastAirBig = { { id = "Crack", volume = 2.4, pitch = 1, most = 8 }, { id = "BigBoom", volume = 2.1, pitch = 1.1, most = 5 }, { id = "Rumble", volume = 1.5, pitch = 0.95, delay = 0.05, most = 2 }, { id = "Rush", volume = 1.2, pitch = 0.9, delay = 0.12 } },
 	ShellFalls = { { id = "Rush", volume = 1.6, pitch = 1.35 } }, -- it tears down through the air, for the last half second
 	RocketMotor = { { id = 9118594617, volume = 1.5, pitch = 1.4, loop = true, offset = 2.4, length = 2.6 } }, -- Rocket Shell 1: a missile on its way
 	-- support
@@ -235,7 +281,12 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9126233944, volume = 0.9, pitch = 1.4 }, -- Whoosh Slam: the crack
 	},
 	KnifeOut = { { id = 9117889191, volume = 0.8, pitch = 1.7 }, { id = 9120730275, volume = 0.6, pitch = 1.9, delay = 0.08 } }, -- out of its sheath, and in on him
+	KnifeSlash = { { id = 9120730275, volume = 0.5, pitch = 2.2 }, { id = "BoltPull", volume = 0.5, pitch = 1.5, delay = 0.02 }, { id = 9119992534, volume = 0.7, pitch = 1.7, delay = 0.03 } }, -- across his neck: a hiss of air, and the edge on metal
+	KnifeKick = { { id = "Flesh", volume = 0.9, pitch = 0.75 }, { id = "RobotStep", volume = 1.6, pitch = 0.9 }, { id = "Servo", volume = 0.6, pitch = 1.2, delay = 0.05 } }, -- a boot, and the joint gives
 	KnifeStab = { { id = 9114776906, volume = 0.9, pitch = 1.5 }, { id = 9113469641, volume = 1.1, pitch = 1.1 }, { id = 9119992534, volume = 0.5, pitch = 1.4, delay = 0.03 } }, -- through the plate, into the wiring
+	KnifeGrab = { { id = "Flesh", volume = 0.8, pitch = 0.95 }, { id = "RobotStep", volume = 0.9, pitch = 1.25 } }, -- a glove on armor
+	KnifeSlam = { { id = 9113469641, volume = 1.7, pitch = 0.8 }, { id = "RobotStep", volume = 2.2, pitch = 0.7 }, { id = "Pieces", volume = 0.7, pitch = 1.1, delay = 0.03 } }, -- all of him, on his back
+	KnifeLay = { { id = 9113469641, volume = 0.6, pitch = 0.9 }, { id = "RobotStep", volume = 0.7, pitch = 0.8, delay = 0.06 } }, -- let down gently
 	TrooperFalls = { { id = 9117870863, volume = 0.8, pitch = 1.15 }, { id = "MotorDies", volume = 0.6, pitch = 0.9, delay = 0.05 } }, -- Power Down 4, and its motors run out; the ground is SliceFx.land's
 	TrooperReel = { { id = 9114776906, volume = 0.7, pitch = 1.25 }, { id = 9119992534, volume = 0.35, pitch = 1.7 } }, -- a knock on the plates, and a spark
 	ObjectiveNew = { { id = 9117889191, volume = 0.9, pitch = 1.25 }, { id = 9114344096, volume = 0.8, pitch = 2, delay = 0.08 } },
@@ -422,12 +473,70 @@ local TAKES: { [number | string]: Takes.Set } = {
 	Buckle = Takes.new({ -- Spacecraft Hull Buckle 23 and 18
 		{ id = 9119388384, from = 0.2, loud = 0.074 }, { id = 9119387865, from = 1.85, loud = 0.036 },
 	}),
+	-- Reloads: single contacts out of recordings of real guns. loud: their loudest 10 ms here, as some last no longer than that.
+	Latch = Takes.new({ -- small and bright, a catch or a button: Gun Handling, Revolver Pick Up, MP 40 Handling, Crossbow Latch
+		{ id = 9114704373, from = 1.26, length = 0.09, loud = 0.134 }, { id = 9114725075, from = 0.8, length = 0.1, loud = 0.02 },
+		{ id = 9116350140, from = 0.48, length = 0.11, loud = 0.023 }, { id = 9114004494, from = 0.31, length = 0.09, loud = 0.015 },
+	}),
+	MagSlide = Takes.new({ -- metal drawn along metal: MG 42 Latches, twice, MP 40 Handling, PPSH Loading
+		{ id = 9116344380, from = 2.22, length = 0.25, loud = 0.094 }, { id = 9116343842, from = 1.49, length = 0.24, loud = 0.016 },
+		{ id = 9116350140, from = 0, length = 0.16, loud = 0.025 }, { id = 9117888960, from = 3.35, length = 0.25, loud = 0.021 },
+	}),
+	MagGuide = Takes.new({ -- its lip finds the well: MG 42 Latches, twice, Crossbow Latch
+		{ id = 9116344222, from = 0.61, length = 0.12, loud = 0.036 }, { id = 9114004483, from = 0.23, length = 0.1, loud = 0.019 }, { id = 9116343842, from = 1.76, length = 0.1, loud = 0.016 },
+	}),
+	MagSeat = Takes.new({ -- home, one firm clack: MG 42 Latches, three, PPSH Loading
+		{ id = 9116344222, from = 0.5, length = 0.1, loud = 0.124 }, { id = 9116344222, from = 1.13, length = 0.11, loud = 0.112 },
+		{ id = 9116344380, from = 2.93, length = 0.14, loud = 0.09 }, { id = 9117889466, from = 0.71, length = 0.1, loud = 0.051 },
+	}),
+	DrumSeat = Takes.new({ -- the same with weight behind it: MG 42 Clunks, three
+		{ id = 9116344049, from = 2.77, length = 0.33, loud = 0.119 }, { id = 9116344049, from = 3.3, length = 0.25, loud = 0.14 }, { id = 9116344049, from = 1.66, length = 0.12, loud = 0.037 },
+	}),
+	BoltPull = Takes.new({ -- drawn back: 12 Gauge Cocking, four
+		{ id = 9112910218, from = 0.08, length = 0.15, loud = 0.263 }, { id = 9112910245, from = 0.09, length = 0.12, loud = 0.137 },
+		{ id = 9112909382, from = 0.02, length = 0.15, loud = 0.079 }, { id = 9112909382, from = 3.19, length = 0.11, loud = 0.121 },
+	}),
+	BoltSlam = Takes.new({ -- and let go: PPSH Cocking, twice, 12 Gauge Cocking, twice
+		{ id = 9117889191, from = 1.81, length = 0.12, loud = 0.195 }, { id = 9117889597, from = 0.52, length = 0.12, loud = 0.14 },
+		{ id = 9112910218, from = 0.86, length = 0.13, loud = 0.116 }, { id = 9112910245, from = 0.91, length = 0.13, loud = 0.168 },
+	}),
+	Ratchet = Takes.new({ -- turned until it catches: MG 42 Latches, twice, Crossbow Slide
+		{ id = 9114004483, from = 0.54, length = 0.26, loud = 0.077 }, { id = 9116343842, from = 2.32, length = 0.38, loud = 0.038 }, { id = 9116344049, from = 2.02, length = 0.15, loud = 0.059 },
+	}),
 	Cloth = Takes.new({ -- Body Pats Cloth Hits 24, Cloth Movement 1 and 6, Backpack Movement 1 and 11
 		{ id = 9113534108, from = 0.43, loud = 0.027 }, { id = 9113822732, from = 0.04, length = 0.3, loud = 0.019 },
 		{ id = 9113823112, from = 0.18, length = 0.3, loud = 0.031 }, { id = 9113241463, from = 0.1, length = 0.3, loud = 0.089 },
 		{ id = 9113242188, from = 0.29, length = 0.3, loud = 0.06 },
 	}),
 }
+
+-- Every gun reloads with the same contacts at its own size (ReloadTakes.BEATS): a pistol's are small and high, a launcher's low and heavy.
+local BEATS: { [string]: { Layer } } = {
+	Catch = { { id = "Latch", volume = 0.6, pitch = 1 } },
+	Out = { { id = "MagSlide", volume = 0.9, pitch = 1 } },
+	Reach = { { id = "Cloth", volume = 0.5, pitch = 1.1 } },
+	Guide = { { id = "MagGuide", volume = 1.6, pitch = 1 } },
+	Tap = { { id = "MagGuide", volume = 2.2, pitch = 1.15 } },
+	Seat = { { id = "MagSeat", volume = 1.3, pitch = 1 } },
+	Lock = { { id = "Latch", volume = 0.9, pitch = 1.1 }, { id = 9114344096, volume = 0.35, pitch = 2.6, length = 0.5, delay = 0.03 } }, -- Energy Presence 6, very high: the cell comes alive
+	Pull = { { id = "BoltPull", volume = 0.42, pitch = 1 } },
+	Slam = { { id = "BoltSlam", volume = 0.8, pitch = 1 } },
+	Turn = { { id = "Ratchet", volume = 1.4, pitch = 1 } },
+	Vent = { { id = 9118883081, volume = 0.5, pitch = 1.3, length = 0.5 }, { id = "Latch", volume = 0.8, pitch = 0.9 } }, -- Searing Bursts 15: the spent cell lets off steam
+}
+for gun, size in { TC16 = 0.88, AR01 = 1, LMG03 = 0.82, P02 = 1.22, RL04 = 0.72 } do
+	for beat, layers in BEATS do
+		local own = {}
+		for i, layer in layers do
+			own[i] = table.clone(layer)
+			own[i].pitch *= size
+			if beat == "Seat" and size < 0.9 then
+				own[i].id = "DrumSeat"
+			end
+		end
+		RECIPES[`Reload{gun}{beat}`] = own
+	end
+end
 
 for _, set in TAKES do
 	Takes.hold(set.clips)
@@ -575,7 +684,7 @@ function SoundRecipes.templates(): { Instance }
 end
 
 -- Sounds that answer a button or a warning, or go with a movement you see.
-for _, id in { 9117889191, 9118883081, 117629133235583, 117963160131194, 9125610247, 9125975959, 9125925349, 9125925576, 9125925375, 9125976311, 9117870863, 9117869522, 9114583506, 9118594617, 9126230279 } do
+for _, id in { 9117889191, 9118883081, 9125610247, 9125975959, 9125925349, 9125925576, 9125925375, 9125976311, 9117870863, 9117869522, 9114583506, 9118594617, 9126230279 } do
 	Takes.hold({ template(id) })
 end
 

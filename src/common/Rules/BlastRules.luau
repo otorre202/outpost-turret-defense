@@ -47,4 +47,18 @@ function BlastRules.lift(width: number): number
 	return (1 - BlastRules.START) * width / 2 / BlastRules.RUSH
 end
 
+-- Four shapes of blast (owner, 2026-12-29), and how much of each layer they have. fire: its width; dirt, dust: out of the ground and along it.
+export type Kind = { fire: number, soot: number, dirt: number, dust: number, streaks: number, sparks: number }
+BlastRules.KINDS = {
+	Fire = { fire = 1, soot = 1, dirt = 1, dust = 1, streaks = 1, sparks = 1 }, -- a rocket, a grenade: a ball of fire
+	Ground = { fire = 0.4, soot = 0.3, dirt = 2.2, dust = 1.5, streaks = 0.4, sparks = 0.6 }, -- a shell, a bomb: a fan of earth, little fire
+	Fuel = { fire = 0.85, soot = 1.7, dirt = 0.5, dust = 0.8, streaks = 1, sparks = 1.3 }, -- a machine goes up: two fireballs, burning drops
+	Air = { fire = 0.55, soot = 0.6, dirt = 0, dust = 0, streaks = 2.2, sparks = 1.7 }, -- off the ground: fingers of smoke to all sides
+} :: { [string]: Kind }
+BlastRules.SECOND = 0.18 -- seconds until the fuel's other fireball
+
+function BlastRules.kind(asked: any, onGround: boolean): string
+	return if not onGround then "Air" elseif type(asked) == "string" and BlastRules.KINDS[asked] then asked else "Fire"
+end
+
 return BlastRules

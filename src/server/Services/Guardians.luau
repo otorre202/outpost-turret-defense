@@ -1,7 +1,7 @@
 --!strict
 -- The Guardians: a player calls one, it flies in, shoots whatever threatens us, and leaves (AirRules). One each.
 -- Clients draw it (Outpost/Guardian.client) from a model in Workspace.FriendlyAir, tagged Guardian: Born (server time it was called; moves
--- on with every pause), Side, Owner, Missiles (left), Health, MaxHealth, and the ObjectValue Target. Shot down: Spot, Fall and Down, as on a
+-- on with every pause), Side, Owner, Missiles (left), Health, MaxHealth, and the ObjectValue Target. Shot down: Spot, Fall, Way and Down, as on a
 -- dropship. Its unseen body is only there for the enemy to aim at: troopers (TrooperRules.skyward) and the dropship's guns.
 -- Its guns are for troopers, its missiles for tanks and dropships. The kills are its owner's.
 -- Player attribute AirWait: 0 = you can call it, more = seconds until you can, nil = not now.
@@ -14,6 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local ClassRules = require(Shared:WaitForChild("Rules"):WaitForChild("ClassRules"))
 local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("AirRules"))
+local DropshipRules = require(Shared.Rules:WaitForChild("DropshipRules"))
 local SamRules = require(Shared.Rules:WaitForChild("SamRules"))
 local TankRules = require(Shared.Rules:WaitForChild("TankRules"))
 local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
@@ -90,6 +91,7 @@ local function again(c: Craft, extra: number)
 	end
 end
 
+local way: string? = nil -- the last one came down
 function Guardians.hit(model: Model, damage: number)
 	for c in crafts do
 		if c.model ~= model or c.down then
@@ -105,6 +107,8 @@ function Guardians.hit(model: Model, damage: number)
 		c.down, c.prey, c.aim.Value = { over = c.t + fall, spot = spot, hit = false }, nil, nil
 		model:SetAttribute("Spot", spot)
 		model:SetAttribute("Fall", fall)
+		way = DropshipRules.way(from.Y - spot.Y, way)
+		model:SetAttribute("Way", way)
 		model:SetAttribute("Down", c.t) -- last: the clients wait for this one
 		Net.fireAll("UINotice", "Guardian shot down.", "GuardianDown")
 		again(c, Rules.LOST)

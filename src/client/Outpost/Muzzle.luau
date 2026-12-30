@@ -195,6 +195,16 @@ function Muzzle.fire(muzzle: Attachment, name: string, size: number, color: Colo
 	lit[fx] = true
 end
 
+-- Hot gas out of a part of the gun in your hands (a spent cell, ReloadTakes).
+function Muzzle.vent(part: BasePart)
+	local e = Sheets.emitter(part, Sheets.SMOKE, {
+		Lifetime = NumberRange.new(0.35, 0.8), Speed = NumberRange.new(0.6, 2.2), SpreadAngle = Vector2.new(50, 50), Drag = 3, Acceleration = Vector3.new(0, 2.5, 0), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-60, 60),
+		Size = curve({ 0, 0.12, 1, 0.8 }), Color = ColorSequence.new(Color3.fromRGB(205, 215, 222)), LightInfluence = 0.6, Transparency = curve({ 0, 0.45, 1, 1 }),
+	})
+	e:Emit(14)
+	task.delay(1.2, e.Destroy, e)
+end
+
 RunService.PreRender:Connect(function()
 	for fx in lit do
 		local u = (os.clock() - fx.born) / fx.kind.life

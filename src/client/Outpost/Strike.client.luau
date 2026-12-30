@@ -193,7 +193,7 @@ local function add(folder: Instance)
 			if guns then
 				churn(ground(hits))
 			else
-				blast(ground(hits), kind.radius)
+				blast(ground(hits), kind.radius, false, false, "Ground")
 			end
 		end
 		jolt(0.35 * math.clamp(1 - math.abs(t - over) / 1.2, 0, 1), ship.Position, 170)

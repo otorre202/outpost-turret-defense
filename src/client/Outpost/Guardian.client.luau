@@ -1,7 +1,7 @@
 --!strict
 -- Draws our Guardians for every model in Workspace.FriendlyAir (server/Guardians): the flight from AirRules, engines that swing down to
 -- hover and back to fly, spinning guns, a top turret that looks about, and the missiles that leave its rails. Hurt, an engine smokes and
--- burns; shot down, it rolls over, falls and breaks up.
+-- burns; shot down, it falls the way a dropship does and breaks up.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -19,6 +19,7 @@ local state = ReplicatedStorage:WaitForChild("GameState")
 
 local turn = CFrame.Angles
 local FLY, HANG = math.rad(6), math.rad(68) -- how far its engines point down
+local LONG = 18 -- studs from its middle to its tail
 local BURNS = 11 -- seconds the fire among its pieces lasts
 
 type Craft = { shot: () -> (), launch: (which: number, to: Vector3, time: number) -> (), stop: () -> () }
@@ -44,14 +45,15 @@ local function add(folder: Instance)
 	folder:GetAttributeChangedSignal("Born"):Connect(function() -- a pause is over
 		born = folder:GetAttribute("Born") :: number
 	end)
-	local function crash(at: Vector3)
+	local function crash(at: Vector3, way: string)
 		look.shatter(at)
-		blast(at, Rules.CRASH, false, true)
-		SoundRecipes.play("DropshipCrash", at)
+		blast(at, Rules.CRASH, false, true, "Fuel")
+		SoundRecipes.play(`DropshipCrash{way}`, at)
 		jolt(1.3, at, 220)
 		Burning.leave(at, 6, BURNS, true)
 	end
 	local passed = { false, false }
+	local touched = false
 	local fell: CFrame? = nil -- how it stood when it was shot down
 	local step
 	step = RunService.PreRender:Connect(function(dt)
@@ -70,14 +72,22 @@ local function add(folder: Instance)
 				blast(look.burn.Position, 9, false, true)
 				SoundRecipes.play("DropshipHit", heart)
 			end
-			if t >= down + fall then
+			local way = folder:GetAttribute("Way") :: string
+			if way == "Tail" and t >= down + fall and not touched then
+				touched = true
+				local tail = (ship * CFrame.new(0, 0, LONG)).Position * Vector3.new(1, 0, 1) + Vector3.new(0, spot.Y, 0)
+				blast(tail, 9, false, true, "Ground")
+				SoundRecipes.play("DropshipTail", tail)
+				jolt(0.8, tail, 180)
+			end
+			if t >= down + DropshipRules.ends(fall, way) then
 				step:Disconnect()
 				SoundRecipes.fade(drive, 0.2)
-				crash(spot)
+				crash(spot, way)
 				look.model:Destroy()
 				return
 			end
-			ship = DropshipRules.tumble(fell :: CFrame, Rules.speed(down, side), math.max(t - down, 0), fall, spot)
+			ship = DropshipRules.tumble(fell :: CFrame, Rules.speed(down, side), math.max(t - down, 0), fall, spot, way, LONG)
 		else
 			yaw = Rules.turn(yaw, Rules.facing(t, side, at), dt)
 			ship = Rules.pose(t, side, yaw) * CFrame.new(0, 0.35 * math.sin(t * 1.9), 0) * turn(0, 0, 0.012 * math.sin(t * 1.4))

@@ -143,6 +143,35 @@ return function(Shared: any)
 				t.ok((R.falling(k, fall, fall, spot).Position - spot).Magnitude < 0.01)
 			end
 		end,
+		["high up it goes down flat or tail first, in turn, low down it only rolls over"] = function(t)
+			t.eq(R.way(10, "Spin"), "Roll")
+			t.eq(R.way(80, nil), "Spin")
+			t.eq(R.way(80, "Spin"), "Tail")
+			t.eq(R.way(80, "Tail"), "Spin")
+			t.eq(R.way(35, "Spin"), "Spin", "no room to stand on its tail")
+			for _, way in { "Roll", "Spin", "Tail" } do
+				local k = 2.4
+				local from = R.at(k)
+				local fall = R.fall(from.Position.Y)
+				local spot = (from.Position + R.speed(k) * fall * 0.6) * Vector3.new(1, 0, 1)
+				local last = R.falling(k, 0, fall, spot, nil, way)
+				t.ok((last.Position - from.Position).Magnitude < 0.01 and last.LookVector:Dot(from.LookVector) > 0.999, `{way} jumps`)
+				local over = R.ends(fall, way)
+				for u = 0.05, over, 0.05 do
+					local now = R.falling(k, u, fall, spot, nil, way)
+					t.ok((now.Position - last.Position).Magnitude < 16, `{way} {u}`)
+					if way == "Tail" then
+						t.ok((now * Vector3.new(0, 0, R.LONG)).Y > -0.01, `its tail is in the ground at {u}`)
+					end
+					last = now
+				end
+				local done = R.falling(k, over, fall, spot, nil, way)
+				t.ok((done.Position - spot).Magnitude < 0.01, `{way} misses`)
+				if way ~= "Roll" then
+					t.ok(done.UpVector.Y > 0.95, `{way} lies on its belly`)
+				end
+			end
+		end,
 		["it goes straight home early on, and from threat 2 round the beachhead first"] = function(t)
 			t.ok(R.flight(FIELDS[1], 0, false, false).tour == nil)
 			t.eq(R.total(nil), R.TOTAL)

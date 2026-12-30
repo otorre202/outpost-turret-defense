@@ -5,6 +5,9 @@
 -- The arms are ReplicatedStorage.GunneryAssets.TidelineArms, built by tools/PrepareTidelineArms.luau.
 local motion = require(script.Parent:WaitForChild("Config"):WaitForChild("TidelineMotion"))
 local Encoding = game:GetService("EncodingService")
+local Rules = script.Parent:WaitForChild("Rules")
+local along = require(Rules:WaitForChild("GunMotion")).along
+local ReloadTakes = require(Rules:WaitForChild("ReloadTakes"))
 
 local GunView = {}
 
@@ -44,6 +47,20 @@ function GunView.frame(sinceShot: number, shot: number, reload: number?): number
 	return if f >= 0 and f < SHOT_FRAMES then SHOTS[shot % #SHOTS + 1] + f else 0
 end
 
+-- Another way to reload it (ReloadTakes.BAKED): how far into the motion it is, and how the gun is held on top of it.
+function GunView.take(take: string?, reload: number): (number, CFrame)
+	local other = if take then (ReloadTakes.BAKED :: any)[take] else nil
+	if not other then
+		return reload, CFrame.identity
+	end
+	local turns = {}
+	for i, key in other.gun do
+		turns[i] = { key[1], key[3] }
+	end
+	local r = along(reload, turns)
+	return along(reload, other.pace), CFrame.new(along(reload, other.gun)) * CFrame.Angles(math.rad(r.X), math.rad(r.Y), math.rad(r.Z))
+end
+
 -- The old drum leaves and the new one arrives at the same spot, off screen: hidden in between.
 function GunView.drumHidden(frame: number): boolean
 	return frame > SWAP_FROM and frame < SWAP_TO
@@ -51,7 +68,7 @@ end
 
 -- What a view needs to know each frame. since: seconds after the last shot. reload: 0 to 1, or nil. aim: 0 from the hip, 1 on the sights.
 -- dim: how much darker its lights are.
-export type Moment = { since: number, shots: number, reload: number?, aim: number, dim: number? }
+export type Moment = { since: number, shots: number, reload: number?, take: string?, aim: number, dim: number? }
 export type View = { model: Model, muzzle: Attachment, pose: (view: CFrame, m: Moment) -> (), destroy: () -> () }
 
 local PLACE = CFrame.new(0.26, -0.325, -0.23) -- the gun and arms from the camera: low and to the side, enemies on the right stay in view
@@ -99,14 +116,19 @@ function GunView.build(arms: Model, gun: Instance): View
 			end
 		end
 	end
+	local grip = GunView.sample("RightHand", 0).Position -- it turns in your right hand
 	local aimed = CFrame.new(-SIGHT.X, -SIGHT.Y, -EYE - SIGHT.Z) * GunView.sample("Gun", 0):Inverse()
 	return {
 		model = model,
 		muzzle = muzzle,
 		pose = function(view, m)
-			local frame = GunView.frame(m.since, m.shots, m.reload)
+			local reload, held = m.reload, CFrame.identity
+			if reload then
+				reload, held = GunView.take(m.take, reload)
+			end
+			local frame = GunView.frame(m.since, m.shots, reload)
 			local kick = if m.reload then 1 else KICK
-			view *= PLACE:Lerp(aimed, m.aim)
+			view *= PLACE:Lerp(aimed, m.aim) * CFrame.new(grip) * held * CFrame.new(-grip)
 			for _, p in pieces do
 				local at = view * GunView.sample(p.track, 0):Lerp(GunView.sample(p.track, frame), kick)
 				p.part.CFrame = (if p.own then at * GunView.sample(p.own, 0):Lerp(GunView.sample(p.own, frame), kick) else at) * p.seat

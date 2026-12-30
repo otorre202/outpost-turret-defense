@@ -1,8 +1,9 @@
 --!strict
--- The knife as you see it (KnifeRules; the server decides: server/Takedown). V, the right stick or the button next to an enemy: the view
--- swings out to the side, both bodies play their half, and it goes back to your eyes. Everybody sees the bodies, only you the camera.
+-- The knife as you see it (KnifeRules; the server decides: server/Takedown). V, the right stick or the button next to an enemy: a film
+-- of a few shots, both bodies play their half, and it goes back to your eyes. Everybody sees the bodies, only you the camera.
 -- Also the word on your screen when somebody is close enough.
 local GuiService = game:GetService("GuiService")
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,7 +14,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local Shots = require(Shared:WaitForChild("Shots"))
 local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("KnifeRules"))
-local DropActor = require(Shared.Rules:WaitForChild("DropActor"))
 local CameraRules = require(Shared.Rules:WaitForChild("CameraRules"))
 local PadRules = require(Shared.Rules:WaitForChild("PadRules"))
 local Marker = require(Shared.Rules:WaitForChild("Marker"))
@@ -24,6 +24,8 @@ local Posing = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Po
 local KeyTag = require(script.Parent:WaitForChild("KeyTag"))
 local jolt = require(script.Parent:WaitForChild("Jolt"))
 local Blade = require(script.Parent:WaitForChild("Blade"))
+local Grime = require(script.Parent:WaitForChild("Grime"))
+local Rubble = require(script.Parent:WaitForChild("Rubble"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local player = Players.LocalPlayer
@@ -31,46 +33,69 @@ local kit = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("FieldKit")
 local state = ReplicatedStorage:WaitForChild("GameState")
 local V, smooth = Vector3.new, Cine.smooth
 local KEY = Enum.KeyCode.V
-local STANDING = DropActor.reach({})
-local SIZE = 0.78 -- of the drawn knife, in a hand
-local GRIP = CFrame.new(0, -0.16, -0.12) * CFrame.Angles(math.rad(180 + Rules.BLADE), 0, 0) -- the knife in the fist: the blade a little off the forearm
+local SIZE = 0.85 -- of the drawn knife, in a hand
+local BAR = 0.09 -- of the screen, black, above and below
+local CYAN = Color3.fromRGB(110, 235, 255)
+-- What you hear of each moment, how hard it shakes your view (studs), and what flies.
+local MOMENTS: { [string]: { sound: string, shake: number, sparks: "wet" | "dry" | nil, dust: number? } } = {
+	stab = { sound = "KnifeStab", shake = 0.1, sparks = "wet" },
+	slash = { sound = "KnifeSlash", shake = 0.05, sparks = "wet" },
+	pull = { sound = "KnifeOut", shake = 0, sparks = "wet" },
+	kick = { sound = "KnifeKick", shake = 0.16, sparks = "dry" },
+	step = { sound = "KnifeKick", shake = 0.06, sparks = "dry" },
+	parry = { sound = "KnifeGrab", shake = 0.05, sparks = "dry" },
+	grab = { sound = "KnifeGrab", shake = 0.03 },
+	land = { sound = "KnifeGrab", shake = 0.03 },
+	lay = { sound = "KnifeLay", shake = 0.02 },
+	slam = { sound = "KnifeSlam", shake = 0.2, dust = 1 },
+}
 
-type Joint = { Transform: CFrame }
-type Body = { model: Model, root: BasePart, joints: { [string]: Joint } }
+type Body = { model: Model, root: BasePart, size: number, joints: { any }, hips: any?, from: { CFrame }, at: CFrame } -- joints: KnifeRules.JOINTS. from: how it stood when it began
 type Scene = {
-	who: Player, take: Rules.Take, t: number, actor: Body, victim: Body?, right: GunRig.Arm, left: GunRig.Arm, rifle: GunRig.Hold?, knife: Model, hidden: { [BasePart]: number },
-	mine: CFrame, his: CFrame, stab: number, side: number, from: CFrame?, stood: CFrame, light: BasePart?,
+	who: Player, kind: string, t: number, base: CFrame, slope: Vector3, actor: Body, victim: Body?, rifle: GunRig.Hold?, knife: Model, grip: Weld, hidden: { [BasePart]: number },
+	done: number, from: CFrame?, wide: number, light: BasePart?, focus: DepthOfFieldEffect?, bars: ScreenGui?, away: { ScreenGui },
 }
 local scenes: { [Player]: Scene } = {}
 
 local function bodyOf(model: Instance?): Body?
-	local root = model and model:FindFirstChild("HumanoidRootPart")
-	if not (model and model:IsA("Model") and root and root:IsA("BasePart")) then
+	local root, middle = model and model:FindFirstChild("HumanoidRootPart"), model and model:FindFirstChild("LowerTorso")
+	if not (model and model:IsA("Model") and root and root:IsA("BasePart") and middle and middle:IsA("BasePart")) then
 		return nil
 	end
-	local joints = {}
+	local found = {}
 	for _, limb in model:GetChildren() do
 		for _, j in if limb:IsA("BasePart") then limb:GetChildren() else {} do
 			if j:IsA("Motor6D") or j:IsA("AnimationConstraint") then
-				joints[j.Name] = j :: any
+				found[j.Name] = j
 			end
 		end
 	end
-	return { model = model, root = root, joints = joints }
-end
-
-local function pose(body: Body, p: DropActor.Pose)
-	for name, joint in body.joints do
-		local v = p[name]
-		if v then
-			Posing.set(joint, CFrame.Angles(math.rad(v.X), math.rad(v.Y), math.rad(v.Z)))
-		elseif name == "Root" then
-			Posing.set(joint, CFrame.new(0, DropActor.reach(p) - STANDING, 0)) -- bent knees: lower, not in the air
+	local joints, from = {}, {}
+	for i, name in Rules.JOINTS do
+		local joint: any = found[name]
+		if not joint then
+			return nil
 		end
+		joints[i], from[i] = joint, joint.Transform
 	end
+	return { model = model, root = root, size = model:GetScale(), joints = joints, hips = found.Root, from = from, at = middle.CFrame }
 end
 
-local function sparks(part: BasePart, at: Vector3, away: Vector3)
+-- into: 0 as it stood, 1 in the take. out: 1 back with its own animation. Returns where the hips are.
+local function pose(s: Scene, body: Body, p: Rules.Body, into: number, out: number): CFrame
+	local hips = body.at:Lerp(Rules.hips(s.base, s.slope, p.hips, body.size), into)
+	local root = body.hips
+	if root then
+		Posing.set(root, Rules.root(body.root.CFrame, hips, body.size):Lerp(root.Transform, out))
+	end
+	for i, joint in body.joints do
+		Posing.set(joint, body.from[i]:Lerp(p.joints[i], into):Lerp(joint.Transform, out))
+	end
+	return hips
+end
+
+-- wet: it went in, and what a machine has in it comes out.
+local function sparks(part: BasePart, at: Vector3, away: Vector3, wet: boolean)
 	local spot = Instance.new("Attachment")
 	spot.WorldPosition, spot.Parent = at, part
 	spot.WorldCFrame = CFrame.lookAlong(at, away) * CFrame.Angles(-math.pi / 2, 0, 0)
@@ -79,6 +104,9 @@ local function sparks(part: BasePart, at: Vector3, away: Vector3)
 		e.Texture, e.Rate, e.Lifetime, e.Speed, e.SpreadAngle = "rbxasset://textures/particles/sparkles_main.dds", 0, NumberRange.new(0.2, 0.6), NumberRange.new(it[4] * 0.4, it[4]), Vector2.new(50, 50)
 		e.Size, e.Squash, e.Orientation, e.Acceleration, e.Color, e.LightEmission, e.LightInfluence, e.Parent = NumberSequence.new(0.42, 0), NumberSequence.new(2), Enum.ParticleOrientation.VelocityParallel, V(0, -46, 0), ColorSequence.new(it[1], it[2]), 1, 0, spot
 		e:Emit(it[3])
+	end
+	if wet then
+		Grime.drops(spot, Color3.fromRGB(15, 14, 12), 0.26, 15, 38):Emit(16)
 	end
 	local flash = Instance.new("PointLight")
 	flash.Color, flash.Range, flash.Brightness, flash.Parent = Color3.fromRGB(255, 170, 80), 12, 6, spot
@@ -103,64 +131,118 @@ local function over(s: Scene)
 	if s.who == player then
 		RunService:UnbindFromRenderStep("Takedown")
 		turning(s.actor, true)
-		if s.light then
-			s.light:Destroy()
+		for _, it in { s.light, s.focus, s.bars } :: { Instance } do
+			it:Destroy()
+		end
+		for _, other in s.away do
+			other.Enabled = true
 		end
 	end
 end
 
--- Your own view: out to one side, along the two of them, and back.
+-- A film has no buttons on it: everything else goes off your screen until it is over.
+local function screen(): (ScreenGui, { ScreenGui })
+	local film, away = Instance.new("ScreenGui"), {}
+	film.Name, film.IgnoreGuiInset, film.ResetOnSpawn, film.DisplayOrder = "KnifeFilm", true, false, 50
+	for _, y in { 0, 1 } do
+		local bar = Instance.new("Frame")
+		bar.BackgroundColor3, bar.BorderSizePixel, bar.AnchorPoint, bar.Position, bar.Size, bar.Parent = Color3.new(), 0, Vector2.new(0, y), UDim2.fromScale(0, y), UDim2.fromScale(1, 0), film
+	end
+	for _, other in player.PlayerGui:GetChildren() do
+		if other:IsA("ScreenGui") and other.Enabled then
+			other.Enabled = false
+			table.insert(away, other)
+		end
+	end
+	film.Parent = player.PlayerGui
+	return film, away
+end
+
+-- Your own view: the shots of the take, from where you were and back.
 local function film(s: Scene)
 	local camera = Workspace.CurrentCamera :: Camera
-	local flip = V(s.side, 1, 1)
-	local at, look = s.mine * (s.take.eye(s.t) * flip), s.mine * (s.take.look(s.t) * flip)
-	local shot = CFrame.lookAt(at, look)
-	local home = s.mine * CFrame.new(0, 2.09, -0.8)
+	local take, p = Rules.TAKES[s.kind], Rules.at(s.kind, s.t)
+	local eye, at = Rules.world(s.base, s.slope, CFrame.new(p.eye)).Position, Rules.world(s.base, s.slope, CFrame.new(p.at)).Position
+	local robots = Workspace:FindFirstChild("ActiveRobots") :: Instance
+	local hit = Workspace:Spherecast(at, 0.35, eye - at, Shots.params({ s.actor.model, robots })) -- no wall and no hill in front of it
+	if hit then
+		eye = at + (eye - at).Unit * math.max(1.6, hit.Distance)
+	end
+	local shot = CFrame.lookAt(eye, at)
+	if not GuiService.ReducedMotionEnabled then
+		local z, shake = s.t, 0
+		for _, e in take.events do
+			if e.t <= s.t then
+				shake += MOMENTS[e.kind].shake * math.exp(-8 * (s.t - e.t))
+			end
+		end
+		shot *= CFrame.new(math.noise(z * 17, 1) * shake * 1.6, math.noise(z * 17, 2) * shake * 2.2, 0) * CFrame.Angles(math.noise(z * 0.9, 3) * 0.012, math.noise(z * 0.9, 4) * 0.012, math.noise(z * 15, 5) * shake * 0.14)
+	end
+	local home = Rules.stand(s.base, s.slope, take.mine) * CFrame.new(0, 2.09, -0.8)
 	if player:GetAttribute("LookThird") then
 		home *= CFrame.new(CameraRules.offset(0, player:GetAttribute("LookLeft") == true))
 	end
-	s.from = s.from or camera.CFrame
-	shot = (s.from :: CFrame):Lerp(shot, smooth(0, 0.24, s.t)):Lerp(home, smooth(s.take.ends - 0.32, s.take.ends, s.t))
-	for _, hit in s.take.stabs do
-		if not GuiService.ReducedMotionEnabled then
-			shot *= CFrame.new(0.05 * Cine.ring(s.t - hit, 9, 12), 0.09 * Cine.ring(s.t - hit, 7, 11), -0.35 * Cine.ring(s.t - hit, 1.6, 7))
-		end
-	end
-	camera.CFrame, camera.Focus = shot, CFrame.new(look)
+	local from = s.from or camera.CFrame
+	s.from = from
+	local into, out = smooth(0, Rules.CLOSE, s.t), smooth(take.ends - Rules.OPEN, take.ends, s.t)
+	local wide = if camera.ViewportSize.X > camera.ViewportSize.Y then p.fov else math.min(90, p.fov * 1.5)
+	camera.CFrame, camera.Focus = from:Lerp(shot, into):Lerp(home, out), CFrame.new(at)
+	camera.FieldOfView = s.wide + (wide - s.wide) * into * (1 - out)
 	if s.light then
-		s.light.CFrame = CFrame.new(at + V(0, 1.6, 0))
+		s.light.CFrame = CFrame.new(eye + V(0, 1.6, 0));
+		(s.light:FindFirstChildOfClass("PointLight") :: PointLight).Brightness = math.clamp((eye - at).Magnitude * 0.2 - 0.6, 0.15, 1.2) -- close by it would burn him white
+	end
+	if s.focus then
+		s.focus.FocusDistance, s.focus.FarIntensity = (eye - at).Magnitude, 0.45 * into * (1 - out)
+	end
+	if s.bars then
+		for _, bar in s.bars:GetChildren() do
+			(bar :: Frame).Size = UDim2.fromScale(1, BAR * into * (1 - out))
+		end
 	end
 	for part in s.hidden do
 		part.LocalTransparencyModifier = 1 -- GunClient shows all of you, with the gun
 	end
 end
 
-Net.listen("Takedown", function(who: any, robot: any, kind: any, mine: any, his: any)
-	local take = Rules.TAKES[kind]
-	local char = typeof(who) == "Instance" and who:IsA("Player") and who.Character
-	local actor = bodyOf(char or nil)
-	if not take or not char or not actor then
-		return
-	end
-	local right, left, hand = GunRig.getArm(char, "Right"), GunRig.getArm(char, "Left"), char:FindFirstChild("RightHand")
-	if not (right and left and hand and hand:IsA("BasePart")) then
-		return
-	end
-	if scenes[who] then
-		over(scenes[who])
-	end
-	local knife = Instance.new("Model")
-	knife.Name = "Knife"
+-- The knife in a hand, on a grip of its own: it turns between the fingers. The light on its edge draws a line behind it.
+local function draw(hand: BasePart): (Model, Weld)
+	local knife, root, weld = Instance.new("Model"), Instance.new("Part"), Instance.new("Weld")
+	knife.Name, root.Name, root.Size, root.Transparency = "Knife", "Grip", Vector3.one * 0.1, 1
 	for _, src in kit:GetChildren() do
 		if src:IsA("BasePart") and src.Name:find("^Knife_") then
 			local p, seat = src:Clone(), src.PivotOffset:Inverse()
 			p.Size *= SIZE
-			p.Anchored, p.Massless, p.PivotOffset, p.Parent = false, true, CFrame.identity, knife
-			local weld = Instance.new("Weld")
-			weld.Part0, weld.Part1, weld.C0, weld.Parent = hand, p, GRIP * (seat.Rotation + seat.Position * SIZE), p
+			p.PivotOffset, p.Parent = CFrame.identity, knife
+			local on = Instance.new("Weld")
+			on.Part0, on.Part1, on.C0, on.Parent = root, p, CFrame.Angles(0, math.pi, 0) * (seat.Rotation + seat.Position * SIZE), p
 		end
 	end
-	knife.Parent = char
+	root.Parent = knife
+	for _, p in knife:GetChildren() do
+		if p:IsA("BasePart") then
+			p.Anchored, p.Massless, p.CanCollide, p.CanQuery, p.CanTouch = false, true, false, false, false
+		end
+	end
+	local low, tip, trail = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("Trail")
+	low.Position, tip.Position, low.Parent, tip.Parent = V(0, 0.6, 0), V(0, 1.4, 0), root, root
+	trail.Attachment0, trail.Attachment1, trail.Lifetime, trail.MinLength, trail.FaceCamera = low, tip, 0.09, 0.05, false
+	trail.Color, trail.LightEmission, trail.LightInfluence, trail.Transparency, trail.Parent = ColorSequence.new(CYAN), 1, 0, NumberSequence.new(0.55, 1), root
+	weld.Part0, weld.Part1, weld.Parent, knife.Parent = hand, root, root, hand.Parent
+	return knife, weld
+end
+
+Net.listen("Takedown", function(who: any, robot: any, kind: any, base: any, slope: any)
+	local char = typeof(who) == "Instance" and who:IsA("Player") and who.Character
+	local hand = char and char:FindFirstChild("RightHand")
+	if scenes[who] then
+		over(scenes[who])
+	end
+	local actor = bodyOf(char or nil)
+	if not Rules.TAKES[kind] or not char or not actor or not (hand and hand:IsA("BasePart")) then
+		return
+	end
+	local knife, grip = draw(hand)
 	local hidden: { [BasePart]: number } = {}
 	local tool = char:FindFirstChildOfClass("Tool")
 	for _, d in if tool then tool:GetDescendants() else {} do
@@ -169,74 +251,77 @@ Net.listen("Takedown", function(who: any, robot: any, kind: any, mine: any, his:
 			d.LocalTransparencyModifier = 1
 		end
 	end
-	local side = 1
-	if who == player then -- the side with room for the camera
-		local ray = Shots.params({ char, Workspace:FindFirstChild("ActiveRobots") :: Instance })
-		local function room(way: number): number
-			local from, least = mine * V(0, 0.8, -take.apart / 2), math.huge
-			for _, t in { 0.35, take.kill } do
-				local to = mine * (take.eye(t) * V(way, 1, 1))
-				local hit = Workspace:Spherecast(from, 0.4, to - from, ray)
-				least = math.min(least, if hit then hit.Distance else 99)
-			end
-			return least
-		end
-		side = if room(1) >= math.min(99, room(-1)) then 1 else -1
-	end
 	local gun = typeof(robot) == "Instance" and robot:FindFirstChild("Rifle")
 	local rifle = if gun and robot:IsA("Model") then GunRig.getHold(robot, gun) else nil
-	local s: Scene = { who = who, take = take, t = 0, actor = actor, victim = bodyOf(robot), right = right, left = left, rifle = rifle, knife = knife, hidden = hidden, mine = mine, his = his, stab = 0, side = side, from = nil, stood = actor.root.CFrame, light = nil }
+	local s: Scene = { who = who, kind = kind, t = 0, base = base, slope = slope, actor = actor, victim = bodyOf(robot), rifle = rifle, knife = knife, grip = grip, hidden = hidden, done = 0, from = nil, wide = (Workspace.CurrentCamera :: Camera).FieldOfView, light = nil, focus = nil, bars = nil, away = {} }
 	scenes[who] = s
 	SoundRecipes.play("KnifeOut", if who == player then nil else actor.root)
 	if who == player then
 		turning(actor, false)
-		local lamp, glow = Instance.new("Part"), Instance.new("PointLight") -- whichever way the sun is, you see what your hands do
+		local lamp, glow, focus = Instance.new("Part"), Instance.new("PointLight"), Instance.new("DepthOfFieldEffect") -- whichever way the sun is, you see what your hands do
 		lamp.Size, lamp.Transparency, lamp.Anchored, lamp.CanCollide, lamp.CanQuery, lamp.CanTouch, lamp.CastShadow = Vector3.one, 1, true, false, false, false, false
-		glow.Color, glow.Range, glow.Brightness, glow.Shadows, glow.Parent, lamp.Parent = Color3.fromRGB(255, 232, 210), 13, 1.5, false, lamp, Workspace.CurrentCamera
-		s.light = lamp
+		glow.Color, glow.Range, glow.Brightness, glow.Shadows, glow.Parent, lamp.Parent = Color3.fromRGB(255, 232, 210), 13, 1.2, false, lamp, Workspace.CurrentCamera
+		focus.InFocusRadius, focus.NearIntensity, focus.FarIntensity, focus.Parent = 5, 0, 0, Lighting
+		s.light, s.focus = lamp, focus
+		s.bars, s.away = screen()
 		RunService:BindToRenderStep("Takedown", Enum.RenderPriority.Camera.Value + 3, function()
 			film(s)
 		end)
 	end
 end)
 
-Posing.each(function(dt)
+local function moment(s: Scene, e: any)
+	local m = MOMENTS[e.kind]
+	local at = Rules.world(s.base, s.slope, CFrame.new(e.at)).Position
+	local on: any = s.victim and s.victim.model:FindFirstChild("UpperTorso") or s.actor.root
+	if m.sparks then
+		sparks(on, at, s.base:VectorToWorldSpace(e.out).Unit, m.sparks == "wet")
+	end
+	if m.dust then
+		local ground = Workspace:Raycast(at + V(0, 2, 0), V(0, -5, 0), Shots.params({ s.actor.model, Workspace:FindFirstChild("ActiveRobots") :: Instance }))
+		if ground then
+			local spot = Instance.new("Part")
+			spot.Size, spot.Transparency, spot.Anchored, spot.CanCollide, spot.CanQuery, spot.CanTouch, spot.Position, spot.Parent = V(3.4, 0.2, 4), 1, true, false, false, false, ground.Position, Workspace:FindFirstChild("Debris") or Workspace
+			Rubble.dust(spot, 2.2, Grime.earth(ground.Material), 0.4)
+			task.delay(2.5, spot.Destroy, spot)
+		end
+	end
+	SoundRecipes.play(m.sound, if s.who == player then nil else s.actor.root)
+	if s.who == player and m.shake > 0.05 then
+		jolt(m.shake, at, 30) -- the controller feels it too
+	end
+end
+
+local clock = os.clock()
+Posing.each(function()
+	local dt = math.min(os.clock() - clock, 0.5) -- the server's seconds: a slow computer skips pictures, or he dies before he is on the ground
+	clock = os.clock()
 	for _, s in table.clone(scenes) do
 		if not state:GetAttribute("Paused") then
 			s.t += dt
 		end
-		if s.t >= s.take.ends or not s.actor.root.Parent then
+		local take = Rules.TAKES[s.kind]
+		if s.t >= take.ends or not s.actor.root.Parent then
 			over(s)
 			continue
 		end
-		if s.who == player then
-			s.actor.root.CFrame = s.stood:Lerp(s.mine, smooth(0, Rules.CLOSE, s.t))
-		end
-		pose(s.actor, s.take.actor(s.t))
-		local at = s.actor.root.CFrame
-		GunRig.solveArm(s.right, at * Rules.hand(s.take.right, s.t), at:VectorToWorldSpace(V(1, -0.5, 0.6)))
-		GunRig.solveArm(s.left, at * Rules.hand(s.take.left, s.t), at:VectorToWorldSpace(V(-1, -0.6, 0.3)))
+		local p, into = Rules.at(s.kind, s.t), smooth(0, Rules.CLOSE, s.t)
+		pose(s, s.actor, p.mine, into, smooth(take.ends - Rules.OPEN, take.ends, s.t))
+		s.grip.C0 = p.mine.held
 		local victim = s.victim
 		local humanoid = victim and victim.model:FindFirstChildOfClass("Humanoid")
 		if victim and humanoid and humanoid.Health > 0 and victim.model.Parent then
-			pose(victim, s.take.victim(s.t))
-			local r, palm = s.rifle, victim.model:FindFirstChild("RightHand")
-			if r and palm and palm:IsA("BasePart") and r.grip.Parent then -- it hangs from the hand that held it
-				r.grip.C0 = r.torso.CFrame:ToObjectSpace(palm.CFrame * r.rightAtt.CFrame:Inverse()) * r.grip.C1
+			local chest = Rules.chest(pose(s, victim, p.his, into, 0), victim.from[1]:Lerp(p.his.joints[1], into), victim.size)
+			local r = s.rifle
+			if r and r.grip.Parent and into >= 1 then -- it hangs from the hand that held it, and flies when that lets go
+				r.grip.C0 = chest:ToObjectSpace(Rules.world(s.base, s.slope, p.his.held)) * r.grip.C1
 			end
 		end
-		local hit = s.take.stabs[s.stab + 1]
-		if hit and s.t >= hit then
-			s.stab += 1
-			local chest = victim and victim.model:FindFirstChild("UpperTorso")
-			if chest and chest:IsA("BasePart") then
-				local tip = at * Rules.hand(s.take.right, hit) * V(0, -0.7, -0.3)
-				sparks(chest, tip, -s.mine.LookVector + V(0, 0.6, 0))
-			end
-			SoundRecipes.play("KnifeStab", if s.who == player then nil else s.actor.root)
-			if s.who == player then
-				jolt(0.12, at.Position, 30)
-			end
+		local e = take.events[s.done + 1]
+		while e and s.t >= e.t do
+			s.done += 1
+			moment(s, e)
+			e = take.events[s.done + 1]
 		end
 	end
 end)

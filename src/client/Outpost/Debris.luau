@@ -10,7 +10,7 @@ local MOST = 70 -- groups lying around at once; the oldest goes first
 local GRAVITY = -52
 local SINK = 1.4 -- seconds; a hull takes longer
 
-type Group = { parts: { BasePart }, rel: { CFrame }, at: CFrame, speed: Vector3, spin: Vector3, half: number, sink: number, age: number, life: number, still: boolean, bounced: boolean }
+type Group = { parts: { BasePart }, rel: { CFrame }, at: CFrame, speed: Vector3, spin: Vector3, half: number, sink: number, age: number, life: number, still: boolean, bounced: boolean, lands: ((Vector3, number) -> ())? }
 local groups: { Group } = {}
 local folder = Instance.new("Folder")
 folder.Name = "Debris"
@@ -36,6 +36,11 @@ local function step(g: Group, dt: number)
 		g.at = CFrame.new(g.at.Position + move) * turn * g.at.Rotation
 		if hit then
 			g.at = g.at.Rotation + Vector3.new(g.at.X, hit.Position.Y + g.half, g.at.Z)
+			if g.lands then
+				local lands = g.lands
+				g.lands = nil
+				task.spawn(lands, hit.Position, -g.speed.Y)
+			end
 			if g.bounced or g.speed.Y > -14 then
 				g.still = true
 			else
@@ -50,8 +55,8 @@ local function step(g: Group, dt: number)
 	end
 end
 
--- parts move as one, from where they are now. life: seconds before it sinks.
-function Debris.throw(parts: { BasePart }, speed: Vector3, spin: Vector3, life: number)
+-- parts move as one, from where they are now. life: seconds before it sinks. lands: called the first time it hits the ground, with how fast.
+function Debris.throw(parts: { BasePart }, speed: Vector3, spin: Vector3, life: number, lands: ((Vector3, number) -> ())?)
 	local main = parts[1]
 	if #groups >= MOST then
 		drop(1)
@@ -64,7 +69,7 @@ function Debris.throw(parts: { BasePart }, speed: Vector3, spin: Vector3, life: 
 	end
 	local s = main.Size
 	local half = math.min(s.X, s.Y, s.Z) / 2
-	table.insert(groups, { parts = table.clone(parts), rel = rel, at = at, speed = speed, spin = spin, half = half, sink = math.max(SINK, half * 0.7), age = 0, life = life, still = false, bounced = false })
+	table.insert(groups, { parts = table.clone(parts), rel = rel, at = at, speed = speed, spin = spin, half = half, sink = math.max(SINK, half * 0.7), age = 0, life = life, still = false, bounced = false, lands = lands })
 end
 
 -- The same, blown away from `from`: big pieces go slower and hardly turn. push: studs a second for a small one.

@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local Debris = require(script.Parent:WaitForChild("Debris"))
+local Rubble = require(script.Parent:WaitForChild("Rubble"))
 local Sheets = require(script.Parent:WaitForChild("Sheets"))
 local curve = Sheets.curve
 
@@ -91,30 +92,21 @@ function Grime.burst(part: BasePart, big: number)
 		local a, far = math.random() * 2 * math.pi, big * (2.5 + 4 * math.random())
 		task.delay(0.2 + 0.3 * math.random(), Grime.puddle, at + V(math.cos(a) * far, 1, math.sin(a) * far), big * (1.3 + 1.7 * math.random()))
 	end
-	for _ = 1, some(5) do
-		local bit = Instance.new("Part")
-		bit.Size, bit.Material, bit.Color = V(0.25 + 0.4 * math.random(), 0.12 + 0.2 * math.random(), 0.3 + 0.55 * math.random()) * big, Enum.Material.CorrodedMetal, C(50, 46, 42)
-		bit.Anchored, bit.CanCollide, bit.CanQuery, bit.CanTouch, bit.CastShadow = true, false, false, false, false
-		bit.CFrame = CFrame.new(at) * CFrame.Angles(math.random() * 6, math.random() * 6, 0)
+	for _ = 1, some(6) do
+		local bit = Rubble.shard(at, (0.35 + 0.5 * math.random() ^ 2) * big)
 		Debris.throw({ bit }, V(math.random() - 0.5, 0.45 + 0.5 * math.random(), math.random() - 0.5) * 38, V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 34, 7 + 4 * math.random())
 	end
 end
 
--- What a blast throws out of the ground: a fountain of earth, and stones that land. at: on the ground.
-function Grime.crater(at: Vector3, normal: Vector3, radius: number, material: Enum.Material)
+-- What a blast throws out of the ground: a fountain of earth, and stones that land. at: on the ground. much: 1 for a fireball, more for a shell
+-- that went into it.
+function Grime.crater(at: Vector3, normal: Vector3, radius: number, material: Enum.Material, much: number)
 	local color = Grime.earth(material)
 	local p = spot(facing(at + normal * 0.3, normal))
-	Grime.drops(p, color:Lerp(OIL, 0.35), 0.35 + radius * 0.035, 22 + radius * 3.4, 42):Emit(some(16 + radius * 1.6))
-	Grime.drops(p, color, 0.22, 18 + radius * 2.2, 70):Emit(some(12 + radius))
+	Grime.drops(p, color:Lerp(OIL, 0.35), 0.35 + radius * 0.035, 22 + radius * 3.4, 42):Emit(some((16 + radius * 1.6) * much))
+	Grime.drops(p, color, 0.22, 18 + radius * 2.2, 70):Emit(some((12 + radius) * much))
 	task.delay(1.2, p.Destroy, p)
-	for _ = 1, some(math.clamp(radius * 0.45, 2, 7)) do
-		local stone = Instance.new("Part")
-		local size = 0.35 + math.random() * (0.35 + radius * 0.045)
-		stone.Size, stone.Material, stone.Color = V(size, size * 0.7, size * 1.2), Enum.Material.Slate, color:Lerp(Color3.new(), 0.25)
-		stone.Anchored, stone.CanCollide, stone.CanQuery, stone.CanTouch, stone.CastShadow = true, false, false, false, false
-		stone.CFrame = CFrame.new(at + V(0, 0.6, 0)) * CFrame.Angles(math.random() * 6, math.random() * 6, 0)
-		Debris.throw({ stone }, V(math.random() - 0.5, 0.7 + 0.5 * math.random(), math.random() - 0.5) * (30 + radius * 1.6), V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 26, 6 + 5 * math.random())
-	end
+	Rubble.spray(at, some(math.clamp(radius * 0.9 * much, 4, 22)), math.min(0.7 + radius * 0.07, 2.2), 26 + radius * 1.7, color, some(2 * much))
 	Grime.glass(at, radius, color)
 end
 

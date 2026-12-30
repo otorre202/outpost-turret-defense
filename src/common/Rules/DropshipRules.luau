@@ -257,15 +257,40 @@ function DropshipRules.fall(high: number): number
 end
 
 -- Where it is `u` seconds after that hit, on its way down to `spot`, which it reaches after `fall` seconds.
-function DropshipRules.falling(t: number, u: number, fall: number, spot: Vector3, flight: Flight?): CFrame
-	return DropshipRules.tumble(DropshipRules.at(t, flight), DropshipRules.speed(t, flight), u, fall, spot)
+-- Three ways down (owner, 2026-12-25). Low, it just rolls over. With room to fall it spins flat, or its tail sinks and hits first, in turn.
+DropshipRules.LOW, DropshipRules.ROOM = 25, 45 -- studs up: under the first it rolls, over the second it can come down on its tail
+DropshipRules.SLAM = 0.5 -- seconds from the tail's touch until its nose is down too
+DropshipRules.LONG = 26 -- studs from its middle to its tail
+local TILT = math.rad(48) -- how steep it stands on it
+
+function DropshipRules.way(high: number, last: string?): string
+	return if high < DropshipRules.LOW then "Roll" elseif high < DropshipRules.ROOM or last ~= "Spin" then "Spin" else "Tail"
 end
--- The same for anything that was at `at`, moving at `speed`, when it was hit.
-function DropshipRules.tumble(at: CFrame, speed: Vector3, u: number, fall: number, spot: Vector3): CFrame
+
+-- When there is nothing left of it, seconds after it was hit.
+function DropshipRules.ends(fall: number, way: any): number
+	return if way == "Tail" then fall + DropshipRules.SLAM else fall
+end
+
+function DropshipRules.falling(t: number, u: number, fall: number, spot: Vector3, flight: Flight?, way: any): CFrame
+	return DropshipRules.tumble(DropshipRules.at(t, flight), DropshipRules.speed(t, flight), u, fall, spot, way)
+end
+
+-- way: see DropshipRules.way; long: LONG, for something else than a dropship.
+function DropshipRules.tumble(at: CFrame, speed: Vector3, u: number, fall: number, spot: Vector3, way: any, long: number?): CFrame
 	local s = math.clamp(u / fall, 0, 1)
 	local place = at.Position + speed * (s * fall) + (spot - at.Position - speed * fall) * s * s
 	place = V(place.X, math.max(place.Y, spot.Y), place.Z)
-	local far = math.min(fall / 1.6, 1) * s * s -- the longer it falls, the further it rolls over
+	local slow = math.min(fall / 1.6, 1) -- the longer it falls, the further it turns
+	if way == "Spin" then
+		local round, wobble = math.rad(540) * slow * s ^ 1.5, math.min(s * 5, 1)
+		return CFrame.new(place) * CFrame.Angles(0, round, 0) * at.Rotation * CFrame.Angles(math.rad(7 * math.sin(round * 1.3)) * wobble, 0, math.rad(9 * wobble))
+	elseif way == "Tail" then
+		local down = math.clamp((u - fall) / DropshipRules.SLAM, 0, 1)
+		local tilt = TILT * s ^ 2.2 * (1 - down * down)
+		return CFrame.new(place + V(0, math.sin(tilt) * (long or DropshipRules.LONG), 0)) * at.Rotation * CFrame.Angles(tilt, math.rad(14 * s), 0)
+	end
+	local far = slow * s * s
 	return CFrame.new(place) * at.Rotation * CFrame.Angles(math.rad(-24 * far), math.rad(50 * far), math.rad(-78 * far))
 end
 

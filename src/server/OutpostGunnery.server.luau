@@ -17,6 +17,7 @@ local Shots = require(Shared:WaitForChild("Shots"))
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local SpreadRules = require(Shared:WaitForChild("Rules"):WaitForChild("SpreadRules"))
 local GunRules = require(Shared.Rules:WaitForChild("GunRules"))
+local ReloadTakes = require(Shared.Rules:WaitForChild("ReloadTakes"))
 local MoveRules = require(Shared.Rules:WaitForChild("MoveRules"))
 local TankRules = require(Shared.Rules:WaitForChild("TankRules"))
 local Services = game:GetService("ServerScriptService"):WaitForChild("Server"):WaitForChild("Services")
@@ -68,12 +69,13 @@ type GunState = {
 	reloadToken: number,
 	reloadStartedAt: number,
 	reloadDuration: number,
+	takes: { [string]: string }, -- how each gun was reloaded last
 }
 local gunStates: { [Player]: GunState } = {}
 local function gunState(player: Player): GunState
 	local s = gunStates[player]
 	if not s then
-		s = { nextFire = 0, bloom = SpreadRules.new(), reloading = false, reloadToken = 0, reloadStartedAt = 0, reloadDuration = 0 }
+		s = { nextFire = 0, bloom = SpreadRules.new(), reloading = false, reloadToken = 0, reloadStartedAt = 0, reloadDuration = 0, takes = {} }
 		gunStates[player] = s
 	end
 	return s
@@ -254,7 +256,10 @@ ReloadGun.OnServerEvent:Connect(function(player: Player, action: any)
 	s.reloadToken += 1
 	local token = s.reloadToken
 	s.reloadStartedAt = time()
-	s.reloadDuration = GunRules.of(player, select(2, gunOf(player)), "Reload")
+	local gun, id = gunOf(player)
+	s.reloadDuration = GunRules.of(player, id, "Reload")
+	s.takes[id] = if ReloadTakes.beats(id, "B") ~= ReloadTakes.beats(id, "A") then ReloadTakes.pick(player:GetAttribute("CurrentAmmo") or 0, gun.mag == 1, s.takes[id], random:NextNumber()) else "A"
+	player:SetAttribute("ReloadTake", s.takes[id]) -- looks only; there before the reload starts, so everybody plays the same one
 	player:SetAttribute("Reloading", true)
 	task.delay(s.reloadDuration + RELOAD_FALLBACK_GRACE, finishReload, player, token)
 end)

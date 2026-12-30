@@ -27,12 +27,7 @@ for _, d in playerGui:GetDescendants() do
 	add(d)
 end
 
-local moved = -math.huge
-UserInputService.InputChanged:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseMovement and input.Delta.Magnitude > 1 then
-		moved = os.clock()
-	end
-end)
+local moved, last = -math.huge, Vector2.zero -- by where it is: a mouse that isn't locked may report no Delta
 
 local function shows(button: GuiObject): boolean
 	local at: Instance? = button
@@ -49,6 +44,10 @@ RunService:BindToRenderStep("Cursor", Enum.RenderPriority.Last.Value, function()
 	local free = GuiService.MenuIsOpen
 	for button in modals do
 		free = free or shows(button)
+	end
+	local at = UserInputService:GetMouseLocation()
+	if (at - last).Magnitude > 1 then
+		moved, last = os.clock(), at
 	end
 	if free and not GuiService.MenuIsOpen and (player:GetAttribute("Dropping") or player:GetAttribute("Riding")) then
 		free = os.clock() - moved < FILM

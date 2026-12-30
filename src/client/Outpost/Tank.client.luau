@@ -1,7 +1,7 @@
 --!strict
 -- Draws the enemy's hover tanks for every model in Workspace.EnemyArmor (server/Tanks): the ride on its lift pads, the dust, the turret
--- that follows its prey, the red line before a salvo and the shells. Side plates come off as it takes damage; when it is finished its
--- ammunition goes up and throws the turret into the air (spec v1, section 11).
+-- that follows its prey, the red line before a salvo and the shells. Side plates come off as it takes damage; when it is finished it
+-- goes one of three ways (TankRules.fate): its turret flies, it digs its nose in, or it burns out from inside.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -12,6 +12,7 @@ local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local blast = require(script.Parent:WaitForChild("Blast"))
 local Burning = require(script.Parent:WaitForChild("Burning"))
 local Debris = require(script.Parent:WaitForChild("Debris"))
+local Rubble = require(script.Parent:WaitForChild("Rubble"))
 local jolt = require(script.Parent:WaitForChild("Jolt"))
 local kit = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("HoverTank")
 local state = ReplicatedStorage:WaitForChild("GameState")
@@ -149,6 +150,186 @@ local function add(model: Instance)
 	end)
 end
 
+-- Everything where it hangs. ring: the turret's frame; droop: its guns, up (degrees); lean: the lift pads.
+local function arrange(t: Tank, hull: CFrame, ring: CFrame, droop: number, lean: number)
+	local look = t.look
+	put(look.hull, hull)
+	put(look.engine, hull)
+	for _, g in look.plates do
+		put(g, hull * g.at)
+	end
+	for _, g in look.lifts do
+		put(g, hull * g.at * turn(math.rad(lean), 0, 0))
+	end
+	put(look.turret, ring)
+	for _, g in look.pods do
+		put(g, ring * g.at)
+	end
+	for side, g in look.guns do
+		put(g, ring * g.at * turn(math.rad(droop), 0, 0) * CFrame.new(0, 0, t.kicks[side] * BACK))
+	end
+end
+
+-- Off the side it hangs on.
+local function side(at: CFrame, g: Group, push: number): Vector3
+	local out = at:VectorToWorldSpace(g.at.Position * V(1, 0, 0.3))
+	return (if out.Magnitude > 0.5 then out.Unit else Vector3.xAxis) * push + V(0, 10 + 8 * math.random(), 0)
+end
+
+local function shed(t: Tank, every: number) -- some of its pads
+	for i, g in t.look.lifts do
+		if i % every == 1 then
+			throw({ g }, side(t.at, g, 14 + 10 * math.random()), 9, WRECK - 6 + 3 * math.random())
+		end
+	end
+end
+
+-- Moves the wreck for `seconds`, then lets it lie there. pose: its hull and its turret, from the seconds gone.
+local function act(t: Tank, seconds: number, pose: (u: number) -> (CFrame, CFrame, number), done: () -> ())
+	local gone = 0
+	local loop
+	loop = RunService.PreRender:Connect(function(dt)
+		if state:GetAttribute("Paused") then
+			return
+		end
+		gone = math.min(gone + math.min(dt, 0.1), seconds)
+		table.clear(parts)
+		table.clear(places)
+		local hull, ring, droop = pose(gone)
+		arrange(t, hull, ring, droop, 0)
+		Workspace:BulkMoveTo(parts, places, Enum.BulkMoveMode.FireCFrameChanged)
+		if gone >= seconds then
+			loop:Disconnect()
+			done()
+		end
+	end)
+end
+
+local function pops(at: CFrame) -- and again, from inside
+	for i = 1, 3 do
+		task.delay(0.5 * i + 0.3 * math.random(), blast, at * V(math.random(-4, 4), 3, math.random(-6, 6)), 6, false, true)
+	end
+end
+
+local FATES: { [string]: (t: Tank) -> () } = {}
+
+-- Something big hit it standing: it drops, and its ammunition throws the turret into the air.
+function FATES.Toss(t: Tank)
+	local look, at = t.look, t.at
+	SoundRecipes.play("TankLost", at.Position)
+	blast(at * V(0, 3, 2), 12, false, true, "Fuel")
+	jolt(1.4, at.Position, 170)
+	for _, g in look.plates do
+		throw({ g }, side(at, g, 20), 5, WRECK - 4 + 3 * math.random())
+	end
+	shed(t, 2)
+	throw({ look.hull, look.engine, table.unpack(look.lifts) }, Vector3.zero, 0.01, WRECK) -- it drops where it stands
+	Burning.leave(at.Position + V(0, 3.2 - Rules.HOVER, 0), 7, BURNS, true)
+	task.delay(0.35, function() -- and now the ammunition
+		blast(at * V(0, 4.5, 0.5), 16, false, true, "Fuel")
+		jolt(1.8, at.Position, 200)
+		local lean = at:VectorToWorldSpace(V(math.random() - 0.5, 0, 0.6)).Unit
+		throw({ look.turret, look.guns[-1], look.guns[1], look.pods[1], look.pods[2] }, V(0, 56, 0) + lean * 8, 3.2, WRECK - 2)
+		Burning.trail(look.turret.parts[1], 4.5, FLIGHT)
+		pops(at)
+	end)
+end
+
+-- Hit on the move: the front pads die, it ploughs in nose first and slews round, and its engine is torn off over the back.
+function FATES.Nose(t: Tank)
+	local look, at, yaw, tilt = t.look, t.at, t.yaw, t.tilt
+	local speed = t.speed * V(1, 0, 1)
+	local way = if speed.Magnitude > 2 then speed.Unit else at.LookVector
+	local far, slew = math.min(speed.Magnitude, Rules.SPEED) * 0.55, (if math.random() < 0.5 then -1 else 1) * (18 + 10 * math.random())
+	local bow = if way:Dot(at.LookVector) >= 0 then -1 else 1 -- backing off, it is the other end
+	SoundRecipes.play("TankNose", at.Position)
+	blast(at * V(0, 2, 7 * bow), 10, false, true)
+	jolt(1.2, at.Position, 170)
+	shed(t, 4)
+	local function pose(u: number): (CFrame, CFrame, number)
+		local s = math.clamp(u / 0.85, 0, 1)
+		local dug, ran = math.min(u / 0.22, 1) ^ 2, 1 - (1 - s) ^ 2.2
+		local back = 0.35 * math.exp(-6 * math.max(u - 0.22, 0)) * math.sin(math.min(math.max(u - 0.22, 0) * 14, math.pi)) -- it rebounds once
+		local hull = (at.Rotation + at.Position + way * far * ran - V(0, 0.5 * dug, 0)) * turn(0, math.rad(slew * ran), 0) * turn(math.rad((12 * dug - 8 * back) * bow), 0, math.rad(-0.28 * slew * ran))
+		return hull, hull * look.turret.at * turn(0, math.rad(yaw + slew * 1.4 * ran), 0), tilt + (-11 - tilt) * s
+	end
+	local color = Color3.fromRGB(116, 92, 74)
+	for k = 0, 6 do -- the furrow
+		task.delay(0.12 + k * 0.1, function()
+			local hull = pose(0.12 + k * 0.1)
+			local front = hull * V(3 * (math.random() - 0.5), 0, 8.5 * bow)
+			local floor = V(front.X, at.Position.Y - Rules.HOVER, front.Z)
+			Rubble.spray(floor, 5, 1.1, 24, color, 2)
+		end)
+	end
+	act(t, 0.85, pose, function()
+		local hull = pose(0.85)
+		blast(hull * V(0, 3, -5 * bow), 15, false, true, "Fuel")
+		jolt(1.6, hull.Position, 200)
+		throw({ look.engine }, V(0, 30, 0) - way * 16, 3, WRECK - 3)
+		if look.engine.parts[1] then
+			Burning.trail(look.engine.parts[1], 3.6, 1.6)
+		end
+		for _, g in look.plates do
+			throw({ g }, side(hull, g, 13), 5, WRECK - 4 + 3 * math.random())
+		end
+		throw({ look.hull, look.turret, look.guns[-1], look.guns[1], look.pods[1], look.pods[2], table.unpack(look.lifts) }, Vector3.zero, 0.01, WRECK)
+		Burning.leave((hull * CFrame.new(0, 1.5, 4)).Position, 6.5, BURNS, true)
+	end)
+end
+
+-- Shot to bits: it settles, fire hisses out of every hatch, and what is inside goes. The turret only jumps and slumps.
+function FATES.Cook(t: Tank)
+	local look, at, yaw, tilt = t.look, t.at, t.yaw, t.tilt
+	local WAIT, JUMP = 1.45, 0.42
+	SoundRecipes.play("TankCook", at.Position)
+	blast(at * V(1.5, 4, 3), 8, false, true)
+	jolt(0.8, at.Position, 150)
+	local list = if math.random() < 0.5 then -1 else 1
+	local function hull(u: number): CFrame
+		local s = math.min(u / 0.5, 1) ^ 2
+		return at * CFrame.new(0, -Rules.HOVER * 0.8 * s, 0) * turn(math.rad(-2 * s + 0.35 * math.sin(u * 47) * u), 0, math.rad(3.5 * list * s + 0.4 * math.sin(u * 39) * u)) -- it shakes, more and more
+	end
+	local jets = {}
+	for i, spot in { V(0, 5.6, 1.8), V(-3.6, 3.2, 5.5), V(3.6, 3.2, 5.5), V(0, 3.4, -4.6) } do -- its hatches
+		local out = Instance.new("Attachment")
+		out.Parent = look.hull.parts[1]
+		out.WorldCFrame = CFrame.new(at * spot) * turn(0, 0, math.rad(-7 * spot.X))
+		local fire, smoke = Burning.emitters(out, 1.5)
+		fire.Speed, fire.SpreadAngle, fire.Lifetime = NumberRange.new(20, 32), Vector2.new(5, 5), NumberRange.new(0.18, 0.42)
+		task.delay(0.22 * i, function()
+			fire.Rate, smoke.Rate = 80, 9
+		end)
+		table.insert(jets, fire)
+		table.insert(jets, smoke)
+	end
+	act(t, WAIT, function(u)
+		local h = hull(u)
+		return h, h * look.turret.at * turn(0, math.rad(yaw), 0), tilt + (-6 - tilt) * math.min(u / 0.6, 1)
+	end, function()
+		local h = hull(WAIT)
+		blast(h * V(0, 4, 0.5), 14, false, true, "Fuel")
+		jolt(1.7, at.Position, 200)
+		for _, e in jets do
+			e.Rate = 0
+		end
+		for _, g in look.plates do -- straight out of its sides
+			throw({ g }, side(h, g, 34), 7, WRECK - 4 + 3 * math.random())
+		end
+		shed(t, 3)
+		act(t, JUMP, function(u)
+			local s = u / JUMP
+			local ring = h * look.turret.at * CFrame.new(1.3 * list * s, 7 * s * (1 - s) - 0.35 * s, 0.5 * s) * turn(math.rad(5 * s), math.rad(yaw + 14 * list * s), math.rad(-15 * list * s))
+			return h, ring, -6 - 6 * s
+		end, function()
+			SoundRecipes.play("TankPlate", h.Position)
+			throw({ look.hull, look.engine, look.turret, look.guns[-1], look.guns[1], look.pods[1], look.pods[2], table.unpack(look.lifts) }, Vector3.zero, 0.01, WRECK)
+			Burning.leave((h * CFrame.new(-2 * list, 3.4, 1)).Position, 7, BURNS, true)
+			pops(h)
+		end)
+	end)
+end
+
 local function finish(t: Tank)
 	t.dead = true
 	SoundRecipes.fade(t.drive, 0.3)
@@ -157,41 +338,14 @@ local function finish(t: Tank)
 	if top and top:IsA("BasePart") then
 		top.CanCollide = false
 	end
-	local look, at = t.look, t.at
 	for _, line in t.lines do
 		line.Enabled = false
 	end
 	t.lamp.Enabled, t.wash.Rate, t.smoke.Rate, t.flame.Rate = false, 0, 0, 0
-	look.model.Parent = Workspace -- the server takes its model away soon
-	SoundRecipes.play("TankLost", at.Position)
-	blast(at * V(0, 3, 2), 12, false, true)
-	jolt(1.4, at.Position, 170)
-	local function side(g: Group, push: number): Vector3
-		local out = at:VectorToWorldSpace(g.at.Position * V(1, 0, 0.3))
-		return (if out.Magnitude > 0.5 then out.Unit else Vector3.xAxis) * push + V(0, 10 + 8 * math.random(), 0)
-	end
-	for _, g in look.plates do
-		throw({ g }, side(g, 20), 5, WRECK - 4 + 3 * math.random())
-	end
-	for i, g in look.lifts do
-		if i % 2 == 1 then
-			throw({ g }, side(g, 14 + 10 * math.random()), 9, WRECK - 6 + 3 * math.random())
-		end
-	end
-	local floor = at.Position - V(0, Rules.HOVER, 0)
-	throw({ look.hull, look.engine, table.unpack(look.lifts) }, Vector3.zero, 0.01, WRECK) -- it drops where it stands
-	Burning.leave(floor + V(0, 3.2, 0), 7, BURNS, true)
-	task.delay(0.35, function() -- and now the ammunition
-		blast(at * V(0, 4.5, 0.5), 16, false, true)
-		jolt(1.8, at.Position, 200)
-		local lean = at:VectorToWorldSpace(V(math.random() - 0.5, 0, 0.6)).Unit
-		throw({ look.turret, look.guns[-1], look.guns[1], look.pods[1], look.pods[2] }, V(0, 56, 0) + lean * 8, 3.2, WRECK - 2)
-		Burning.trail(look.turret.parts[1], 4.5, FLIGHT)
-		for i = 1, 3 do
-			task.delay(0.5 * i + 0.3 * math.random(), blast, at * V(math.random(-4, 4), 3, math.random(-6, 6)), 6, false, true)
-		end
-	end)
-	task.delay(WRECK + 8, look.model.Destroy, look.model)
+	t.look.model.Parent = Workspace -- the server takes its model away soon
+	local go = FATES[t.model:GetAttribute("Fate") :: string] or FATES.Toss
+	go(t)
+	task.delay(WRECK + 8, t.look.model.Destroy, t.look.model)
 end
 
 local function draw(t: Tank, dt: number)
@@ -221,22 +375,10 @@ local function draw(t: Tank, dt: number)
 
 	local look = t.look
 	local ring = hull * look.turret.at * turn(0, math.rad(t.yaw), 0)
-	put(look.hull, hull)
-	put(look.engine, hull)
-	for _, g in look.plates do
-		put(g, hull * g.at)
-	end
-	for _, g in look.lifts do -- they lean the way it goes
-		put(g, hull * g.at * turn(math.rad(math.clamp(t.at:VectorToObjectSpace(t.speed).Z * 1.2, -14, 14)), 0, 0))
-	end
-	put(look.turret, ring)
-	for _, g in look.pods do
-		put(g, ring * g.at)
-	end
-	for side, g in look.guns do
+	for side in look.guns do
 		t.kicks[side] *= math.exp(-5 * dt)
-		put(g, ring * g.at * turn(math.rad(t.tilt), 0, 0) * CFrame.new(0, 0, t.kicks[side] * BACK))
 	end
+	arrange(t, hull, ring, t.tilt, math.clamp(t.at:VectorToObjectSpace(t.speed).Z * 1.2, -14, 14)) -- the pads lean the way it goes
 	t.heart.CFrame = hull * CFrame.new(0, 0.6, 0)
 
 	-- the warning
@@ -336,7 +478,7 @@ ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TankShot").OnClientEvent
 		if gone >= time then
 			loop:Disconnect()
 			shell:Destroy()
-			blast(to, Rules.SPLASH, false, true)
+			blast(to, Rules.SPLASH, false, true, "Ground")
 			return
 		end
 		shell.CFrame = CFrame.new(from:Lerp(to, gone / time))

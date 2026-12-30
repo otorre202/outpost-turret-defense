@@ -36,6 +36,11 @@ local TANK = { place(52, -90), place(46, -45), place(52, 5) }
 local RUN = { place(-60, -70), place(-20, -50), place(20, -30) } -- the golden one
 local TARGETS = { { -12, 25 }, { 0, 0 }, { 12, 25 }, { -14, -25 }, { 14, -25 }, { 0, -60 } } -- x, z: 45 to 130 studs away
 local COVER = { { "Barricade", -20, 30 }, { "Crate", 24, 20 }, { "Wall", -30, -5 }, { "RockA", 30, -30 }, { "Barricade", 18, 0 }, { "RockB", -34, -45 }, { "Upright", 6, -40 } }
+local SHAPES = { { "Fire", V(0, 0, 0) }, { "Ground", V(0, 0, 0) }, { "Fuel", V(0, 0, 0) }, { "Air", V(0, 22, 0) } } -- BlastRules.KINDS, one after the other each time you press
+local shape = SHAPES[#SHAPES]
+local function next()
+	shape = SHAPES[table.find(SHAPES, shape) :: number % #SHAPES + 1]
+end
 local LEFT = 7 -- terminals on your left, the rest on your right
 local ON_KNEES = 12 -- seconds until you are up again
 local AGAIN = 3 -- seconds until a target stands there again
@@ -182,10 +187,12 @@ function TestRange:Start()
 		end },
 		{ "Clear", "START OVER", cyan, reset },
 		{ "Blow up", "FIRE BLAST", orange, function()
-			Net.fireAll("Blast", BLASTS, true)
+			next()
+			Net.fireAll("Blast", BLASTS + shape[2], true, shape[1])
 		end },
 		{ "Blow up", "PLASMA BLAST", cyan, function()
-			Net.fireAll("Blast", BLASTS)
+			next()
+			Net.fireAll("Blast", BLASTS + shape[2], false, shape[1])
 		end },
 		{ "Pick", "POWER-UP", orange, function(player: Player)
 			Perks.offer(player, 0)

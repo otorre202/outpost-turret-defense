@@ -41,6 +41,11 @@ function TankRules.health(threat: number, coop: number): number
 	return (1000 + 40 * (threat - TankRules.FROM)) * coop
 end
 
+-- How it goes (owner, 2026-12-25): something big stops it dead and throws its turret, or digs its nose in if it was moving; bolts and grenades cook it off.
+function TankRules.fate(damage: number, speed: number): string
+	return if damage < TankRules.ROCKET * 0.4 then "Cook" elseif math.abs(speed) > 3 then "Nose" else "Toss"
+end
+
 function TankRules.most(threat: number): number
 	return if threat >= 7 then 2 elseif threat >= TankRules.FROM then 1 else 0
 end

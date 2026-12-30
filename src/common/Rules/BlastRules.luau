@@ -47,4 +47,14 @@ function BlastRules.lift(width: number): number
 	return (1 - BlastRules.START) * width / 2 / BlastRules.RUSH
 end
 
+-- Visual diameter only. The authoritative splash radius is unchanged.
+function BlastRules.coreScale(hot: boolean, veil: number): number
+	return (if hot then 1.92 else 1.22) * (1 - 0.22 * veil)
+end
+
+-- A plasma discharge loses its light before the vapour clears.
+function BlastRules.pulse(t: number): number
+	return math.clamp(1 - t / 0.36, 0, 1) ^ 3
+end
+
 return BlastRules

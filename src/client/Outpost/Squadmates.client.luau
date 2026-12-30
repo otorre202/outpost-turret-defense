@@ -88,15 +88,17 @@ local function reload(player: Player, m: Mate)
 		return
 	end
 	local id = player:GetAttribute("Gun") :: string?
-	local pace = GunRules.of(player, if id and Arsenal.GUNS[id] then id else Arsenal.START.Primary, "Reload") / GunReload.REF_DURATION
+	local gun = if id and Arsenal.GUNS[id] then id else Arsenal.START.Primary
+	local pace = GunRules.of(player, gun, "Reload") / GunReload.REF_DURATION
 	m.load = task.spawn(function()
-		local t = 0
+		local started = time()
 		for _, marker in GunReload.MARKERS do
-			task.wait((marker.t - t) * pace)
-			t = marker.t
+			local waitFor = marker.t * pace - (time() - started)
+			if waitFor > 0 then task.wait(waitFor) end
 			local root = rootOf(player)
-			if GunReload.MARKER_SOUNDS[marker.name] and near(root) then
-				SoundRecipes.play(marker.name, root, LOUD)
+			local cue = GunReload.cue(marker.name, gun)
+			if cue and near(root) then
+				SoundRecipes.reload(cue, gun, root, LOUD)
 			end
 		end
 	end)

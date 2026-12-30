@@ -4,6 +4,13 @@ return function(Shared: any)
 	local S = require(Shared.Rules.SpreadRules) :: any
 	local M = require(Shared.Rules.GunMotion) :: any
 	return {
+		["each plasma weapon has its own firing voice"] = function(t)
+			local seen = {}
+			for id, gun in A.GUNS do
+				t.ok(gun.shot ~= "" and not seen[gun.shot], id)
+				seen[gun.shot] = true
+			end
+		end,
 		["you start with free guns, each in its own slot"] = function(t)
 			for slot, id in A.START do
 				t.eq(A.GUNS[id].slot, slot)

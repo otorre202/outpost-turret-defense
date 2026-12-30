@@ -367,7 +367,8 @@ player:GetAttributeChangedSignal("Reloading"):Connect(function()
 end)
 
 local function onMarker(name: string)
-	if GunReload.MARKER_SOUNDS[name] then SoundRecipes.play(name) end
+	local cue = GunReload.cue(name, gunId)
+	if cue then SoundRecipes.reload(cue, gunId) end
 	if name == "Ready" then
 		-- the new drum is locked: server refills and re-enables firing
 		ReloadGun:FireServer("Commit")

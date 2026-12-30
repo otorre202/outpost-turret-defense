@@ -305,7 +305,7 @@ Net.listen("GrenadeThrown", function(who: any, kind: any, from: any, speed: any,
 			if kind == "Emp" then
 				Emp.burst(at, reach)
 			else
-				blast(at, reach)
+				blast(at, reach, false, false, kind == "Plasma")
 			end
 			return
 		end

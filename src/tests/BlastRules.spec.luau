@@ -2,6 +2,13 @@
 return function(Shared: any)
 	local Rules = require(Shared.Rules.BlastRules) :: any
 	return {
+		["nearby fire has a smaller core and plasma light decays faster"] = function(t)
+			t.ok(Rules.coreScale(true, 1) < Rules.coreScale(true, 0))
+			t.ok(Rules.coreScale(false, 0) < Rules.coreScale(true, 0))
+			t.eq(Rules.pulse(0), 1)
+			t.ok(Rules.pulse(0.12) < 0.4)
+			t.eq(Rules.pulse(0.4), 0)
+		end,
 		["a blast is nearly full size within 8 frames, and never shrinks"] = function(t)
 			t.eq(Rules.size(0), Rules.START)
 			t.ok(Rules.size(8 / 60) > 0.85, tostring(Rules.size(8 / 60)))

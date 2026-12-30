@@ -104,8 +104,7 @@ function Legs.pose(b: Body, dt: number, landed: (Vector3, number) -> ())
 
 	-- the hips
 	b.turn += (MoveRules.legs(root.CFrame:VectorToObjectSpace(b.speed)) - b.turn) * (1 - math.exp(-9 * dt))
-	b.dipping += (-260 * b.dip - 24 * b.dipping) * dt
-	b.dip += b.dipping * dt
+	b.dip, b.dipping = Rules.dip(b.dip, b.dipping, dt)
 	local amount = math.clamp(pace / 10, 0, 1)
 	local swing = math.sin(2 * math.pi * (b.phase + 0.5 * down)) * amount
 	local own = root.CFrame:VectorToObjectSpace(b.speed) / size

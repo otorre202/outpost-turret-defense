@@ -100,6 +100,17 @@ function SliceFx.stump(cap: BasePart, out: Vector3, big: number, lit: boolean): 
 	return sparks(a, 17, Vector2.new(55, 55), 0.55)
 end
 
+-- What still smoulders inside one that fell in one piece.
+function SliceFx.wisp(chest: BasePart)
+	local smoke = Sheets.emitter(chest, Sheets.SMOKE, {
+		Lifetime = NumberRange.new(1.2, 2.2), Speed = NumberRange.new(0.4, 1.4), SpreadAngle = Vector2.new(25, 25), Acceleration = V(0.8, 2.8, 0.3), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-30, 30),
+		Size = curve({ 0, 0.4, 1, 2 }), Color = ColorSequence.new(Sheets.SOOT), LightInfluence = 0.8, Transparency = curve({ 0, 1, 0.15, 0.6, 1, 1 }), Rate = some(5),
+	})
+	task.delay(2.8, function()
+		smoke.Rate = 0
+	end)
+end
+
 function SliceFx.spit(from: ParticleEmitter)
 	from:Emit(some(5 + math.random(5)))
 	if math.random() < 0.5 then

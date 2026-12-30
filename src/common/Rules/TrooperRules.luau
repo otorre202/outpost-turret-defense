@@ -112,4 +112,10 @@ function TrooperRules.passes(a: Vector3, b: Vector3, p: Vector3, radius: number)
 	return (a + ab * along - p).Magnitude <= radius
 end
 
+-- How one goes down, but for the sword, which leaves its own marks (server/Sword). zone: what the last shot hit; a turret leaves the one
+-- from before. blown: a blast was the end of it. The server and every client ask this, from attributes that are there before it dies.
+function TrooperRules.fate(zone: any, turret: boolean, blown: boolean, jet: boolean): "Apart" | "Head" | "Down"
+	return if blown or jet then "Apart" elseif zone == "head" and not turret then "Head" else "Down"
+end
+
 return table.freeze(TrooperRules)

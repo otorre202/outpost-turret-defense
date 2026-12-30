@@ -13,7 +13,7 @@ local SliceFx = require(script.Parent:WaitForChild("SliceFx"))
 
 local Scrap = {}
 local LIFE, SINK = 9, 1.4 -- seconds it lies there, and sinks
-local MOST = 72 -- lumps at once: four or five troopers; the oldest goes first. A phone has half
+local MOST = 96 -- lumps at once: eight troopers; the oldest goes first. A phone has half
 local FALLS = 105 -- studs a second, each second: with all of Workspace.Gravity you don't see it come apart
 local DENSE = PhysicalProperties.new(1.2, 0.75, 0.12)
 local TWITCH = 1.7 -- seconds in which a limb may still jerk
@@ -87,7 +87,8 @@ function Scrap.make(frame: CFrame, plates: { Plate }): Lump
 	return lump
 end
 
-function Scrap.link(one: Lump, two: Lump, at: Vector3, stiff: number)
+-- lasts: seconds until its motors have given out.
+function Scrap.link(one: Lump, two: Lump, at: Vector3, stiff: number, lasts: number?)
 	local way = two.root.Position - at
 	way = if way.Magnitude > 0.05 then way.Unit else Vector3.yAxis
 	local pose = CFrame.fromMatrix(at, way, way:Cross(if math.abs(way.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis).Unit)
@@ -96,7 +97,7 @@ function Scrap.link(one: Lump, two: Lump, at: Vector3, stiff: number)
 	a.Parent, b.Parent = one.root, two.root
 	joint.Attachment0, joint.Attachment1, joint.LimitsEnabled, joint.UpperAngle, joint.TwistLimitsEnabled, joint.TwistLowerAngle, joint.TwistUpperAngle = a, b, true, 62, true, -35, 35
 	joint.MaxFrictionTorque, joint.Parent = stiff, a
-	TweenService:Create(joint, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { MaxFrictionTorque = 4 }):Play() -- its motors give out
+	TweenService:Create(joint, TweenInfo.new(lasts or 0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { MaxFrictionTorque = 4 }):Play() -- its motors give out
 	local link: Link = { joint = joint, a = a, b = b, one = one, two = two }
 	table.insert(one.links, link)
 	table.insert(two.links, link)

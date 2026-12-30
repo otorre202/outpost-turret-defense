@@ -1,11 +1,13 @@
 --!strict
 -- Enemy troopers as you see them: rifle at the shoulder and tilted at their target, feet that stay where they stand (Legs), the red line before a burst, the flash,
 -- and the sparks when one comes apart. The server owns them (RobotSpawner); joint Transforms don't replicate, so each client poses them.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
 local Posing = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Posing"))
+local TrooperRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("TrooperRules"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local Muzzle = require(script.Parent:WaitForChild("Muzzle"))
 local Legs = require(script.Parent:WaitForChild("Legs"))
@@ -117,9 +119,9 @@ local function comeApart(t: Trooper)
 		JetPose.stop(t.jet)
 	end
 	local chest = t.robot:FindFirstChild("UpperTorso") or t.root
-	SoundRecipes.play("TrooperDies", chest)
 	local on, way = t.robot:GetAttribute("CutOn"), t.robot:GetAttribute("CutWay")
 	if typeof(on) == "Vector3" and typeof(way) == "Vector3" then
+		SoundRecipes.play("TrooperDies", chest)
 		SoundRecipes.play("SlashCuts", chest)
 		jolt(0.16, on, 40)
 		local camera = Workspace.CurrentCamera
@@ -128,6 +130,20 @@ local function comeApart(t: Trooper)
 		task.spawn(Slicer.cut, t.robot, on, way, if typeof(more) == "Vector3" then more else nil, if push.Magnitude > 0.1 then push.Unit else Vector3.zAxis)
 		return -- its sparks, oil and smoke come from where it was cut (SliceFx)
 	end
+	local fate = TrooperRules.fate(t.humanoid:GetAttribute("Zone"), t.humanoid:GetAttribute("ByTurret") == true, t.robot:GetAttribute("Blown") == true, t.jet ~= nil or t.robot:GetAttribute("Jet") ~= nil)
+	if fate ~= "Apart" then
+		local id = t.humanoid:GetAttribute("LastHitBy")
+		local by = if typeof(id) == "number" then Players:GetPlayerByUserId(id) else nil
+		local from = if by and by.Character then by.Character:GetPivot().Position else t.root.Position + t.root.CFrame.LookVector
+		local push = (t.root.Position - from) * Vector3.new(1, 0, 1)
+		SoundRecipes.play("TrooperFalls", chest)
+		if fate == "Head" then
+			SoundRecipes.play("TrooperReel", chest)
+		end
+		task.spawn(Slicer.fall, t.robot, if push.Magnitude > 0.1 then push.Unit else -t.root.CFrame.LookVector, fate == "Head")
+		return
+	end
+	SoundRecipes.play("TrooperDies", chest)
 	for _, name in { "UpperTorso", "Head", "RightUpperArm", "LeftUpperArm", "RightUpperLeg", "LeftUpperLeg" } do -- the torn ends
 		local part = t.robot:FindFirstChild(name)
 		if part then

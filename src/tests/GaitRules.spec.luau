@@ -20,6 +20,18 @@ return function(Shared: any)
 			t.eq(Rules.foot(0, false, down), true)
 			t.eq(Rules.foot(0.5, true, down), true)
 		end,
+		["the give in its knees dies out at any frame rate"] = function(t)
+			for _, dt in { 1 / 120, 1 / 60, 1 / 12, 0.5 } do
+				local dip, speed = 0, 2.2 -- a hard step
+				local most = 0
+				for _ = 1, math.ceil(2 / dt) do
+					dip, speed = Rules.dip(dip, speed, dt)
+					most = math.max(most, math.abs(dip))
+				end
+				t.ok(most < 0.12, "never deep: " .. most)
+				t.ok(math.abs(dip) < 0.01, "it is over: " .. dip)
+			end
+		end,
 		["a knee can always be placed"] = function(t)
 			for _, far in { 0, 0.5, 1.6, 9 } do
 				local along, off, d = Rules.knee(0.85, 0.8, far)

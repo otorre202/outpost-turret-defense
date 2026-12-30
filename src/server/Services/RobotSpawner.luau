@@ -189,12 +189,17 @@ function RobotSpawner.stun(at: Vector3, radius: number, seconds: number, elite: 
 	end
 end
 
+local function fateOf(robot: Model): string
+	local humanoid = robot:FindFirstChildOfClass("Humanoid")
+	return TrooperRules.fate(humanoid and humanoid:GetAttribute("Zone"), humanoid ~= nil and humanoid:GetAttribute("ByTurret") == true, robot:GetAttribute("Blown") == true, robot:GetAttribute("Jet") ~= nil)
+end
+
 -- away: the way the shot that finished it was going.
 local function breakUp(robot: Model, away: Vector3)
-	if robot:GetAttribute("CutOn") then -- a sword went through it: every client cuts its own (Outpost/Slicer), this one only holds still
+	if robot:GetAttribute("CutOn") or fateOf(robot) ~= "Apart" then -- every client cuts its own or lets it fall (Outpost/Slicer); this one only holds still
 		for _, part in robot:GetDescendants() do
 			if part:IsA("BasePart") then
-				part.CanCollide = false
+				part.CanCollide, part.CanQuery = false, false -- nobody sees it: shots go through
 				part.Anchored = true
 			end
 		end
@@ -617,8 +622,13 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 		if generation == run then
 			hooks.onDied(lastGunner or shooterOf(humanoid), elite, robot)
 		end
-		Takes.play(RobotSounds.BURST, { at = root or robot, volume = 0.4, pitch = 0.95, spread = 0.08, every = 0.05 })
-		Takes.play(RobotSounds.TORN, { at = root or robot, volume = 0.13, pitch = 0.85, spread = 0.1, every = 0.05 })
+		local fate = fateOf(robot)
+		if fate == "Apart" or robot:GetAttribute("CutOn") then
+			Takes.play(RobotSounds.BURST, { at = root or robot, volume = 0.4, pitch = 0.95, spread = 0.08, every = 0.05 })
+		end
+		if fate ~= "Down" or robot:GetAttribute("CutOn") then
+			Takes.play(RobotSounds.TORN, { at = root or robot, volume = 0.13, pitch = 0.85, spread = 0.1, every = 0.05 })
+		end
 		if root then
 			local from = lastGunner and lastGunner.Character and lastGunner.Character:GetPivot().Position
 			local away = if from then (root.Position - from) * Vector3.new(1, 0, 1) else Vector3.zero
@@ -757,7 +767,11 @@ function RobotSpawner.blast(by: Player, at: Vector3, damage: number, radius: num
 			target:SetAttribute("LastHitBy", by.UserId)
 			target:SetAttribute("ByTurret", quiet)
 			target:SetAttribute("Zone", nil)
+			robot:SetAttribute("Blown", if share >= target.Health then true else nil)
 			target:TakeDamage(share)
+			if target.Health > 0 then
+				robot:SetAttribute("Blown", nil)
+			end
 		end
 	end
 end

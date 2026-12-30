@@ -40,4 +40,11 @@ function GaitRules.knee(a: number, b: number, far: number): (number, number, num
 	return along, math.sqrt(math.max(0, a * a - along * along)), d
 end
 
+-- How far it gives at the hips after a step comes down, and how fast. Worked out from where the spring ends up, not from where it was:
+-- that way it can't build up when frames are slow (below 16 a second it threw the body off the map, 2026-12-29).
+function GaitRules.dip(dip: number, speed: number, dt: number): (number, number)
+	speed = (speed - 260 * dip * dt) / (1 + 24 * dt + 260 * dt * dt)
+	return dip + speed * dt, speed
+end
+
 return table.freeze(GaitRules)

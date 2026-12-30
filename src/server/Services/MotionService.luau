@@ -12,7 +12,7 @@ function MotionService:Start()
 	local found, AvatarAbilities = pcall(function()
 		return (require :: any)("@rbx/AvatarAbilities") -- a Studio beta: missing where it isn't out yet
 	end)
-	if not found then
+	if not found or not AvatarAbilities.waitForAbilityManager then -- newer ones don't have it, nor any of these abilities (seen 2026-12-29)
 		return
 	end
 	local function onCharacter(character: Model)

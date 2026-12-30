@@ -236,6 +236,7 @@ local RECIPES: { [string]: { Layer } } = {
 	},
 	KnifeOut = { { id = 9117889191, volume = 0.8, pitch = 1.7 }, { id = 9120730275, volume = 0.6, pitch = 1.9, delay = 0.08 } }, -- out of its sheath, and in on him
 	KnifeStab = { { id = 9114776906, volume = 0.9, pitch = 1.5 }, { id = 9113469641, volume = 1.1, pitch = 1.1 }, { id = 9119992534, volume = 0.5, pitch = 1.4, delay = 0.03 } }, -- through the plate, into the wiring
+	TrooperFalls = { { id = 9117870863, volume = 0.8, pitch = 1.15 }, { id = "MotorDies", volume = 0.6, pitch = 0.9, delay = 0.05 } }, -- Power Down 4, and its motors run out; the ground is SliceFx.land's
 	TrooperReel = { { id = 9114776906, volume = 0.7, pitch = 1.25 }, { id = 9119992534, volume = 0.35, pitch = 1.7 } }, -- a knock on the plates, and a spark
 	ObjectiveNew = { { id = 9117889191, volume = 0.9, pitch = 1.25 }, { id = 9114344096, volume = 0.8, pitch = 2, delay = 0.08 } },
 	ObjectiveDone = { { id = 9114344096, volume = 1.1, pitch = 1.6 }, { id = 9114344096, volume = 1, pitch = 2.4, delay = 0.16 } },

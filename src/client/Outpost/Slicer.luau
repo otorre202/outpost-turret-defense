@@ -304,25 +304,16 @@ local function plain(p: BasePart): BasePart
 	return copy
 end
 
--- on, normal: the first cut; normal2: a second one through the same place. Returns false when there is nothing to cut.
-function Slicer.cut(robot: Model, on: Vector3, normal: Vector3, normal2: Vector3?, push: Vector3): boolean
-	spent = os.clock()
-	SliceFx.cut(on, normal, push, 1)
-	Scrap.stepAside()
+type Groups = { [string]: { frame: CFrame, plates: { Scrap.Plate } } }
+-- Copies of all its plates, by the limb they are on. gone: the ones they were copied from. joined: limbs that count as part of another.
+local function gather(robot: Model, joined: { [string]: string }?): ({ [string]: BasePart }, Groups, { BasePart })
 	local limbs: { [string]: BasePart } = {}
 	for _, p in robot:GetChildren() do
 		if p:IsA("BasePart") and p:FindFirstChildOfClass("Motor6D") then
 			limbs[p.Name] = p
 		end
 	end
-	local planes = { normal }
-	if normal2 then
-		planes[2] = normal2
-	end
-	local function sideOf(at: Vector3): number
-		return (if (at - on):Dot(normal) >= 0 then 1 else 0) + (if normal2 and (at - on):Dot(normal2) >= 0 then 2 else 0)
-	end
-	local groups: { [string]: { frame: CFrame, plates: { Scrap.Plate } } } = {}
+	local groups: Groups = {}
 	local gone: { BasePart } = {}
 	for _, p in robot:GetDescendants() do
 		if not p:IsA("BasePart") or p.Transparency >= 1 then
@@ -333,10 +324,27 @@ function Slicer.cut(robot: Model, on: Vector3, normal: Vector3, normal2: Vector3
 		if not limbs[limb] then
 			limb = if p.Name:find("Jet") then "UpperTorso" else "Weapon" -- the pack; the gun or the sword drops out of its hand
 		end
+		limb = joined and joined[limb] or limb
 		local g = groups[limb] or { frame = (limbs[limb] or p).CFrame, plates = {} }
 		groups[limb] = g
 		local shape = if p:IsA("MeshPart") then shapes[p.MeshId] or nil else nil
 		table.insert(g.plates, { part = plain(p), rel = g.frame:ToObjectSpace(p.CFrame), shape = shape, at = if shape then shape.at else nil, scale = if shape then p.Size / shape.size else Vector3.one, hub = Vector3.zero })
+	end
+	return limbs, groups, gone
+end
+
+-- on, normal: the first cut; normal2: a second one through the same place. Returns false when there is nothing to cut.
+function Slicer.cut(robot: Model, on: Vector3, normal: Vector3, normal2: Vector3?, push: Vector3): boolean
+	spent = os.clock()
+	SliceFx.cut(on, normal, push, 1)
+	Scrap.stepAside()
+	local limbs, groups, gone = gather(robot)
+	local planes = { normal }
+	if normal2 then
+		planes[2] = normal2
+	end
+	local function sideOf(at: Vector3): number
+		return (if (at - on):Dot(normal) >= 0 then 1 else 0) + (if normal2 and (at - on):Dot(normal2) >= 0 then 2 else 0)
 	end
 	if not gone[1] then
 		return false
@@ -448,11 +456,121 @@ function Slicer.cut(robot: Model, on: Vector3, normal: Vector3, normal2: Vector3
 	return true
 end
 
--- ===== what lies there, once more
 local function wild(): Vector3
 	return V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5)
 end
 
+-- ===== it goes down in one piece, or without its head (TrooperRules.fate)
+local JOINED = { LeftHand = "LeftLowerArm", RightHand = "RightLowerArm", LeftFoot = "LeftLowerLeg", RightFoot = "RightLowerLeg" } -- fewer lumps, and nobody sees it
+local HOLDS = 5000 -- enough for its joints to carry it, until they give way:
+local BLIND = { LeftKnee = 0.3, RightKnee = 0.36 } -- without a head: down on its knees first, and then over
+local GIVES = { LeftKnee = 0.5, RightKnee = 0.6, LeftHip = 0.85, RightHip = 0.9, LeftShoulder = 0.7, RightShoulder = 0.6, LeftElbow = 0.7, RightElbow = 0.6 } -- seconds; the back and the neck last
+local TOPPLES = 5 -- how fast a lean grows into a fall, 1/s: the root of Scrap.FALLS over its height
+local FLICKER = { 0.05, 0.09, 0.14, 0.24, 0.29 } -- seconds: its eyes go out, and on, and out
+local STAYS = 4 -- seconds it lies there
+
+-- The end of a neck, red hot. up: it looks up, from the chest; or down, from the head.
+local function stub(at: CFrame, frame: CFrame, size: number, up: boolean): Face
+	local part = Instance.new("Part")
+	part.Name, part.Shape, part.Size, part.Material, part.Color, part.CastShadow = "Neck", Enum.PartType.Cylinder, V(0.16, 0.62, 0.62) * size, Enum.Material.Neon, HOT, false
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+	part.CFrame = at * CFrame.Angles(0, 0, math.pi / 2)
+	return { plate = { part = part, rel = frame:ToObjectSpace(part.CFrame), scale = Vector3.one, hub = Vector3.zero, cap = true }, out = at.UpVector * (if up then 1 else -1), side = if up then 0 else 1 }
+end
+
+-- push: the way the shot went. headless: that shot took its head.
+function Slicer.fall(robot: Model, push: Vector3, headless: boolean)
+	Scrap.stepAside()
+	local lit = {}
+	for _, p in robot:GetDescendants() do
+		if p:IsA("BasePart") and p.Material == Enum.Material.Neon and p.Transparency < 1 then
+			lit[p.Name] = p.Color
+		end
+	end
+	local limbs, groups, gone = gather(robot, JOINED)
+	if not gone[1] or not groups.UpperTorso then
+		return
+	end
+	local size = robot:GetScale()
+	local faces: { Face } = {}
+	local neck = limbs.Head and limbs.Head:FindFirstChild("Neck")
+	if headless and groups.Head and neck and neck:IsA("Motor6D") and neck.Part0 then
+		local at = neck.Part0.CFrame * neck.C0
+		faces = { stub(at, groups.UpperTorso.frame, size, true), stub(at, groups.Head.frame, size, false) }
+		table.insert(groups.UpperTorso.plates, faces[1].plate)
+		table.insert(groups.Head.plates, faces[2].plate)
+	end
+	for _, p in gone do
+		p.LocalTransparencyModifier = 1
+		p.Transparency = 1
+	end
+	local lumps: { [string]: Scrap.Lump } = {}
+	local lumpOf: { [Scrap.Plate]: Scrap.Lump } = {}
+	local glows: { BasePart } = {}
+	for limb, g in groups do
+		local lump = Scrap.make(g.frame, g.plates)
+		lump.twitch = if limb == "UpperTorso" and headless then 0.5 else 0
+		lumps[limb] = lump
+		for _, plate in g.plates do
+			lumpOf[plate] = lump
+			if lit[plate.part.Name] then
+				table.insert(glows, plate.part)
+			end
+		end
+	end
+	for _, j in JOINTS do
+		local limb, one, two = limbs[j[1]], lumps[j[2]], lumps[j[1]]
+		local joint = limb and limb:FindFirstChild(j[3])
+		if one and two and joint and joint:IsA("Motor6D") and joint.Part0 and not (faces[1] and j[1] == "Head") then
+			Scrap.link(one, two, (joint.Part0.CFrame * joint.C0).Position, HOLDS * size ^ 4, if headless then BLIND[j[3]] or 1.7 else GIVES[j[3]] or 1.3)
+		end
+	end
+	burn(faces, CFrame.identity, lumpOf)
+	task.spawn(function()
+		local began = os.clock()
+		for i = 0, #FLICKER do
+			while i > 0 and os.clock() - began < FLICKER[i] do
+				RunService.PreRender:Wait()
+			end
+			for _, part in glows do
+				local on = i % 2 == 0 and i < #FLICKER
+				part.Material, part.Color = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic, if on then lit[part.Name] else COLD
+			end
+		end
+	end)
+	local over = Vector3.yAxis:Cross(push) -- it tips over the way the shot went; without its head towards the shot
+	local middle, weight, feet, legs = Vector3.zero, 0, Vector3.zero, 0
+	for limb, lump in lumps do
+		if limb ~= "Weapon" and not (limb == "Head" and headless) then
+			local mass = lump.root:GetMass()
+			middle, weight = middle + lump.root.Position * mass, weight + mass
+			if limb:find("LowerLeg") then
+				feet, legs = feet + lump.root.Position, legs + 1
+			end
+		end
+	end
+	middle /= weight
+	feet = if legs > 0 then feet / legs - V(0, 0.8 * size, 0) else middle - V(0, 2.5 * size, 0)
+	local lean = (middle - feet):Dot(push) / math.max(1, middle.Y - feet.Y) -- its pose already leans (aiming: back): that would decide which way it falls
+	local tip = over * ((if headless then -0.7 else 0.65) - math.clamp(lean, -0.4, 0.4) * TOPPLES)
+	for limb, lump in lumps do
+		if limb == "Head" and headless then
+			Scrap.free(lump, push * 7 + V(0, 17, 0) + wild() * 5, over * 9 + wild() * 14)
+		elseif limb == "Weapon" then
+			Scrap.free(lump, push * 2 + wild() * 3, wild() * 5)
+		else
+			local jerk = if not headless and (limb == "UpperTorso" or limb == "Head") then push * 4 else Vector3.zero
+			Scrap.free(lump, tip:Cross(lump.root.Position - feet) + jerk, tip)
+		end
+	end
+	local life = STAYS + math.random()
+	for _, lump in lumps do
+		lump.life = life -- down into the ground together
+	end
+	SliceFx.wisp(lumps.UpperTorso.root)
+end
+
+-- ===== what lies there, once more
 local function again(lump: Scrap.Lump, normal: Vector3, push: Vector3)
 	lump.busy = true
 	local frame, big = lump.root.CFrame, lump.root.Size.Magnitude

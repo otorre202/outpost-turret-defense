@@ -71,7 +71,7 @@ return function(Shared: any)
 				t.ok(at.LookVector.Z > 0.999 and at.UpVector.Y > 0.999)
 			end
 			t.near(R.ramp(0), R.SHUT)
-			t.near(R.ramp(R.LANDED + 2), R.OPEN)
+			t.near(R.ramp(R.LANDED), R.OPEN)
 			t.near(R.ramp(R.LEAVES), R.SHUT)
 			-- the end of a ramp, 5 studs out, comes down to the ground
 			local tip = R.HOVER + R.HINGE.Y - 5 * math.sin(math.rad(R.OPEN))
@@ -80,8 +80,20 @@ return function(Shared: any)
 		["the whole squad is off before it leaves, two at a time"] = function(t)
 			for i = 1, 12 do
 				local at, side = R.leaves(i)
-				t.ok(at > R.LANDED + 1 and at < R.LEAVES - 3)
+				t.ok(at > R.LANDED + 0.5 and at < R.LEAVES - 3)
 				t.eq(side, if i % 2 == 1 then 1 else -1)
+			end
+		end,
+		["they stand in its bay as it comes down, each in a place of his own by his door"] = function(t)
+			for squad = 1, 12 do
+				for i = 1, squad do
+					local at, _, side = R.bunk(i, squad), R.leaves(i)
+					t.eq(math.sign(at.X), side)
+					t.ok(math.abs(at.X) < 5.5 and math.abs(at.Z) < 3 and math.abs(at.Y - R.FLOOR) < 0.01, `{i} of {squad}: {at}`)
+					for j = 1, i - 1 do
+						t.ok((R.bunk(j, squad) - at).Magnitude > 2, `{i} stands in {j}`)
+					end
+				end
 			end
 		end,
 		["a ship brings what the director wants, never more than there is room for"] = function(t)

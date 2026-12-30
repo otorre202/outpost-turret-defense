@@ -35,6 +35,7 @@ for i, name in {
 } do
 	SIGNS[name] = { (i - 1) % 8 * 128, (i - 1) // 8 * 128, 128, 128 }
 end
+SIGNS.SWORD, SIGNS.glowSWORD = SIGNS.Knife, SIGNS.glowKnife -- shortcut: the knife stands in, until the sword has a drawing of its own on the sheet
 HudIcons.SIGNS = SIGNS
 
 function HudIcons.show(label: ImageLabel, name: string)
@@ -50,7 +51,7 @@ end
 function HudIcons.light(label: ImageLabel, name: string, strength: number)
 	local wide, room = label.ImageRectSize, math.floor(label.ImageRectSize.X / 8)
 	local glow = Instance.new("ImageLabel")
-	glow.Name, glow.BackgroundTransparency, glow.ZIndex = "Glow", 1, -1
+	glow.Name, glow.BackgroundTransparency, glow.ZIndex, glow.ScaleType = "Glow", 1, -1, Enum.ScaleType.Fit
 	glow.AnchorPoint, glow.Position = Vector2.one / 2, UDim2.fromScale(0.5, 0.5)
 	glow.Size = UDim2.fromScale(1 + 2 * room / wide.X, 1 + 2 * room / wide.Y)
 	HudIcons.show(glow, "glow" .. name)
@@ -65,7 +66,7 @@ end
 
 function HudIcons.new(name: string, parent: Instance, color: Color3, clear: number): ImageLabel
 	local l = Instance.new("ImageLabel")
-	l.Name, l.BackgroundTransparency, l.ImageColor3, l.ImageTransparency = name, 1, color, clear
+	l.Name, l.BackgroundTransparency, l.ImageColor3, l.ImageTransparency, l.ScaleType = name, 1, color, clear, Enum.ScaleType.Fit -- a square one in a gun's wide place
 	HudIcons.show(l, name)
 	l.Parent = parent
 	return l

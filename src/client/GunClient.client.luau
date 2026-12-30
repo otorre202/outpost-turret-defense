@@ -11,7 +11,7 @@
 --  * Humanoid.CameraOffset pushes the eye forward of the shoulders.
 --  * Fire: muzzle flash/sparks/light and the gun's own motion locally; the server ammo, cooldown, spread, projectile and
 --    damage. The crosshair opens by the same rule the server rolls the shot with (SpreadRules).
---  * Right mouse aims; 1, 2 and 3 take the gun, the pistol and the launcher.
+--  * Right mouse aims; 1, 2 and 3 take the gun, the pistol and the launcher. One of the first two can be the sword: the trigger swings it (Outpost/Blade).
 --  * The local attribute Throwing: a grenade is in your left hand (Outpost/Grenades), so the gun waits beside it. Knifing (the server's):
 --    the camera is Outpost/Takedown's.
 local Players = game:GetService("Players")
@@ -22,6 +22,7 @@ local RS = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local GuiService = game:GetService("GuiService")
 
+local TweenService = game:GetService("TweenService")
 local player = Players.LocalPlayer
 local GunRig = require(RS:WaitForChild("GunRig"))
 local GunReload = require(RS:WaitForChild("GunReload"))
@@ -29,6 +30,8 @@ local GunView = require(RS:WaitForChild("Shared"):WaitForChild("GunView"))
 local KitView = require(RS.Shared:WaitForChild("KitView"))
 local Looks = require(RS.Shared:WaitForChild("Looks"))
 local UnlockRules = require(RS.Shared:WaitForChild("Rules"):WaitForChild("UnlockRules"))
+local ArmorRules, SuitKit = require(RS.Shared.Rules:WaitForChild("ArmorRules")), require(RS.Shared:WaitForChild("SuitKit"))
+local MoveInput = require(script.Parent:WaitForChild("Outpost"):WaitForChild("MoveInput"))
 local Net = require(RS.Shared:WaitForChild("Net"))
 local Fonts = require(RS.Shared:WaitForChild("Config"):WaitForChild("Fonts"))
 local Arsenal = require(RS.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
@@ -41,6 +44,7 @@ local Shots = require(RS.Shared:WaitForChild("Shots"))
 local SoundRecipes = require(script.Parent:WaitForChild("Outpost"):WaitForChild("SoundRecipes"))
 local GunSound = require(script.Parent.Outpost:WaitForChild("GunSound"))
 local Muzzle = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Muzzle"))
+local Blade = require(script.Parent.Outpost:WaitForChild("Blade"))
 local AmmoPanel = require(script.Parent:WaitForChild("Outpost"):WaitForChild("AmmoPanel"))
 local UIHelpers = require(RS:WaitForChild("UIHelpers"))
 local Remotes = RS:WaitForChild("Remotes")
@@ -60,7 +64,7 @@ local CABIN_DIM = 0.38 -- how much darker the gun's lights are on the ship
 local DRAW = 0.38 -- seconds for the next gun to come up
 -- running: the gun comes down across the chest. sliding: canted in, one-handed look
 local RUN_POSE = CFrame.new(-0.1, -0.16, 0.06) * CFrame.Angles(math.rad(-16), math.rad(34), math.rad(12))
-local SLIDE_POSE = CFrame.new(-0.05, -0.02, 0.03) * CFrame.Angles(math.rad(2), 0, math.rad(17))
+local DASH_POSE = CFrame.new(-0.05, -0.02, 0.03) * CFrame.Angles(math.rad(2), 0, math.rad(17))
 local THROW_POSE = CFrame.new(0.13, -0.17, 0.05) * CFrame.Angles(math.rad(-14), math.rad(-9), math.rad(-15)) -- one-handed, out of the way
 local UP_ENOUGH = 0.3 -- how far down the gun may still be when it fires
 -- ===== per-equip state =====
@@ -259,6 +263,9 @@ if UserInputService.TouchEnabled then
 		b.Parent = gunGui
 		return b
 	end
+	local function glyphOf(b: TextButton): ImageLabel
+		return b:FindFirstChildWhichIsA("ImageLabel") :: ImageLabel
+	end
 	local fb = thumbButton("FireButton", "crosshairs", HEAT)
 	local ThumbTurn = require(script.Parent.Outpost:WaitForChild("ThumbTurn"))
 	local finger: InputObject? = nil -- the one on the trigger; it aims too
@@ -273,13 +280,19 @@ if UserInputService.TouchEnabled then
 	rb.Size = UDim2.fromOffset(56, 56)
 	rb.Activated:Connect(doReload)
 	reloadButton = rb
-	local lb = thumbButton("LowButton", "person-crouching", FRIENDLY) -- a slide while you move, a crouch while you don't: it says which
+	local lb = thumbButton("LowButton", "person-crouching", FRIENDLY) -- a dash while you move, a crouch while you don't: it says which
 	local word = Instance.new("TextLabel")
 	word.Name, word.BackgroundTransparency, word.FontFace, word.TextColor3 = "Word", 1, Fonts.display(), FRIENDLY
 	word.AnchorPoint, word.Position, word.Size, word.TextScaled, word.Parent = Vector2.new(0.5, 1), UDim2.fromScale(0.5, 0.9), UDim2.fromScale(0.8, 0.22), true, lb
-	local function say() word.Text = if player:GetAttribute("Dashes") then "SLIDE" else "CROUCH" end
+	local function say() word.Text = if player:GetAttribute("Dashes") then "DASH" else "CROUCH" end
 	player:GetAttributeChangedSignal("Dashes"):Connect(say)
 	say()
+	player:GetAttributeChangedSignal("Pace"):Connect(function() -- dim until you can dash again
+		if player:GetAttribute("Pace") == "dash" then
+			glyphOf(lb).ImageTransparency = 0.75
+			TweenService:Create(glyphOf(lb), TweenInfo.new(MoveRules.DASH_REST, Enum.EasingStyle.Linear), { ImageTransparency = 0 }):Play()
+		end
+	end)
 	lb.Size = UDim2.fromOffset(56, 56)
 	lb.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch then player:SetAttribute("LowAsked", os.clock()) end
@@ -312,9 +325,9 @@ local function applyInputMode()
 	crosshair.Visible = aiming
 	panel.frame.Visible = not player:GetAttribute("Dropping") and not player:GetAttribute("Placing") and not player:GetAttribute("Mortar")
 	if fireButton then fireButton.Visible = armed end
-	if reloadButton then reloadButton.Visible = armed end
+	if reloadButton then reloadButton.Visible = armed and not gun.melee end
 	if lowButton then lowButton.Visible = armed and up end
-	if aimButton then aimButton.Visible = armed end
+	if aimButton then aimButton.Visible = armed and not gun.melee end
 	if swapButton then swapButton.Visible = armed and up end
 	for _, b in throwButtons do b.Visible = free and up end
 	if not armed then firing, sighting = false, false end
@@ -326,7 +339,6 @@ applyInputMode()
 
 -- ===== reload timeline state (GunReload) =====
 local reloadActive = false
-local emptyDrum = false
 local reloadStart = 0
 local reloadDuration = 1
 local nextMarker = 1
@@ -350,25 +362,22 @@ local lastClock = os.clock()
 local lastView: CFrame? = nil
 local turn = Vector2.zero -- how fast you are looking around, smoothed
 local stride, gait = 0, 0
-local lowered, canted, aside = 0, 0, 0 -- how far into RUN_POSE, SLIDE_POSE and THROW_POSE
+local lowered, canted, aside = 0, 0, 0 -- how far into RUN_POSE, DASH_POSE and THROW_POSE
 
 player:GetAttributeChangedSignal("Reloading"):Connect(function()
 	if reloading() and not reloadActive then
 		reloadActive = true
-		-- Latch once. Ready can refill the weapon before the last recovery frames.
-		emptyDrum = gunId == "LMG03" and ammo() == 0
 		reloadStart = time()
 		reloadDuration = GunRules.of(player, gunId, "Reload")
 		nextMarker = 1
 		firing = false
-	elseif not reloading() and reloadActive and nextMarker <= #GunReload.MARKERS then -- cut short: a slide has filled it (server/Perks)
+	elseif not reloading() and reloadActive and nextMarker <= #GunReload.MARKERS then -- cut short: a dash has filled it (server/Perks)
 		reloadActive = false
 	end
 end)
 
 local function onMarker(name: string)
-	local cue = GunReload.cue(name, gunId)
-	if cue then SoundRecipes.reload(cue, gunId) end
+	if GunReload.MARKER_SOUNDS[name] then SoundRecipes.play(name) end
 	if name == "Ready" then
 		-- the new drum is locked: server refills and re-enables firing
 		ReloadGun:FireServer("Commit")
@@ -400,13 +409,13 @@ local function carry(camera: CFrame, humanoid: Humanoid?, dt: number, now: numbe
 	local rate = Vector2.new(pitch, yaw) / math.max(dt, 1 / 240)
 	turn = turn:Lerp(if rate.Magnitude > 4 then rate.Unit * 4 else rate, 1 - math.exp(-14 * dt))
 	local root = humanoid and humanoid.RootPart
-	local speed = if root and (humanoid :: Humanoid).FloorMaterial ~= Enum.Material.Air
+	local speed = if root and MoveInput.floor(humanoid :: Humanoid) ~= Enum.Material.Air
 		then math.min((root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude, 24) else 0
 	local pace = player:GetAttribute("Pace")
 	lowered += ((if pace == "run" and not reloadActive then 1 else 0) - lowered) * (1 - math.exp(-(if pace == "run" then 9 else 15) * dt))
-	canted += ((if pace == "slide" then 1 else 0) - canted) * (1 - math.exp(-14 * dt))
+	canted += ((if pace == "dash" then 1 else 0) - canted) * (1 - math.exp(-14 * dt))
 	aside += ((if player:GetAttribute("Throwing") then 1 else 0) - aside) * (1 - math.exp(-15 * dt))
-	if pace == "slide" then speed = 0 end
+	if pace == "dash" then speed = 0 end
 	stride = (stride + speed * dt * 0.63) % (2 * math.pi)
 	gait += (speed / 20 - gait) * (1 - math.exp(-10 * dt))
 	local scale = (if GuiService.ReducedMotionEnabled then 0.15 else 1) * (1 - 0.8 * aim)
@@ -414,7 +423,7 @@ local function carry(camera: CFrame, humanoid: Humanoid?, dt: number, now: numbe
 	local lift = 0.009 * math.sin(now * 1.9) + 0.023 * math.sin(2 * stride - 0.6) * gait
 	drawing = math.max(0, drawing - dt / DRAW)
 	local down = drawing * drawing * (3 - 2 * drawing)
-	return CFrame.new(0, -0.75 * down, 0.1 * down) * CFrame.Angles(-0.7 * down, 0, 0.2 * down) * CFrame.identity:Lerp(RUN_POSE, lowered) * CFrame.identity:Lerp(SLIDE_POSE, canted) * CFrame.identity:Lerp(THROW_POSE, aside) * CFrame.new(Vector3.new(walk * 0.03, lift, 0) * scale)
+	return CFrame.new(0, -0.75 * down, 0.1 * down) * CFrame.Angles(-0.7 * down, 0, 0.2 * down) * CFrame.identity:Lerp(RUN_POSE, if gun.melee then 0 else lowered) * CFrame.identity:Lerp(DASH_POSE, canted) * CFrame.identity:Lerp(THROW_POSE, aside) * CFrame.new(Vector3.new(walk * 0.03, lift, 0) * scale)
 		* CFrame.Angles(-turn.X * 0.006 * scale, -turn.Y * 0.007 * scale, (walk * 0.014 - turn.Y * 0.008) * scale)
 end
 
@@ -541,7 +550,7 @@ local function onRender()
 	local now = os.clock()
 	local dt = math.clamp(now - lastClock, 0, 0.1)
 	lastClock = now
-	local eye = sighting and isAiming() and not reloadActive and drawing == 0 and not player:GetAttribute("Reviving")
+	local eye = sighting and not gun.melee and isAiming() and not reloadActive and drawing == 0 and not player:GetAttribute("Reviving")
 	aim += ((if eye then 1 else 0) - aim) * (1 - math.exp(-gun.steady * dt))
 	if math.abs(aim) < 1e-3 then aim = 0 end
 	if (player:GetAttribute("Aiming") == true) ~= eye then
@@ -583,15 +592,16 @@ local function onRender()
 		camera.CFrame *= kick
 	end
 
-	e.view.pose(view, { since = now - shotTime, shots = shots, reload = stepReload(), emptyDrum = emptyDrum or (gunId == "LMG03" and debugReloadT() ~= nil), aim = aim, dim = if aboard then CABIN_DIM else 0 })
+	e.view.pose(view, { since = now - shotTime, shots = shots, reload = stepReload(), aim = aim, dim = if aboard then CABIN_DIM else 0 })
 	for _, p in e.view.model:GetChildren() do -- the hand that has the grenade is not on the gun
 		if p:IsA("BasePart") and p.Name:find("_Left$") then p.LocalTransparencyModifier = if player:GetAttribute("Throwing") then 1 else 0 end
 	end
-	e.view.model.Parent = if body then nil else camera
+	e.view.model.Parent = if body or player:GetAttribute("Menu") then nil else camera
 end
 
 -- ===== firing =====
 local nextFireTime = 0
+local swinging = false -- the trigger was down a frame ago
 local function tryFireOnce()
 	local camera = Workspace.CurrentCamera
 	if not (camera and equipped) or reloading() then return end
@@ -650,6 +660,11 @@ end)
 RunService.Heartbeat:Connect(function()
 	local pulled = firing and equipped ~= nil and isAiming() and not player:GetAttribute("Reviving") and not player:GetAttribute("Throwing") -- not with your hands full
 	if (player:GetAttribute("Trigger") == true) ~= pulled then player:SetAttribute("Trigger", pulled) end
+	if gun.melee then
+		if pulled and drawing <= UP_ENOUGH then Blade.slash(swinging) end
+		swinging = pulled
+		return
+	end
 	if not pulled or lowered > UP_ENOUGH or drawing > UP_ENOUGH then return end -- it ends a run (Movement); the gun has to come up first
 	local now = time()
 	if now >= nextFireTime then
@@ -672,11 +687,11 @@ local RENDER_NAME = "PlasmaMG_FPS"
 
 -- the arms and the gun in hand, drawn on the camera
 local function buildView(): GunView.View
+	if gun.melee then return Blade.view() end
 	local assets = RS.GunneryAssets
-	local arms, base = assets:WaitForChild("TidelineArms") :: Model, assets:WaitForChild(TOOL_NAME)
+	local arms, base = SuitKit.arms(ArmorRules.shown(player)), assets:WaitForChild(TOOL_NAME)
 	local light = UnlockRules.worn(player, "Gun")
 	local view = if gun.kit then KitView.build(arms, (RS :: any).Assets:WaitForChild(gun.kit), gun, base:FindFirstChild("Muzzle", true) :: Attachment, light and light.color) else GunView.build(arms, base)
-	Looks.suit(view.model, UnlockRules.worn(player, "Suit"))
 	if not gun.kit then
 		Looks.gun(view.model, light)
 	end
@@ -704,7 +719,7 @@ local function useView(e: Equipped, view: GunView.View)
 	refreshCabinGlow()
 end
 
-for _, kind in { "WornSuit", "WornGun" } do -- another look
+for _, kind in { "WornGun", "SuitTier", "SuitShown" } do -- another look
 	player:GetAttributeChangedSignal(kind):Connect(function()
 		local e = equipped
 		if e then
@@ -723,11 +738,12 @@ local function onGun()
 	shotTime, shots, bloom = -math.huge, 0, SpreadRules.new()
 	showBelt()
 	updateAmmoLabel()
+	applyInputMode()
 	local e = equipped
 	if e then
 		e.view.destroy()
 		useView(e, buildView())
-		SoundRecipes.play("Sling")
+		SoundRecipes.play(if gun.melee then "SwordOut" else "Sling")
 	end
 end
 player:GetAttributeChangedSignal("Gun"):Connect(onGun)

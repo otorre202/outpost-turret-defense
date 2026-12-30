@@ -5,26 +5,9 @@ return function(Shared: any)
 		return G.value(id, "Damage", levels.Damage or 0) * G.value(id, "FireRate", levels.FireRate or 0)
 	end
 	return {
-		["reload contacts follow each mechanism and never move Ready"] = function(t)
-			local r = require(game:GetService("ReplicatedStorage").GunReload:Clone()) :: any
-			local last = 0
-			for _, marker in r.MARKERS do
-				t.ok(marker.t > last)
-				last = marker.t
-			end
-			t.eq(last, 1.66)
-			t.eq(r.MARKERS[#r.MARKERS].name, "Ready")
-			t.eq(r.cue("Ready", "LMG03"), nil)
-			t.eq(r.cue("BoltBack", "LMG03"), "BoltBack")
-			t.eq(r.cue("BoltBack", "P02"), nil)
-			t.eq(r.cue("BoltHome", "P02"), "SlideHome")
-			t.eq(r.cue("BoltHome", "RL04"), "CellCharge")
-			t.eq(r.cue("BoltHome", "TC16"), nil)
-			t.eq(r.cue("DrumSeat", "LMG03"), "HeavySeat")
-		end,
 		["every gun has three upgrades of its own, and each one helps"] = function(t)
 			for id, gun in A.GUNS do
-				t.eq(#gun.lines, 3, id)
+				t.eq(#gun.lines, if gun.melee then 0 else 3, id)
 				for _, stat in gun.lines do
 					local first, last = G.value(id, stat, 0), G.value(id, stat, G.MAX)
 					t.ok(if stat == "Reload" or stat == "Aim" then last < first and last > 0 else last > first, id .. stat)

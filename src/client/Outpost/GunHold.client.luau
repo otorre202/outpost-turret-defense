@@ -16,6 +16,8 @@ local MoveRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("MoveRules
 local Net = require(ReplicatedStorage.Shared:WaitForChild("Net"))
 local Posing = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Posing"))
 local Stride = require(script.Parent:WaitForChild("Stride"))
+local Blade = require(script.Parent:WaitForChild("Blade"))
+local Wrist = require(script.Parent:WaitForChild("Wrist"))
 
 local TOOL_NAME = "PlasmaMG"
 local localPlayer = Players.LocalPlayer
@@ -87,7 +89,7 @@ Posing.each(function(dt)
 			local fast = root and root:IsA("BasePart") and (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude > (MoveRules.WALK + MoveRules.RUN) / 2
 			local up = if player == localPlayer then mine else math.rad((player:GetAttribute("AimPitch") :: number?) or 0)
 			m.pitch += (up - m.pitch) * (1 - math.exp(-(if player == localPlayer then 40 else 12) * dt))
-			m.run += ((if fast then 1 else 0) - m.run) * (1 - math.exp(-9 * dt))
+			m.run += ((if fast or player == localPlayer and player:GetAttribute("Menu") then 1 else 0) - m.run) * (1 - math.exp(-9 * dt))
 			m.load += ((if player:GetAttribute("Reloading") then 1 else 0) - m.load) * (1 - math.exp(-10 * dt))
 			m.kick *= math.exp(-14 * dt)
 			local h = holdOf(character)
@@ -106,17 +108,22 @@ Posing.each(function(dt)
 				local breath, elbow = GunRig.breathe(time())
 				local busy = CFrame.Angles(math.rad(-24) * m.run + math.rad(9) * m.load, math.rad(16) * m.run, math.rad(22) * m.load) * CFrame.new(0, -0.06 * m.load, 0.14 * m.kick * gun.kick)
 				local waist, neck, pose = GunRig.pitched(h.torso, m.pitch, breath * (gun.chest or CFrame.identity) * busy)
-				GunRig.poseHold(h, 1, waist, neck, pose, elbow)
+				local turn, lean, cutting = Blade.body(player)
+				waist *= CFrame.Angles(-lean, -turn, 0)
+				neck = CFrame.Angles(lean * 0.7, turn, 0) * neck -- the eyes stay on the enemy
+				GunRig.poseHold(h, 1 - cutting, waist, neck, pose, elbow)
 				local since = os.clock() - m.thrown
 				local off = since < AFTER or player == localPlayer and player:GetAttribute("Throwing") ~= nil
 				m.arm += ((if off then 1 else 0) - m.arm) * (1 - math.exp(-16 * dt))
-				if m.arm > 0.02 then
+				local hilt = Blade.pose(player, character) -- with the sword in hand
+				if m.arm > 0.02 or hilt then
 					local over = if since < AFTER then math.clamp(since / SWING, 0, 1) else 0
-					local grip = h.torso.CFrame * h.grip.C0 * h.grip.C1:Inverse() * h.leftAtt.CFrame
+					local grip = hilt or h.torso.CFrame * h.grip.C0 * h.grip.C1:Inverse() * h.leftAtt.CFrame
 					local hand = h.torso.CFrame * COCKED:Lerp(LET_GO, over * over * (3 - 2 * over))
-					GunRig.solveArm(h.left, grip:Lerp(hand, m.arm), h.torso.CFrame:VectorToWorldSpace(Vector3.new(-1, -0.4, 0.3)))
+					GunRig.solveArm(h.left, grip:Lerp(hand, m.arm), h.torso.CFrame:VectorToWorldSpace(if hilt then Vector3.new(-0.6, -1, 0.15) else Vector3.new(-1, -0.4, 0.3)))
 				end
 			end
+			Wrist.pose(player, character)
 			local body = bodies[character] or Stride.body(character)
 			if body and not (player:GetAttribute("Downed") or player:GetAttribute("Dropping")) then
 				bodies[character] = body
@@ -126,6 +133,9 @@ Posing.each(function(dt)
 					aside = math.atan2(-look.X, -look.Z)
 				end
 				Stride.pose(body, dt, player:GetAttribute("Stance") :: string?, aside)
+				if h then
+					Blade.legs(player, body.joints, (body.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude)
+				end
 			end
 		end
 	end

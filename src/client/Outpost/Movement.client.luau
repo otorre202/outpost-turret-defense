@@ -1,7 +1,8 @@
 --!strict
--- Your own soldier's movement (MoveRules): Shift runs, C or Ctrl crouches, or slides out of a run. On a phone, pushing the
--- stick all the way forward runs, and the button slides whenever the stick is pushed. On a controller the left stick runs when you press it, B crouches. (Roblox's own Shift Lock is off in StarterPlayer.) The Humanoid does the walking; this sets its speed, height and, in a slide, its direction.
--- Local player attributes: Pace (the stance now, for GunClient), LowAsked (set by the phone's button), Dashes (that button would slide now), Trigger, Aiming, Zoom (GunClient: firing, on the sights, and how far in).
+-- Your own soldier's movement (MoveRules): Shift runs, Ctrl dashes, C crouches (in a run it dashes). On a phone, pushing the stick all
+-- the way forward runs. A phone's button and B on a controller dash when the stick is pushed and crouch when it isn't. (Roblox's own
+-- Shift Lock is off in StarterPlayer.) The Humanoid does the walking; this sets its speed and height, and Blink does the dash.
+-- Local player attributes: Pace (the stance now, for GunClient), LowAsked (set by the phone's button), Dashes (that button would dash now), Trigger, Aiming, Zoom (GunClient: firing, on the sights, and how far in).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18,18 +19,19 @@ local PadRules = require(Shared:WaitForChild("Rules"):WaitForChild("PadRules"))
 local Footfall = require(Shared.Rules:WaitForChild("Footfall"))
 local MoveInput = require(script.Parent:WaitForChild("MoveInput"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
+local Blink = require(script.Parent:WaitForChild("Blink"))
 
 local player = Players.LocalPlayer
 
 local FLAT = Vector3.new(1, 0, 1)
-local FOV: { [string]: number } = { stand = 70, crouch = 68, run = 77, slide = 83 }
+local FOV: { [string]: number } = { stand = 70, crouch = 68, run = 77, dash = 98 }
 local PUSHED = 0.3 -- seconds the stick is all the way forward before a phone runs
 local FULL, EASED = 0.95, 0.8 -- that far is all the way; once you run a thumb may slip back to this
-local BUFFER = 0.25 -- a crouch pressed in the air counts when you land
+local BUFFER = 0.25 -- seconds a press waits: for the ground, or for the next dash
 
 local move = MoveRules.new()
 local held, latched, pushed, asked, jumped = false, false, 0, -math.huge, false
-local thumb = false -- the last crouch was asked for with the phone's button
+local kind = "low" -- what was asked for: "dash", "low", or "both" (one button for the two)
 local humanoid: Humanoid? = nil
 local tall, drop = 2, 0 -- HipHeight standing, and how far down now
 local dip, dipping = 0, 0 -- the camera's knees after a landing
@@ -40,7 +42,7 @@ local phase, left = 0.7, false
 local function boots(h: Humanoid, root: BasePart, blocked: boolean)
 	local position = root.Position * FLAT
 	local last = lastPosition
-	if blocked or move.stance == "slide" or h.FloorMaterial == Enum.Material.Air or MoveInput.get(h).Magnitude < 0.05 then
+	if blocked or move.stance == "dash" or MoveInput.floor(h) == Enum.Material.Air or MoveInput.get(h).Magnitude < 0.05 then
 		lastPosition, phase = nil, 0.7
 		return
 	end
@@ -50,7 +52,7 @@ local function boots(h: Humanoid, root: BasePart, blocked: boolean)
 	phase, hit = Footfall.advance(phase, (position - last).Magnitude, move.stance)
 	if hit then
 		left = not left
-		local cue = Footfall.cue(h.FloorMaterial, left)
+		local cue = Footfall.cue(MoveInput.floor(h), left)
 		local run = move.stance == "run"
 		local gain = if run then 1.17 elseif move.stance == "crouch" then 0.42 else 0.82
 		if cue then SoundRecipes.play(cue, nil, gain) end
@@ -66,9 +68,6 @@ local function stance(now: string)
 	player:SetAttribute("Pace", now)
 	if MoveRules.POSES[now] or MoveRules.POSES[was] then -- a run shows by itself
 		Net.fire("Stance", now)
-	end
-	if now == "slide" then
-		SoundRecipes.play("Slide")
 	end
 end
 
@@ -87,7 +86,7 @@ local function onCharacter(character: Model)
 			if not player:GetAttribute("Dropping") then SoundRecipes.play("Pack") end
 		elseif state == Enum.HumanoidStateType.Landed then
 			if fall > 12 and not player:GetAttribute("Dropping") and h.Health > 0 then
-				local contact = Footfall.cue(h.FloorMaterial, true)
+				local contact = Footfall.cue(MoveInput.floor(h), true)
 				if contact then SoundRecipes.play(contact, nil, math.clamp(fall / 30, 0.8, 1.5)) end
 				SoundRecipes.play("Brace")
 			end
@@ -137,8 +136,12 @@ UserInputService.InputBegan:Connect(function(input, taken)
 		held, latched = true, true -- a tap keeps you running until you stop or shoot
 	elseif input.KeyCode == PadRules.RUN then
 		latched = true
-	elseif input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.LeftControl or input.KeyCode == PadRules.LOW then
-		asked, thumb = os.clock(), false
+	elseif input.KeyCode == Enum.KeyCode.C then
+		asked, kind = os.clock(), "low"
+	elseif input.KeyCode == Enum.KeyCode.LeftControl then
+		asked, kind = os.clock(), "dash"
+	elseif input.KeyCode == PadRules.LOW then
+		asked, kind = os.clock(), "both"
 	end
 end)
 UserInputService.InputEnded:Connect(function(input)
@@ -147,7 +150,7 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 player:GetAttributeChangedSignal("LowAsked"):Connect(function()
-	asked, thumb = os.clock(), true
+	asked, kind = os.clock(), "both"
 end)
 
 -- After the default controls have set the direction, before the body moves.
@@ -169,24 +172,28 @@ RunService:BindToRenderStep("OutpostMovement", Enum.RenderPriority.Input.Value +
 		local push, touch = MoveInput.get(h) * FLAT, UserInputService.PreferredInput == Enum.PreferredInput.Touch
 		pushed = if touch and push.Magnitude > (if pushed > PUSHED then EASED else FULL) then pushed + dt else 0
 		local look = camera.CFrame.LookVector * FLAT
-		local grounded = h.FloorMaterial ~= Enum.Material.Air
-		local low = grounded and os.clock() - asked < BUFFER
-		if low then
+		local grounded = MoveInput.floor(h) ~= Enum.Material.Air
+		local wants = os.clock() - asked < BUFFER
+		local dash = wants and (kind == "dash" or kind == "both" and MoveRules.dashes(push) or kind == "low" and move.stance == "run") and not player:GetAttribute("Reviving")
+		local low = wants and not dash and kind ~= "dash" and grounded
+		if low or dash and move.rest == 0 then
 			asked = -math.huge
 		end
 		look = if look.Magnitude > 0.01 then look.Unit else root.CFrame.LookVector
-		if (player:GetAttribute("Dashes") == true) ~= MoveRules.dashes(push, look) then
-			player:SetAttribute("Dashes", MoveRules.dashes(push, look))
+		if (player:GetAttribute("Dashes") == true) ~= MoveRules.dashes(push) then
+			player:SetAttribute("Dashes", MoveRules.dashes(push))
 		end
 		MoveRules.step(move, {
-			move = push, look = look, dash = thumb,
+			move = push, look = look, dash = dash,
 			run = (held or latched or pushed > PUSHED) and not player:GetAttribute("Reviving"),
-			aim = player:GetAttribute("Aiming") == true, low = low, jump = jumped, trigger = player:GetAttribute("Trigger") == true, grounded = grounded,
+			aim = player:GetAttribute("Aiming") == true, low = low, jump = jumped, trigger = player:GetAttribute("Trigger") == true,
 		}, dt)
+		if move.stance == "dash" and player:GetAttribute("Pace") ~= "dash" then
+			SoundRecipes.play("Dash")
+			Blink.dash(h, root, move.dir, MoveRules.DASH, MoveRules.DASH_TIME, move.speed)
+		end
 		if move.stance == "stand" then
 			latched = false
-		elseif move.stance == "slide" then
-			MoveInput.set(h, move.dir)
 		end
 		local gun = Arsenal.GUNS[(player:GetAttribute("Gun") :: string?) or ""]
 		h.WalkSpeed = move.speed * (if player:GetAttribute("Stim") then ClassRules.GADGETS.Stim.legs :: number else 1) * (if gun and player:GetAttribute("Aboard") == false then gun.move else 1) -- a heavy gun slows you down
@@ -201,7 +208,7 @@ RunService:BindToRenderStep("OutpostMovement", Enum.RenderPriority.Input.Value +
 	end
 end)
 
--- The camera's share: wider when fast, a lean in turns and slides, knees on landing. Before GunClient puts the gun in it.
+-- The camera's share: wider when fast, a lean in turns, knees on landing. Before GunClient puts the gun in it.
 RunService:BindToRenderStep("OutpostMoveView", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local camera, h = Workspace.CurrentCamera, humanoid
 	local root = h and h.RootPart
@@ -211,7 +218,7 @@ RunService:BindToRenderStep("OutpostMoveView", Enum.RenderPriority.Camera.Value 
 	local calm = GuiService.ReducedMotionEnabled
 	dt = math.min(dt, 1 / 30)
 	local want = if calm then FOV.stand else FOV[move.stance]
-	fov += (want - fov) * (1 - math.exp(-9 * dt))
+	fov += (want - fov) * (1 - math.exp(-(if move.stance == "dash" then 14 else 9) * dt))
 	camera.FieldOfView = fov * ((player:GetAttribute("Zoom") :: number?) or 1) -- GunClient's, on the sights
 	dipping += (-190 * dip - 20 * dipping) * dt
 	dip += dipping * dt
@@ -219,13 +226,13 @@ RunService:BindToRenderStep("OutpostMoveView", Enum.RenderPriority.Camera.Value 
 		return
 	end
 	local aside = camera.CFrame:VectorToObjectSpace(root.AssemblyLinearVelocity).X / MoveRules.WALK
-	local tilt = if move.stance == "slide" then 3 else -0.9 * math.clamp(aside, -1.5, 1.5)
+	local tilt = -0.9 * math.clamp(aside, -1.5, 1.5)
 	lean += (tilt - lean) * (1 - math.exp(-9 * dt))
 	camera.CFrame *= CFrame.new(0, -dip, 0) * CFrame.Angles(0, 0, math.rad(lean))
 end)
 
--- High-Fidelity Motion moves you as fast as its clips do, 22.4 studs/s at most. A slide goes at the game's speed, and so
--- does a run once its clip is at full speed. After its own step (3100), before the body moves. Last here: without
+-- High-Fidelity Motion moves you as fast as its clips do, 22.4 studs/s at most. A run goes at the
+-- game's speed once its clip is at full speed. After its own step (3100), before the body moves. Last here: without
 -- Workspace.UseFixedSimulation this can't bind, and the Legacy Humanoid doesn't need it.
 local CLIP_TOP = 21
 RunService:BindToSimulation(function()
@@ -235,9 +242,7 @@ RunService:BindToSimulation(function()
 		return
 	end
 	local way = manager.MovingDirection
-	if move.stance == "slide" then
-		manager.MovingDirection = move.dir
-	elseif move.stance == "run" and way.Magnitude < 1 and way.Magnitude * manager.BaseMoveSpeed > CLIP_TOP then
+	if move.stance == "run" and way.Magnitude < 1 and way.Magnitude * manager.BaseMoveSpeed > CLIP_TOP then
 		manager.MovingDirection = way.Unit
 	end
 end, Enum.StepFrequency.Hz60, 3200)

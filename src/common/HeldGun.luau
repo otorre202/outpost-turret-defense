@@ -20,7 +20,8 @@ function HeldGun.dress(container: Instance, id: string): boolean
 			muzzle = d
 		end
 	end
-	local kit = if gun.kit then (ReplicatedStorage :: any).Assets:FindFirstChild(gun.kit) else nil
+	local kit = if gun.melee then Instance.new("Folder") -- nothing: Outpost/Blade puts the sword in the hand
+		elseif gun.kit then (ReplicatedStorage :: any).Assets:FindFirstChild(gun.kit) else nil
 	if not (root and root:IsA("BasePart") and right and right:IsA("Attachment") and left and left:IsA("Attachment") and muzzle) or (gun.kit and not kit) then
 		return false
 	end

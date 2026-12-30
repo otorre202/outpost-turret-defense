@@ -36,7 +36,7 @@ return function(Shared: any)
 					end
 				end
 			end
-			t.eq(#Shop.GUNS, 5)
+			t.eq(#Shop.GUNS, 6)
 			t.eq(Shop.gunStat("RL04", "Carry", 0), "4")
 			t.eq(Shop.gunStat("AR01", "Aim", 2), "+20%")
 			t.eq(Shop.gunStat("LMG03", "Damage", 1), "13.5")

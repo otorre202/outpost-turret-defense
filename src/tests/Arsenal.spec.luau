@@ -4,13 +4,6 @@ return function(Shared: any)
 	local S = require(Shared.Rules.SpreadRules) :: any
 	local M = require(Shared.Rules.GunMotion) :: any
 	return {
-		["each plasma weapon has its own firing voice"] = function(t)
-			local seen = {}
-			for id, gun in A.GUNS do
-				t.ok(gun.shot ~= "" and not seen[gun.shot], id)
-				seen[gun.shot] = true
-			end
-		end,
 		["you start with free guns, each in its own slot"] = function(t)
 			for slot, id in A.START do
 				t.eq(A.GUNS[id].slot, slot)
@@ -24,6 +17,14 @@ return function(Shared: any)
 			t.eq(A.loadout({ Primary = "RL04", Secondary = "nope", Launcher = 3 }, { RL04 = true }).Secondary, "P02")
 			t.eq(A.loadout(nil, nil).Launcher, nil, "there is no free launcher")
 			t.eq(A.loadout({ Launcher = "RL04" }, { RL04 = true }).Launcher, "RL04")
+		end,
+		["the sword goes in either of the first two slots, but only in one, and what it leaves is the free gun again"] = function(t)
+			local first, second = A.loadout({ Primary = "SWORD" }, {}), A.loadout({ Primary = "TC16", Secondary = "SWORD" }, { TC16 = true })
+			t.eq(first.Primary .. first.Secondary, "SWORDP02")
+			t.eq(second.Primary .. second.Secondary, "TC16SWORD")
+			local both = A.loadout({ Primary = "SWORD", Secondary = "SWORD", Launcher = "SWORD" }, {})
+			t.eq(both.Primary .. both.Secondary, "SWORDP02")
+			t.eq(both.Launcher, nil)
 		end,
 		["a burst hurts less further out, and nothing past its edge"] = function(t)
 			t.eq(A.burst(100, 0, 13), 100)

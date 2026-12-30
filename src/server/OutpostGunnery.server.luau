@@ -163,14 +163,14 @@ FireGun.OnServerEvent:Connect(function(player: Player, direction: any, aiming: a
 	if player:GetAttribute("Dropping") or player:GetAttribute("Aboard") then return end -- not in the capsule, not on the ship
 	if player:GetAttribute("Reviving") then return end
 	local down = player:GetAttribute("Downed") == true -- then only with the pistol
-	if down and player:GetAttribute("Gun") ~= player:GetAttribute("Secondary") then return end
+	local gun, id = gunOf(player)
+	if gun.melee or down and gun.slot ~= "Secondary" then return end
 	local character, humanoid, tool = equippedGun(player)
 	if not (character and humanoid and tool) then return end
 	if typeof(direction) ~= "Vector3" then return end
 	if not (direction.Magnitude >= 0.5 and direction.Magnitude <= 2) then return end -- this way round also rejects NaN
 	local s = gunState(player)
 	if s.reloading then return end
-	local gun, id = gunOf(player)
 	local now = time()
 	if now < s.nextFire - EARLY then return end
 	local ammo = player:GetAttribute("CurrentAmmo") or 0

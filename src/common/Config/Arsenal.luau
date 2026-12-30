@@ -15,6 +15,8 @@ export type Hold = {
 	dot: boolean?, -- its sight has a lens with a dot of light in it
 }
 export type Gun = {
+	also: string?, -- a second slot it may sit in instead
+	melee: boolean?, -- the sword (SwordRules, Outpost/Blade): the trigger swings it, and what it does is there, not here
 	label: string, name: string, slot: string, kit: string?, -- kit: its folder in ReplicatedStorage.Assets; nil: the TC-16's own model
 	price: number?, -- points, once; nil: everybody has it
 	damage: number, rate: number, mag: number, reload: number, auto: boolean, -- a hit's, shots a second, rounds, seconds
@@ -59,7 +61,7 @@ Arsenal.GUNS = {
 		price = 700, damage = 11, rate = 9, mag = 100, reload = 3.2, auto = true, speed = 560, drop = 6,
 		move = 0.85, far = { near = 80, away = 180, least = 0.5 },
 		lines = { "Damage", "Reload", "Aim" }, up = { Damage = 2.5, Reload = -0.3, Aim = -0.1 },
-		spread = { hip = 2.8, aim = 0.6, grow = 0.16, most = 2.2 }, zoom = 0.76, steady = 9, shot = "Drum", voice = 0.88, flash = "Fork", kick = 0.4,
+		spread = { hip = 2.8, aim = 0.6, grow = 0.16, most = 2.2 }, zoom = 0.76, steady = 9, shot = "Rifle", voice = 0.88, flash = "Fork", kick = 0.4,
 		hold = { hip = V(0, 0, 0), sight = V(0, 0.316, 0.1), eye = 0.75, grip = V(-0.02, 0.1, 0), fore = V(0, 0.02, -0.1), grab = V(-0.1, -0.15, 0.75), pull = V(-0.22, 0.12, 0.16) },
 		muzzle = V(0, -0.025, -2.42),
 		motion = { load = "Drum", out = V(-0.55, -1, 0.05), turn = V(4, 4, -14), back = { Muzzle = 0.05, Bolt = 0.1 }, wheel = V(0, -0.258, -0.498), wheelStep = 22.5 },
@@ -75,6 +77,13 @@ Arsenal.GUNS = {
 		motion = { load = "Mag", out = V(0, -0.9, 0.28), turn = V(16, 0, -12), back = { Slide = 0.13, Muzzle = 0.02 } },
 		chest = CFrame.new(-0.12, 0.05, -0.55),
 	},
+	SWORD = {
+		label = "SW-05", name = "Plasma sword", slot = "Primary", also = "Secondary", melee = true,
+		damage = 60, rate = 3.3, mag = 1, reload = 1, auto = true, speed = 1, drop = 0, -- damage, rate and far are for the shop's bars
+		move = 1.1, far = { near = 11, away = 13, least = 1 },
+		lines = {}, up = {},
+		spread = { hip = 1, aim = 0.2, grow = 0, most = 0 }, zoom = 1, steady = 14, shot = "Pistol", voice = 1, flash = "Short", kick = 0,
+	},
 	RL04 = {
 		label = "RL-04", name = "Breaker launcher", slot = "Launcher", kit = "GunRL04",
 		price = 500, damage = 110, rate = 2, mag = 1, reload = 2.9, carry = 4, auto = false, speed = 170, drop = 12, blast = 13,
@@ -89,13 +98,19 @@ Arsenal.GUNS = {
 } :: { [string]: Gun }
 Arsenal.START = { Primary = "AR01", Secondary = "P02" } :: { [string]: string } -- free; there is no free launcher
 
+function Arsenal.fits(gun: Gun, slot: string): boolean
+	return gun.slot == slot or gun.also == slot
+end
+
 -- What sits in each slot; a slot can be empty. chosen: the save's Loadout, which may name guns that are gone. bought: its Purchases.
 function Arsenal.loadout(chosen: any, bought: any): { [string]: string }
 	local out = table.clone(Arsenal.START)
 	for _, slot in Arsenal.SLOTS do
 		local id = type(chosen) == "table" and chosen[slot]
 		local gun = if type(id) == "string" then Arsenal.GUNS[id] else nil
-		if gun and gun.slot == slot and (gun.price == nil or type(bought) == "table" and bought[id] == true) then
+		if gun and Arsenal.fits(gun, slot) and (slot == gun.slot or out[gun.slot] ~= id) and ( -- never in two slots at once
+			gun.price == nil or type(bought) == "table" and bought[id] == true
+		) then
 			out[slot] = id
 		end
 	end

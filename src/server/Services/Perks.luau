@@ -14,7 +14,7 @@ local Tanks = require(script.Parent:WaitForChild("Tanks"))
 
 local Perks = {}
 local FALLS = 0.55 -- seconds a bomb is on its way
-local slides: { [Player]: number } = {}
+local dashes: { [Player]: number } = {}
 
 local ground = RaycastParams.new()
 ground.FilterType, ground.FilterDescendantsInstances, ground.IgnoreWater = Enum.RaycastFilterType.Include, { Workspace.Terrain }, true
@@ -23,7 +23,7 @@ function Perks.clear(player: Player)
 	for _, name in { "Perks", "PerkOffer", "PerkEnd" } do
 		player:SetAttribute(name, nil)
 	end
-	slides[player] = nil
+	dashes[player] = nil
 end
 
 function Perks.pick(player: Player, i: number)
@@ -121,15 +121,15 @@ function Perks.killed(by: Player, body: Model?, at: Vector3, head: boolean, kill
 	end
 end
 
--- They slide (they say so themselves, so not more than once in a while). A launcher keeps its rockets for the pack.
-function Perks.slid(player: Player)
+-- They dash (they say so themselves, so not more than once in a while). A launcher keeps its rockets for the pack.
+function Perks.dashed(player: Player)
 	local now = os.clock()
-	if player:GetAttribute("Aboard") ~= false or now - (slides[player] or 0) < PerkRules.SLIDE or not PerkRules.has(player, "Slide") then
+	if player:GetAttribute("Aboard") ~= false or now - (dashes[player] or 0) < PerkRules.DASH or not PerkRules.has(player, "Dash") then
 		return
 	elseif player:GetAttribute("Spare") or player:GetAttribute("CurrentAmmo") == player:GetAttribute("MaxAmmo") then
 		return
 	end
-	slides[player] = now
+	dashes[player] = now
 	if LoadoutService.onSwitch then -- ends the reload that was going on
 		LoadoutService.onSwitch(player)
 	end
@@ -137,7 +137,7 @@ function Perks.slid(player: Player)
 end
 
 Players.PlayerRemoving:Connect(function(player)
-	slides[player] = nil
+	dashes[player] = nil
 end)
 
 return Perks

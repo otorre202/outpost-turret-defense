@@ -29,6 +29,7 @@ local callsGui = playerGui:WaitForChild("TurretHUD") :: ScreenGui
 local calls = callsGui:WaitForChild("Float"):WaitForChild("Calls") :: GuiObject
 
 -- Roblox places its jump button again whenever the screen changes. Any place or size that isn't ours is its new usual one.
+-- It also makes the button anew now and then (another device, another way to steer): then we go on with that one (follow).
 local usualAt, usualSize = jump.Position, jump.Size
 local ourAt, ourSize = nil :: UDim2?, nil :: UDim2?
 
@@ -99,6 +100,9 @@ local function dress(button: GuiObject, times: number, clear: number)
 end
 
 local function layout()
+	if not jump.Parent then
+		return -- between the old one and the new one
+	end
 	-- both, whichever changed: Roblox sets the size and the place together, and hearing of the first we would write over the second
 	usualAt = if jump.Position ~= ourAt then jump.Position else usualAt
 	usualSize = if jump.Size ~= ourSize then jump.Size else usualSize
@@ -135,14 +139,25 @@ local function layout()
 	local at = if moved then block.center + hud.AbsolutePosition - callsGui.AbsolutePosition else Vector2.zero
 	calls:SetAttribute("Moved", if moved then Vector3.new(at.X, at.Y, block.times) else nil)
 end
-jump:GetPropertyChangedSignal("Position"):Connect(function()
-	if jump.Position ~= ourAt then
-		layout()
+local function follow(button: ImageButton)
+	jump, usualAt, usualSize, ourAt, ourSize = button, button.Position, button.Size, nil, nil
+	for name, ours in { Position = function() return ourAt end, Size = function() return ourSize end } :: { [string]: () -> UDim2? } do
+		button:GetPropertyChangedSignal(name :: any):Connect(function()
+			if button == jump and (button :: any)[name] ~= ours() then
+				layout()
+			end
+		end)
 	end
-end)
-jump:GetPropertyChangedSignal("Size"):Connect(function()
-	if jump.Size ~= ourSize then
-		layout()
+end
+follow(jump)
+playerGui.DescendantAdded:Connect(function(thing)
+	if thing.Name == "JumpButton" and thing:IsA("ImageButton") then
+		task.defer(function() -- once Roblox has placed it
+			if thing.Parent then
+				follow(thing)
+				layout()
+			end
+		end)
 	end
 end)
 hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
@@ -155,7 +170,7 @@ end
 layout()
 
 -- ===== the editor =====
-local LABELS = { Fire = "FIRE", Reload = "RELOAD", Low = "SLIDE / CROUCH", Aim = "AIM", Swap = "NEXT GUN", Jump = "JUMP", Calls = "TURRETS", Plasma = "GRENADE", Emp = "EMP", Knife = "KNIFE" }
+local LABELS = { Fire = "FIRE", Reload = "RELOAD", Low = "DASH / CROUCH", Aim = "AIM", Swap = "NEXT GUN", Jump = "JUMP", Calls = "TURRETS", Plasma = "GRENADE", Emp = "EMP", Knife = "KNIFE" }
 local AMBER = Color3.fromRGB(255, 175, 80)
 local WIDE, TALL = 290, 172
 local editor: ScreenGui? = nil

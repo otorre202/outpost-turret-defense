@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local KitView = require(Shared:WaitForChild("KitView"))
+local SwordKit = require(Shared:WaitForChild("SwordKit"))
 
 export type Piece = { part: BasePart, seat: CFrame, group: string }
 export type Prop = { pieces: { Piece }, place: (at: CFrame) -> () }
@@ -17,6 +18,15 @@ return function(id: string, parent: Instance, scale: number?, only: string?): Pr
 		for _, p in KitView.pieces((ReplicatedStorage :: any).Assets:WaitForChild(gun.kit)) do
 			if only == nil or p.group == only then
 				table.insert(pieces, { part = p.part, seat = p.seat, group = p.group })
+			end
+		end
+	elseif gun.melee then
+		for _, p in SwordKit.build(SwordKit.CYAN):GetChildren() :: { any } do
+			local weld = p:FindFirstChildOfClass("Weld")
+			if weld then
+				table.insert(pieces, { part = p, seat = weld.C0, group = "Body" })
+				weld:Destroy()
+				p.Anchored = true
 			end
 		end
 	else -- the TC-16 is a tool, and its rig looks along +Z

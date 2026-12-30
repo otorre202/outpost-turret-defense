@@ -62,7 +62,7 @@ function Grime.puddle(at: Vector3, wide: number, color: Color3?)
 	local p = spot(facing(hit.Position + hit.Normal * 0.08, hit.Normal))
 	Sheets.emitter(p, Sheets.SPLAT, {
 		Lifetime = NumberRange.new(LASTS), Speed = NumberRange.new(0.01), SpreadAngle = Vector2.zero, Rotation = NumberRange.new(0, 360), Orientation = Enum.ParticleOrientation.VelocityPerpendicular,
-		Size = curve({ 0, wide * 0.55, 0.015, wide, 1, wide * 1.08 }), Color = ColorSequence.new(color or OIL), LightInfluence = 1, ZOffset = 0.5, Transparency = curve({ 0, 0.08, 0.85, 0.15, 1, 1 }),
+		Size = curve({ 0, wide * 0.55, 0.015, wide, 1, wide * 1.08 }), Color = ColorSequence.new(color or OIL), LightInfluence = 1, ZOffset = 0.12, Transparency = curve({ 0, 0.08, 0.85, 0.15, 1, 1 }),
 	}):Emit(1)
 	table.insert(puddles, p)
 	if #puddles > PUDDLES * share() then
@@ -92,38 +92,12 @@ function Grime.burst(part: BasePart, big: number)
 		task.delay(0.2 + 0.3 * math.random(), Grime.puddle, at + V(math.cos(a) * far, 1, math.sin(a) * far), big * (1.3 + 1.7 * math.random()))
 	end
 	for _ = 1, some(5) do
-		local bit = Instance.new("WedgePart")
-		bit.Size, bit.Material, bit.Color = V(0.08 + 0.17 * math.random(), 0.04 + 0.07 * math.random(), 0.16 + 0.31 * math.random()) * big, Enum.Material.CorrodedMetal, C(50, 46, 42)
+		local bit = Instance.new("Part")
+		bit.Size, bit.Material, bit.Color = V(0.25 + 0.4 * math.random(), 0.12 + 0.2 * math.random(), 0.3 + 0.55 * math.random()) * big, Enum.Material.CorrodedMetal, C(50, 46, 42)
 		bit.Anchored, bit.CanCollide, bit.CanQuery, bit.CanTouch, bit.CastShadow = true, false, false, false, false
 		bit.CFrame = CFrame.new(at) * CFrame.Angles(math.random() * 6, math.random() * 6, 0)
 		Debris.throw({ bit }, V(math.random() - 0.5, 0.45 + 0.5 * math.random(), math.random() - 0.5) * 38, V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 34, 7 + 4 * math.random())
 	end
-end
-
--- Reuse the arena silhouettes. Cache only mesh templates, never parent or move an artist's stone.
-local rocks: { MeshPart } = {}
-local scanAfter = 0
-local function rock(): BasePart
-	if #rocks < 3 and os.clock() >= scanAfter then
-		scanAfter = os.clock() + 5
-		local arena = Workspace:FindFirstChild("OutpostArena")
-		local dressing = arena and arena:FindFirstChild("Dressing")
-		if dressing then
-			local seen: { [string]: boolean } = {}
-			for _, p in rocks do seen[p.MeshId] = true end
-			for _, p in dressing:GetChildren() do
-				if p.Name == "Stone" and p:IsA("MeshPart") and p.Archivable and not seen[p.MeshId] and #p:GetChildren() == 0 then
-					seen[p.MeshId] = true
-					table.insert(rocks, p:Clone())
-					if #rocks == 3 then break end
-				end
-			end
-		end
-	end
-	if #rocks > 0 then return rocks[math.random(#rocks)]:Clone() end
-	local pebble = Instance.new("Part")
-	pebble.Shape = Enum.PartType.Ball
-	return pebble
 end
 
 -- What a blast throws out of the ground: a fountain of earth, and stones that land. at: on the ground.
@@ -134,19 +108,12 @@ function Grime.crater(at: Vector3, normal: Vector3, radius: number, material: En
 	Grime.drops(p, color, 0.22, 18 + radius * 2.2, 70):Emit(some(12 + radius))
 	task.delay(1.2, p.Destroy, p)
 	for _ = 1, some(math.clamp(radius * 0.45, 2, 7)) do
-		local stone = rock()
-		local size = math.min(0.64, 0.13 + math.random() ^ 2 * (0.2 + radius * 0.026))
-		stone.Name = "BlastStone"
-		stone.Size = V(size, size * (0.42 + math.random() * 0.42), size * (0.7 + math.random() * 0.53))
-		stone.Material, stone.Color = Enum.Material.Slate, color:Lerp(Color3.new(), 0.12 + math.random() * 0.3)
+		local stone = Instance.new("Part")
+		local size = 0.35 + math.random() * (0.35 + radius * 0.045)
+		stone.Size, stone.Material, stone.Color = V(size, size * 0.7, size * 1.2), Enum.Material.Slate, color:Lerp(Color3.new(), 0.25)
 		stone.Anchored, stone.CanCollide, stone.CanQuery, stone.CanTouch, stone.CastShadow = true, false, false, false, false
-		local angle = math.random() * math.pi * 2
-		local tangent = facing(at, normal)
-		local outward = tangent.RightVector * math.cos(angle) + tangent.LookVector * math.sin(angle)
-		stone.CFrame = CFrame.new(at + normal * 0.38 + outward * (math.random() * radius * 0.27)) * CFrame.Angles(math.random() * 6, math.random() * 6, 0)
-		local speed = math.min(43, 17 + radius * 1.55) * (1.15 - size * 0.68)
-		local velocity = (normal * (0.38 + math.random() * 0.57) + outward * (0.29 + math.random() * 0.56)) * speed
-		Debris.throw({ stone }, velocity, V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * (35 - 25 * size), 2.1 + math.random() * 1.7)
+		stone.CFrame = CFrame.new(at + V(0, 0.6, 0)) * CFrame.Angles(math.random() * 6, math.random() * 6, 0)
+		Debris.throw({ stone }, V(math.random() - 0.5, 0.7 + 0.5 * math.random(), math.random() - 0.5) * (30 + radius * 1.6), V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 26, 6 + 5 * math.random())
 	end
 	Grime.glass(at, radius, color)
 end

@@ -10,8 +10,8 @@ local LootRules = require(script.Parent:WaitForChild("LootRules"))
 local RunRules = {}
 
 RunRules.SUIT_ARMOR = 25
-function RunRules.absorb(armor: number, incoming: number): (number, number)
-	local available = math.clamp(armor, 0, RunRules.SUIT_ARMOR)
+function RunRules.absorb(armor: number, incoming: number, most: number?): (number, number) -- most: what the suit holds (ArmorRules)
+	local available = math.clamp(armor, 0, most or RunRules.SUIT_ARMOR)
 	local hit = math.max(0, incoming)
 	local blocked = math.min(available, hit)
 	return available - blocked, hit - blocked

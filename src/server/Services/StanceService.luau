@@ -1,5 +1,5 @@
 --!strict
--- Tells the other players when someone crouches or slides (player attribute Stance; Outpost/Stride poses it), and how far up or down
+-- Tells the other players when someone crouches (player attribute Stance; Outpost/Stride poses it), and how far up or down
 -- they look (AimPitch, degrees; GunHold). Looks only:
 -- each player moves their own soldier (Outpost/Movement), and nothing here is proof of where they are.
 local Players = game:GetService("Players")
@@ -17,10 +17,19 @@ local StanceService = {}
 function StanceService:Start()
 	Net.on("Stance", { "string" }, function(player, stance)
 		player:SetAttribute("Stance", if MoveRules.POSES[stance] and not player:GetAttribute("Downed") then stance else nil)
-		if stance == "slide" then
-			Perks.slid(player)
-		end
 	end, 10)
+	Net.on("Dash", { "Vector3", "Vector3" }, function(player, from, to)
+		local root = player.Character and player.Character.PrimaryPart
+		if not root or player:GetAttribute("Downed") or not ((to - from).Magnitude <= MoveRules.DASH + 8 and (from - root.Position).Magnitude < 60) then -- this way round also rejects NaN
+			return
+		end
+		Perks.dashed(player)
+		for _, other in Players:GetPlayers() do
+			if other ~= player then
+				Net.fireClient(other, "Dashed", player, from, to)
+			end
+		end
+	end, 3)
 	Net.on("AimPitch", { "number" }, function(player, degrees)
 		player:SetAttribute("AimPitch", CameraRules.pitch(degrees))
 	end, 10)

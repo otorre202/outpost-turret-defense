@@ -1,5 +1,5 @@
 --!strict
--- What you hear of the other soldiers up close: their boots, their kit, a jump, a slide and a reload. Your own are in Movement and GunClient.
+-- What you hear of the other soldiers up close: their boots, their kit, a jump and a reload (a dash: Blink). Your own are in Movement and GunClient.
 -- Also silences Roblox's stock contacts on every soldier, you too; it keeps swimming, climbing and the rest.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -40,9 +40,6 @@ local function step(player: Player, m: Mate)
 		return
 	end
 	local stance = player:GetAttribute("Stance") :: string?
-	if stance == "slide" and m.stance ~= "slide" then
-		SoundRecipes.play("Slide", root, LOUD)
-	end
 	m.stance = stance
 	local state = humanoid:GetState()
 	local air = state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall
@@ -53,7 +50,7 @@ local function step(player: Player, m: Mate)
 	end
 	local at, last = root.Position, m.last
 	m.last = at
-	if not last or air or stance == "slide" then
+	if not last or air then
 		return
 	end
 	local speed = (root.AssemblyLinearVelocity * FLAT).Magnitude
@@ -88,17 +85,15 @@ local function reload(player: Player, m: Mate)
 		return
 	end
 	local id = player:GetAttribute("Gun") :: string?
-	local gun = if id and Arsenal.GUNS[id] then id else Arsenal.START.Primary
-	local pace = GunRules.of(player, gun, "Reload") / GunReload.REF_DURATION
+	local pace = GunRules.of(player, if id and Arsenal.GUNS[id] then id else Arsenal.START.Primary, "Reload") / GunReload.REF_DURATION
 	m.load = task.spawn(function()
-		local started = time()
+		local t = 0
 		for _, marker in GunReload.MARKERS do
-			local waitFor = marker.t * pace - (time() - started)
-			if waitFor > 0 then task.wait(waitFor) end
+			task.wait((marker.t - t) * pace)
+			t = marker.t
 			local root = rootOf(player)
-			local cue = GunReload.cue(marker.name, gun)
-			if cue and near(root) then
-				SoundRecipes.reload(cue, gun, root, LOUD)
+			if GunReload.MARKER_SOUNDS[marker.name] and near(root) then
+				SoundRecipes.play(marker.name, root, LOUD)
 			end
 		end
 	end)

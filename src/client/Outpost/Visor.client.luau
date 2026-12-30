@@ -147,7 +147,7 @@ RunService:BindToRenderStep("Visor", Enum.RenderPriority.Camera.Value + 4, funct
 	end
 	local toFocus, toDeep, toFar, toNear = 0, 0, 0, 0
 	if player:GetAttribute("Menu") and not aboard then
-		toFocus, toDeep, toFar = 0, 1, 0.8 -- behind a menu the world falls back
+		toFocus, toDeep, toFar = if player:GetAttribute("Shoulder") then 6 else 3, 3, 0.8 -- behind a menu the world falls back; you and your wrist (Wrist) stay sharp
 	elseif down then
 		toFocus, toDeep, toFar = 5, 6, 0.55
 	elseif aboard then

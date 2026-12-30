@@ -365,9 +365,10 @@ local function weapon(parent: Frame): Draw
 	return function()
 		local id = (player:GetAttribute("Primary") :: string?) or Arsenal.START.Primary
 		title.Text = Arsenal.GUNS[id].label
-		for i, stat in Arsenal.GUNS[id].lines do
-			rows[i].name.Text = SHORT[stat]
-			rows[i].bar.Size = UDim2.new(0, 6 + GunRules.level(player, id, stat) / GunRules.MAX * 84, 0, 9)
+		for i, row in rows do
+			local stat = Arsenal.GUNS[id].lines[i] -- the sword has none
+			row.name.Text = SHORT[stat] or ""
+			row.bar.Size = UDim2.new(0, if stat then 6 + GunRules.level(player, id, stat) / GunRules.MAX * 84 else 0, 0, 9)
 		end
 	end
 end

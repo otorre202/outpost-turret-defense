@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local ProfileStore = require(script.Parent.Parent:WaitForChild("Packages"):WaitForChild("ProfileStore")) :: any
 local ProfileTemplate = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Data"):WaitForChild("ProfileTemplate"))
 local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
+local ArmorRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("ArmorRules"))
 local ClassRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("ClassRules"))
 local GunRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("GunRules"))
 local TouchRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("TouchRules"))
@@ -64,6 +65,8 @@ local function mirror(player: Player)
 		player:SetAttribute("Owns" .. name, d.Purchases[name] == true)
 	end
 	player:SetAttribute("Class", if ClassRules.CLASSES[d.Class] then d.Class else ClassRules.START)
+	player:SetAttribute("SuitTier", ArmorRules.tier(d.Suit.Tier))
+	player:SetAttribute("SuitShown", d.Suit.Shown)
 	for name, on in d.Look do
 		player:SetAttribute("Look" .. name, on)
 	end

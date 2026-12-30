@@ -2,7 +2,8 @@
 -- Layered one-shot sounds, played through ReplicatedStorage.GameAudio (its mixer and buses).
 -- A recipe is a list of layers; each layer is a Sound template built here, so the ids live in
 -- code (Rojo), not in a Studio folder. GameAudio.play accepts a Sound instance as the template.
--- Sources: Roblox Creator Store effects and the existing weapon library.
+-- Sources: Pro Sound Effects in the Roblox Creator Store and the existing
+-- weapon's ButtonSound and MagInSound clips for the magazine catch and lock.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -36,6 +37,11 @@ local RECIPES: { [string]: { Layer } } = {
 	Brace = { { id = "Cloth", volume = 0.64, pitch = 0.84 } },
 	Sling = { { id = "Sling", volume = 0.34, pitch = 1.22 } },
 	Shoulder = { { id = "Cloth", volume = 0.52, pitch = 1.16 } },
+	Catch = { { id = 117629133235583, volume = 0.32, pitch = 1.21, length = 0.25 } },
+	DrumOut = { { id = 117963160131194, volume = 0.62, pitch = 0.87, offset = 0.3, length = 0.29 } },
+	DrumGuide = { { id = 9114776906, volume = 0.29, pitch = 1.48, offset = 0.36, length = 0.31 } },
+	DrumSeat = { { id = 9116673678, volume = 0.25, pitch = 1.25, length = 0.33 } },
+	Lock = { { id = 117963160131194, volume = 0.74, pitch = 1.14, offset = 0.77 } },
 	HatchSeal = {
 		{ id = 9114776906, volume = 0.6, pitch = 0.95 }, -- the same clank, lighter: the door slams
 		{ id = 9118883081, volume = 0.6, pitch = 1.2, delay = 0.12 }, -- the seal takes pressure
@@ -85,12 +91,15 @@ local RECIPES: { [string]: { Layer } } = {
 	DropshipDrive = { -- its lift engines
 		{ id = 9112879951, volume = 3, pitch = 2.3, loop = true }, -- the space bed, high and hard
 		{ id = 9125939570, volume = 2, pitch = 0.8, loop = true, offset = 1, length = 7.5 }, -- Shuttle Craft Mid Size: the air through them
+		{ id = 9119806923, volume = 4.5, pitch = 0.7, loop = true }, -- Synth Drone Deep Pulsing Sub Rumble: you feel it in the floor
+		{ id = 9112795571, volume = 2.4, pitch = 0.6, loop = true }, -- Hollow Rumble: the weight of it
 	},
-	DropshipPass = { { id = 9114344096, volume = 3, pitch = 0.62 } }, -- Energy Presence 6, low: it goes over
+	DropshipPass = { { id = 9114344096, volume = 3, pitch = 0.5 }, { id = "Rumble", volume = 3.4, pitch = 0.55, delay = 0.1, most = 2 } }, -- Energy Presence 6, low: it goes over
 	-- Its doors, heard across a field: the fields are some 120 studs off, where a twelfth of it is left. The ramps take 1.6 s down and 1.2 s up (DropshipRules.ramp).
-	DropshipBrake = { { id = "Thruster", volume = 4.2, pitch = 0.7 }, { id = "Thruster", volume = 3.2, pitch = 0.8, delay = 0.75 } }, -- it stops over the field
+	DropshipBrake = { { id = "Rumble", volume = 3.6, pitch = 0.6, most = 2 }, { id = "Thruster", volume = 4.2, pitch = 0.7 }, { id = "Thruster", volume = 3.2, pitch = 0.8, delay = 0.75 } }, -- it stops over the field
 	DropshipAlarm = { { id = 9118805673, volume = 4, pitch = 0.82, offset = 0.08 } }, -- Sci Fi Alarm Buzzy Whining Klaxon 3: the doors are about to open
 	DropshipOpen = {
+		{ id = "Rumble", volume = 3, pitch = 0.7, delay = 1.55, most = 2 }, -- the ramps meet the ground
 		{ id = 9125610247, volume = 2.7, pitch = 0.85, offset = 0.22, length = 0.6 }, -- Hydraulic Hatch Vehicle Rear: the latches
 		{ id = 9125975959, volume = 5.6, pitch = 0.9, offset = 0.78 }, -- Spaceship Doors Air Release: the bay's air
 		{ id = 9125925349, volume = 2.7, pitch = 1, offset = 0.12 }, -- Giant Machine servo: the ramps on their way down
@@ -101,7 +110,7 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = "RampStop", volume = 2.4, pitch = 1, delay = 1.13 }, -- home
 		{ id = 9125976311, volume = 5.6, pitch = 1, offset = 0.45, delay = 1.2 }, -- the seals
 	},
-	DropshipLift = { { id = "Thruster", volume = 4.8, pitch = 0.6 }, { id = "Thruster", volume = 3.5, pitch = 0.75, delay = 0.5 } }, -- off it goes
+	DropshipLift = { { id = "Rumble", volume = 3.6, pitch = 0.5, most = 2 }, { id = "Thruster", volume = 4.8, pitch = 0.6 }, { id = "Thruster", volume = 3.5, pitch = 0.75, delay = 0.5 } }, -- off it goes
 	DropshipHurt = { { id = "Buckle", volume = 4, pitch = 0.8 }, { id = 9114776906, volume = 1.3, pitch = 0.55 } }, -- its hull gives
 	DropshipFalling = {
 		{ id = 9119663427, volume = 2.6, pitch = 0.85, offset = 0.33, delay = 0.45 }, -- Submarine Alarm Klaxon 5: in the cockpit
@@ -162,6 +171,7 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9114428742, volume = 2.6, pitch = 0.6, delay = 0.15 }, -- Fireball Burning Whoosh By 1, slowed: down it comes
 	},
 	DropshipCrash = {
+		{ id = "Rumble", volume = 5, pitch = 0.45, most = 3 },
 		{ id = 9126233944, volume = 3, pitch = 0.5 }, -- Whoosh Slam, very low
 		{ id = 9114431677, volume = 2.6, pitch = 0.5, delay = 0.08 }, -- Fire Burst 2: the tanks go up
 		{ id = 9114776906, volume = 1.6, pitch = 0.4, delay = 0.3 }, -- Hard Metal Clanking Impact 11: the hull folds
@@ -258,10 +268,28 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9118883081, volume = 0.6, pitch = 1.3 }, -- the suit takes pressure again
 		{ id = 9117889191, volume = 1.3, pitch = 1.2, delay = 0.2 }, -- and the gun comes up
 	},
-	Slide = {
-		{ id = 9118768545, volume = 1.1, pitch = 0.95 }, -- Sand Impacts 7: the boots go out
-		{ id = 9118883081, volume = 0.35, pitch = 0.6 }, -- Searing Bursts 15, low: cloth and grit dragging
+	Dash = {
+		{ id = "Rush", volume = 1.5, pitch = 1.7, length = 0.5 }, -- the air closes behind you
+		{ id = 9114344096, volume = 0.8, pitch = 1.9 }, -- Energy Presence 6, high
+		{ id = 9120730275, volume = 0.9, pitch = 0.6 }, -- Whoosh Impact 1, low: the push in your back
 	},
+	SwordOut = { { id = 9118883081, volume = 0.8, pitch = 1.5 }, { id = 9114344096, volume = 0.6, pitch = 1.4 } }, -- it lights up
+	Slash = {
+		{ id = 9120730275, volume = 1.2, pitch = 1.75, most = 4 }, -- Whoosh Impact 1, high: the blade
+		{ id = "Rush", volume = 1.1, pitch = 2.1, length = 0.4, most = 4 },
+		{ id = 9118883081, volume = 0.45, pitch = 1.8, most = 4 }, -- Searing Bursts 15: the light on it
+	},
+	SlashCuts = { -- through the plates: hot metal, and a low hit under it
+		{ id = 9118883081, volume = 1.2, pitch = 0.95, most = 4 },
+		{ id = 9114776906, volume = 0.9, pitch = 1.35, most = 4 },
+		{ id = 9126233944, volume = 1, pitch = 0.8 },
+	},
+	ScrapCut = { { id = 9118883081, volume = 0.8, pitch = 1.25, most = 3 }, { id = 9114776906, volume = 0.65, pitch = 1.6, most = 3 } }, -- the same, through what is left of one
+	ScrapSpits = { { id = 9119992534, volume = 0.28, pitch = 1.9, length = 0.3, most = 3 } }, -- Tesla Coil 2: a loose wire
+	ScrapLands = { { id = "RobotStep", volume = 1.5, pitch = 1.35, most = 4 } },
+	JetDrive = { { id = 9125939570, volume = 1.1, pitch = 1.5, loop = true, offset = 1, length = 7.5 }, { id = 9112879951, volume = 1, pitch = 2.8, loop = true } }, -- Shuttle Craft Mid Size, quick, over the space bed
+	JetWarns = { { id = 9118883081, volume = 1.8, pitch = 0.7 }, { id = 9114344096, volume = 2, pitch = 1.9 } }, -- its blade goes up
+	JetDives = { { id = "Thruster", volume = 2.6, pitch = 1.1 }, { id = "Rush", volume = 2.2, pitch = 1.2, delay = 0.05 } },
 	GunReady = { { id = 9117889191, volume = 1.6, pitch = 1.2, offset = 1.03 } }, -- PPSH cocking and loading
 }
 
@@ -431,7 +459,7 @@ local function takesOf(layer: Layer): Takes.Set?
 	return if layer.loop or layer.offset then nil else TAKES[layer.id]
 end
 
-local function playLayer(layer: Layer, at: (Vector3 | Instance)?, gain: number, steady: boolean?, tuning: number?): AudioPlayer?
+local function playLayer(layer: Layer, at: (Vector3 | Instance)?, gain: number, steady: boolean?): AudioPlayer?
 	local n = live[layer.id] or 0
 	if not layer.loop and n >= (layer.most or MAX_LIVE) then
 		return nil
@@ -445,9 +473,7 @@ local function playLayer(layer: Layer, at: (Vector3 | Instance)?, gain: number, 
 		clip = template(layer.id :: number, layer.loop, layer.offset)
 	end
 	local pitch, volume = layer.pitch, layer.volume * gain
-	if tuning then
-		pitch, volume = pitch * tuning, Takes.around(volume, 0.065)
-	elseif not steady and not layer.loop then
+	if not steady and not layer.loop then
 		pitch, volume = Takes.around(pitch, PITCH), Takes.around(volume, VOLUME)
 	end
 	local p = GameAudio.play(clip, { at = at, volume = volume, pitch = pitch, cooldown = 0 })
@@ -480,80 +506,6 @@ local function playLayer(layer: Layer, at: (Vector3 | Instance)?, gain: number, 
 end
 
 local SoundRecipes = {}
-
--- Free Creator Store weapon foley. Source seconds, measured before pitch adjustment.
--- ManicxToast magazine, slide and cocking recordings, Indus10k2 SR/SG loads and DailySoundsFX rifle.
-local RIFLE_OUT, RIFLE_IN = 126422015942841, 125664367867423
-local SHORT_OUT, SHORT_IN = 93690236957193, 88718116756384
-local SLIDE, RACK, RETURN, SPRING = 115445830976202, 104732809594116, 101083304449597, 105237303273897
-local FEED, CLIP = 137782748730401, 77038266120137
-
-local function cut(id: number, offset: number, length: number, volume: number, pitch: number): Layer
-	return { id = id, offset = offset, length = length, volume = volume, pitch = pitch }
-end
-
--- Leave quiet beats between operations. The primary seating contact and final action carry the mix.
-local reloads: { [string]: { [string]: { Layer } } } = {
-	P02 = {
-		DrumOut = { cut(SHORT_OUT, 0.025, 0.16, 0.19, 1.10) },
-		Retrieve = { { id = "Cloth", volume = 0.19, pitch = 1.15 } },
-		DrumSeat = { cut(SHORT_IN, 0.07, 0.24, 1.95, 1.08) },
-		SlideHome = { cut(SLIDE, 0.065, 0.20, 0.39, 1.16) },
-	},
-	AR01 = {
-		Catch = { cut(SPRING, 0.038, 0.10, 0.64, 1.13) },
-		DrumOut = { cut(RIFLE_OUT, 0.06, 0.27, 0.62, 1.04) },
-		Retrieve = { { id = "Sling", volume = 0.13, pitch = 1.08 } },
-		DrumSeat = { cut(RIFLE_IN, 0.055, 0.24, 0.23, 1.02), cut(SHORT_IN, 0.087, 0.19, 1.23, 0.97) },
-		BoltBack = { cut(RACK, 0.042, 0.14, 0.76, 1.04) },
-		BoltHome = { cut(RACK, 0.337, 0.24, 0.16, 1.05) },
-	},
-	LMG03 = {
-		Catch = { cut(SHORT_OUT, 0.04, 0.11, 0.13, 0.90) },
-		DrumOut = { cut(RIFLE_OUT, 0.05, 0.42, 0.84, 0.80), { id = "Webbing", volume = 0.16, pitch = 0.92 } },
-		Retrieve = { { id = "Sling", volume = 0.19, pitch = 0.91 } },
-		DrumGuide = { cut(SHORT_IN, 0.095, 0.17, 1.04, 0.89) },
-		HeavySeat = { cut(CLIP, 0.15, 0.18, 1.15, 0.76), cut(RIFLE_IN, 0.072, 0.21, 0.105, 0.83) },
-		Lock = { cut(SPRING, 0.025, 0.16, 0.78, 0.85) },
-		BoltBack = { cut(RACK, 0.02, 0.16, 0.82, 0.86) },
-		BoltHome = { cut(RETURN, 0.46, 0.31, 0.60, 0.87) },
-	},
-	TC16 = {
-		Catch = { cut(SLIDE, 0.08, 0.13, 0.18, 0.89) },
-		DrumOut = { cut(SHORT_OUT, 0.014, 0.25, 0.25, 0.81) },
-		Retrieve = { { id = "Webbing", volume = 0.18, pitch = 1.02 } },
-		HeavySeat = { cut(FEED, 0.015, 0.235, 1.10, 0.92) },
-		Lock = { cut(CLIP, 0.17, 0.16, 0.86, 1.03) },
-	},
-	RL04 = {
-		Catch = { cut(CLIP, 0.145, 0.18, 0.70, 0.86) },
-		DrumOut = { cut(RETURN, 0.17, 0.30, 1.52, 0.78) },
-		Retrieve = { { id = "Cloth", volume = 0.37, pitch = 0.84 } },
-		DrumGuide = { cut(SHORT_IN, 0.058, 0.23, 0.88, 0.74) },
-		HeavySeat = { cut(FEED, 0.018, 0.23, 1.03, 0.76) },
-		Lock = { cut(RETURN, 0.47, 0.25, 0.46, 0.78) },
-		CellCharge = { cut(9118883081, 0.39, 0.44, 0.39, 1.27) },
-	},
-}
-
--- Keep each source ready once, including the quiet lead-in clips.
-for _, cues in reloads do
-	for _, layers in cues do
-		for _, layer in layers do
-			if type(layer.id) == "number" then Takes.hold({ template(layer.id) }) end
-		end
-	end
-end
-
-function SoundRecipes.reload(cue: string, gun: string, at: BasePart?, gain: number?)
-	local cues = reloads[gun]
-	local layers = cues and cues[cue]
-	if not layers then return end
-	local tuning = 2 ^ (math.random(-32, 32) / 1200)
-	for _, layer in layers do
-		playLayer(layer, at, gain or 1, true, tuning)
-	end
-end
 
 -- What play() started. Layers that come in late join it, and none do once it has been faded.
 export type Handle = { players: { AudioPlayer }, over: boolean }

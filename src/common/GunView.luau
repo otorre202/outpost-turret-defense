@@ -51,7 +51,7 @@ end
 
 -- What a view needs to know each frame. since: seconds after the last shot. reload: 0 to 1, or nil. aim: 0 from the hip, 1 on the sights.
 -- dim: how much darker its lights are.
-export type Moment = { since: number, shots: number, reload: number?, emptyDrum: boolean?, aim: number, dim: number? }
+export type Moment = { since: number, shots: number, reload: number?, aim: number, dim: number? }
 export type View = { model: Model, muzzle: Attachment, pose: (view: CFrame, m: Moment) -> (), destroy: () -> () }
 
 local PLACE = CFrame.new(0.26, -0.325, -0.23) -- the gun and arms from the camera: low and to the side, enemies on the right stay in view

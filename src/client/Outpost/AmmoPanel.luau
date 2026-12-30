@@ -183,6 +183,8 @@ function AmmoPanel.new(parent: Instance): Panel
 			HudIcons.show(dim, id)
 			HudIcons.show(bright, id)
 			label.Text, name.Text = Arsenal.GUNS[id].label, string.upper(Arsenal.GUNS[id].name)
+			local counts = not Arsenal.GUNS[id].melee
+			number.Visible, most.Visible, row.Visible = counts, counts, counts
 		end,
 		carry = function(slots, held)
 			swapped = os.clock()

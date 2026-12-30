@@ -17,7 +17,9 @@ local Timing = require(Shared:WaitForChild("Rules"):WaitForChild("Timing"))
 local TrooperRules = require(Shared.Rules:WaitForChild("TrooperRules"))
 local Takes = require(Shared:WaitForChild("Takes"))
 local RobotSounds = require(Shared:WaitForChild("RobotSounds"))
+local Shots = require(Shared:WaitForChild("Shots"))
 local EnemyFire = require(script.Parent:WaitForChild("EnemyFire"))
+local JetKit = require(Shared:WaitForChild("JetKit"))
 
 local RobotSpawner = {}
 
@@ -36,6 +38,7 @@ local alive: { [Model]: boolean } = {}
 local paused = false
 local stunned: { [Model]: number } = {} -- frozen by an EMP, or held for a knife: which time
 local stuns = 0
+local boarded: { [Model]: (wait: number) -> () } = {} -- still in a dropship: what lets it go (RobotSpawner.land)
 local startled: { [Model]: () -> () } = {} -- one next to it was just shot down
 local generation = 0 -- bumped by clear(); stale robot loops exit
 
@@ -62,6 +65,11 @@ local function activeWait(seconds: number, run: number, robot: Model?): boolean
 	end, function()
 		return paused or (robot ~= nil and stunned[robot] ~= nil)
 	end))
+end
+
+-- For who flies one (server/Jets): false when the mission is over.
+function RobotSpawner.wait(seconds: number, robot: Model): boolean
+	return activeWait(seconds, generation, robot) and alive[robot] ~= nil
 end
 
 local function shooterOf(humanoid: Humanoid): Player?
@@ -123,6 +131,11 @@ function RobotSpawner.init()
 	end
 end
 
+-- Something else they would walk into.
+function RobotSpawner.obstacle(thing: Instance)
+	solid:AddToFilter(thing)
+end
+
 function RobotSpawner.aliveCount(): number
 	local n = 0
 	for _ in alive do
@@ -178,6 +191,15 @@ end
 
 -- away: the way the shot that finished it was going.
 local function breakUp(robot: Model, away: Vector3)
+	if robot:GetAttribute("CutOn") then -- a sword went through it: every client cuts its own (Outpost/Slicer), this one only holds still
+		for _, part in robot:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.CanCollide = false
+				part.Anchored = true
+			end
+		end
+		return
+	end
 	local function throw(part: BasePart, up: number)
 		part.AssemblyLinearVelocity = away * (8 + 8 * math.random()) + Vector3.new(math.random() * 12 - 6, up * (0.7 + 0.6 * math.random()), math.random() * 12 - 6)
 		part.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 16
@@ -369,6 +391,9 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 		local share = math.random() * 0.9 -- the whole burst leads you as well, or as badly
 		for _ = 1, if up and dodges == steady then TrooperRules.BURST else 0 do
 			local from, body = muzzle(), prey.PrimaryPart
+			if not EnemyFire.clear(root.Position, from) then -- its rifle sticks through a wall
+				break
+			end
 			local at = TrooperRules.lead(from, EnemyFire.middle(prey), if body then body.AssemblyLinearVelocity else Vector3.zero, share)
 			EnemyFire.shoot(robot, from, TrooperRules.scatter(at - from, math.random(), math.sqrt(math.random())), prey, damage, hooks.hit, reach)
 			up = hold(TrooperRules.GAP, prey)
@@ -437,7 +462,7 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 			look(nil)
 			humanoid:MoveTo(root.Position)
 		else
-			local sees = near <= TrooperRules.RANGE and EnemyFire.clear(muzzle(), EnemyFire.middle(prey))
+			local sees = near <= TrooperRules.RANGE and EnemyFire.clear(muzzle(), EnemyFire.middle(prey)) and EnemyFire.clear(root.Position, muzzle())
 			local mark = prey
 			for _, craft in hooks.air() do
 				if TrooperRules.skyward(muzzle(), EnemyFire.middle(craft)) and math.random() < TrooperRules.SKY_SHARE and EnemyFire.clear(muzzle(), EnemyFire.middle(craft)) then
@@ -504,8 +529,9 @@ local function fight(robot: Model, humanoid: Humanoid, root: BasePart, damage: n
 end
 
 -- out: it stands on something above the land at `at` (a dropship's bay), and walks to here before it looks for prey.
--- still: something to shoot at; it only stands there.
-function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Hooks, out: Vector3?, still: boolean?): Model?
+-- ship: its model. It stands in there and is nobody yet, until RobotSpawner.land.
+-- still: something to shoot at; it only stands there. jet: a jet trooper, and what it starts with (server/Jets).
+function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Hooks, out: Vector3?, still: boolean?, jet: string?, ship: Model?): Model?
 	local robot = template:Clone()
 	local humanoid = robot:FindFirstChildOfClass("Humanoid")
 	if not humanoid then
@@ -524,6 +550,10 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 			end
 		end
 	end
+	if jet then
+		JetKit.dress(robot)
+		robot:SetAttribute("Jet", jet)
+	end
 	for _, part in robot:GetDescendants() do
 		if part:IsA("BasePart") and part.CanCollide then
 			local modifier = Instance.new("PathfindingModifier")
@@ -537,14 +567,24 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 	local floor = if out then nil else Workspace:Raycast(at + Vector3.new(0, 30, 0), Vector3.new(0, -60, 0), hills)
 	local pos = (if floor then floor.Position else at) + Vector3.new(0, bottomOffset + 0.25, 0)
 	robot:PivotTo(if out then CFrame.lookAlong(pos, (out - at) * Vector3.new(1, 0, 1)) else CFrame.new(pos) * (pivot - pivot.Position))
-	robot.Parent = activeFolder
 	local root = robot:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if root then
+	if ship and root then
+		root.Anchored = true
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false) -- held still it "falls over", and takes 2 s to get up
+		robot:SetAttribute("Riding", true)
+		for _, part in robot:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.CollisionGroup = Shots.RIDERS
+			end
+		end
+	end
+	robot.Parent = ship or activeFolder
+	if root and not ship then
 		pcall(function()
 			root:SetNetworkOwner(nil)
 		end)
 	end
-	alive[robot] = true
+	alive[robot] = if ship then nil else true
 	local run = generation
 
 	local previousHealth = humanoid.Health
@@ -594,13 +634,14 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 		frozen[robot] = nil
 		stunned[robot] = nil
 		alive[robot] = nil
+		boarded[robot] = nil
 	end)
-	if paused then
+	if paused and not ship then
 		setRobotFrozen(robot, true)
 	end
 
 	if root and not still then
-		task.spawn(function()
+		local function go()
 			local left = 4 -- seconds to get off; then it fights from wherever it is
 			while out and left > 0 and humanoid.Health > 0 and ((out - root.Position) * Vector3.new(1, 0, 1)).Magnitude > 2.5 do
 				humanoid:MoveTo(out)
@@ -609,10 +650,40 @@ function RobotSpawner.spawn(at: Vector3, stats: Stats, elite: boolean, hooks: Ho
 				end
 				left -= 0.1
 			end
+			for _, part in if ship then robot:GetDescendants() else {} do
+				if part:IsA("BasePart") then
+					part.CollisionGroup = "Default"
+				end
+			end
 			fight(robot, humanoid, root, damage, stats.shooters, elite, hooks, run)
-		end)
+		end
+		if ship then
+			boarded[robot] = function(wait)
+				alive[robot] = true
+				robot.Parent = activeFolder
+				root.Anchored = false
+				pcall(function()
+					root:SetNetworkOwner(nil)
+				end)
+				if activeWait(wait, run, robot) and humanoid.Health > 0 then
+					robot:SetAttribute("Riding", nil)
+					go()
+				end
+			end
+		else
+			task.spawn(go)
+		end
 	end
 	return robot
+end
+
+-- Its ship is down: from now on it is one of them. wait: seconds until it is its turn at the door.
+function RobotSpawner.land(robot: Model, wait: number)
+	local let = boarded[robot]
+	boarded[robot] = nil
+	if let and robot.Parent then
+		task.spawn(let, wait)
+	end
 end
 
 -- The golden one: it runs in along these places, has a look, and runs back out. Attribute Gold. gone: it got away.
@@ -700,6 +771,7 @@ function RobotSpawner.clear()
 	table.clear(stunned)
 	table.clear(aimed)
 	table.clear(taken)
+	table.clear(boarded)
 	EnemyFire.reset()
 	for _, robot in activeFolder:GetChildren() do
 		robot:Destroy()

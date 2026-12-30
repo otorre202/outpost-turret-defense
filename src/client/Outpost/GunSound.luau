@@ -1,8 +1,7 @@
 --!strict
--- Friendly plasma combines a short physical impact with a separate energy discharge. Enemy voices stay distinct.
+-- What a shot sounds like. Ours are recordings of real guns; the enemy's are energy weapons, so you can hear who is shooting.
 -- All from Pro Sound Effects in the Roblox Creator Store, several takes of each.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 local Takes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Takes"))
 local RobotSounds = require(ReplicatedStorage.Shared:WaitForChild("RobotSounds"))
 local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
@@ -41,69 +40,18 @@ for _, set in RobotSounds do
 	Takes.hold(set.clips)
 end
 
--- Offsets skip silence. Durations below are wall seconds and include the release.
-type Plasma = { body: string, level: number, gain: number, impact: number, pitch: number, tail: number, energy: Takes.Set }
-local PLASMA: { [string]: Plasma } = {
-	Pistol = { body = "Pistol", level = 0.087, gain = 0.55, impact = 0.13, pitch = 1.32, tail = 0.30, energy = Takes.new({
-		{ id = 9118792593, from = 0.215, loud = 0.110 }, { id = 9118792735, from = 0.214, loud = 0.110 },
-	}) },
-	Rifle = { body = "Rifle", level = 0.098, gain = 0.56, impact = 0.13, pitch = 1.14, tail = 0.25, energy = Takes.new({
-		{ id = 9118796819, from = 0.375, loud = 0.099 }, { id = 9118797349, from = 0.214, loud = 0.128 },
-	}) },
-	Drum = { body = "Rifle", level = 0.102, gain = 0.62, impact = 0.14, pitch = 0.81, tail = 0.21, energy = Takes.new({
-		{ id = 9118800295, from = 0.23, loud = 0.096 }, { id = 9118799386, from = 0.25, loud = 0.088 },
-	}) },
-	Heavy = { body = "Heavy", level = 0.119, gain = 0.72, impact = 0.32, pitch = 0.76, tail = 0.61, energy = Takes.new({
-		{ id = 9118791326, from = 0.30, loud = 0.126 }, { id = 9118790946, from = 0.35, loud = 0.116 },
-	}) },
-	Launcher = { body = "Launcher", level = 0.14, gain = 0.79, impact = 0.57, pitch = 0.78, tail = 1.09, energy = Takes.new({
-		{ id = 9118794381, from = 0.23, loud = 0.156 }, { id = 9118789193, from = 0.85, loud = 0.129 },
-	}) },
-}
-for _, profile in PLASMA do
-	Takes.hold(profile.energy.clips)
-end
-
-local function release(player: AudioPlayer?, duration: number)
-	if not player then return end
-	local fade = duration * 0.57
-	task.delay(duration - fade, function()
-		if player.Parent then
-			TweenService:Create(player, TweenInfo.new(fade, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Volume = 0 }):Play()
-			task.delay(fade + 0.01, player.Destroy, player)
-		end
-	end)
-end
-
-local lastRemote: { [string]: number } = {}
-local function discharge(gun: Arsenal.Gun, at: Instance?, gain: number)
-	local profile = PLASMA[gun.shot]
-	local body = VOICES[profile.body]
-	local drift = Takes.around(1, 0.023)
-	release(Takes.play(body.set, { at = at, volume = gain * body.volume * profile.gain, pitch = gun.voice * drift, spread = 0 }), profile.impact)
-	-- Match the first 100 ms across takes. Give the slower shots more low-end headroom.
-	local energy = profile.energy
-	release(Takes.play(energy, { at = at, volume = gain * profile.level / energy.takes[1].loud, pitch = profile.pitch * drift, spread = 0 }), profile.tail)
-end
-
 local GunSound = {}
 
 -- Your own shot: flat, in your hands.
 function GunSound.mine(gun: Arsenal.Gun)
-	discharge(gun, nil, 1)
+	local voice = VOICES[gun.shot]
+	Takes.play(voice.set, { volume = voice.volume, pitch = gun.voice, spread = 0.025 })
 end
 
 -- heavy: the guns of a ship.
 -- Somebody else's, at their gun. gun = nil: a turret or a Guardian, a rifle pitched down to a heavy one.
 function GunSound.theirs(gun: Arsenal.Gun?, enemy: boolean, at: Instance?, heavy: boolean?)
-	if gun and not enemy then
-		local now = os.clock()
-		if now - (lastRemote[gun.shot] or -math.huge) < EVERY then return end
-		lastRemote[gun.shot] = now
-		discharge(gun, at, OTHERS)
-		return
-	end
-	local voice = if enemy then VOICES.Enemy else VOICES.Rifle
+	local voice = if enemy then VOICES.Enemy else VOICES[if gun then gun.shot else "Rifle"]
 	Takes.play(voice.set, { at = at, volume = if enemy then voice.volume * (if heavy then 3 else 1) else voice.volume * OTHERS, pitch = if gun then gun.voice elseif heavy then 0.62 elseif enemy then 0.9 else 0.78, every = EVERY })
 end
 

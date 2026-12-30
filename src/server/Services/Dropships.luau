@@ -4,7 +4,9 @@
 -- Clients draw it (Outpost/Dropship.client) from a model in Workspace.EnemyAir: Field (where, and which way home is), From and Mirror (which way it comes: DropshipRules.Flight), Born (server time it was called; moves on
 -- with every pause), Health (its share left), Circles (it goes round the beachhead before it leaves). A roof gun about to fire: Gun
 -- (which), Aim (where), Fires (when, seconds into its visit). Shot down: Spot (where it will hit), Fall (seconds until it does), Down (when, seconds
--- into its visit). Here it is only a box to shoot at, a floor, and two ramps the troopers walk off.
+-- into its visit). Here it is a box to shoot at; and while it stands there its own hull, solid
+-- for feet and shots with the doors open, a floor, and two ramps the troopers walk off. They stand in the bay from when it starts to come down:
+-- children of the model, where they will be when it is down; the clients carry them along until then (RobotSpawner.land).
 -- Only what bursts hurts it (Dropships.blast): the RL-04 and the SAM site. Whoever is still aboard goes down with it.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -17,6 +19,8 @@ local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("DropshipRules"))
 local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
 local EnemyFire = require(script.Parent:WaitForChild("EnemyFire"))
+local Shots = require(Shared:WaitForChild("Shots"))
+local kit = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("Dropship")
 
 local Dropships = {}
 Dropships.onLost = nil :: ((by: Player, target: Model) -> ())? -- PhaseService pays for it
@@ -28,11 +32,11 @@ local FEET = Vector3.new(0, 2.5, 0) -- from somebody's middle to the ground: the
 local SOON = 0.25 -- seconds: a little over PhaseService's step, so no bolt waits for the next one
 
 type Ship = {
-	model: Model, field: BasePart, at: CFrame, t: number, ticked: number, born: number, squad: number, off: number, floor: { BasePart },
+	model: Model, field: BasePart, at: CFrame, t: number, ticked: number, born: number, squad: number, off: number, floor: { BasePart }, riders: { Model }, -- off: out of the ship's hands. floor: and its hull
 	flight: Rules.Flight, gun: number, next: number, burst: { prey: Model, spot: Vector3, fires: number, shot: number }?, -- next: when it looks for somebody again
 	health: number, most: number, down: { by: Player, spot: Vector3, over: number, hit: boolean }?, -- over: when it hits the ground
 }
-export type Step = (from: Vector3, to: Vector3) -> () -- a trooper leaves: from the bay, down the ramp to here
+export type Step = (from: Vector3, to: Vector3, ship: Model) -> Model? -- a trooper comes aboard: he stands here, and will leave down the ramp to there
 
 local ships: { Ship } = {}
 local lastField: BasePart? = nil
@@ -41,9 +45,44 @@ local air: Folder
 local function floor(at: CFrame, size: Vector3, parent: Instance): BasePart
 	local p = Instance.new("Part")
 	p.Name, p.Size, p.CFrame, p.Transparency = "Floor", size, at, 1
-	p.Anchored, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false
+	p.Anchored, p.CanQuery, p.CanTouch, p.CastShadow, p.CollisionGroup = true, false, false, false, Shots.DECK
 	p.Parent = parent
 	return p
+end
+
+-- The hull as you see it, solid. The kit's own shapes: the bay is hollow, its doors are open.
+local function hull(s: Ship, keel: CFrame)
+	local hang: { { any } } = { { "Bay", CFrame.identity }, { "Cockpit", CFrame.identity }, { "Aft", CFrame.identity } }
+	for _, at in Rules.PODS do
+		table.insert(hang, { "Pod", at })
+	end
+	for _, h in hang do
+		local src = kit:FindFirstChild(h[1])
+		if src and src:IsA("BasePart") then
+			local p = src:Clone()
+			p:ClearAllChildren()
+			p.Name, p.CFrame, p.Transparency, p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow, p.CollisionGroup = "Hull", keel * h[2] * src.PivotOffset:Inverse(), 1, true, true, true, false, false, Shots.HULL
+			p.Parent = s.model
+			table.insert(s.floor, p)
+		end
+	end
+end
+
+-- Nobody ends up inside it: whoever stands where it comes down is put beside it.
+local function makeRoom(keel: CFrame)
+	local bodies = RobotSpawner.near(keel.Position, 40)
+	for _, player in Players:GetPlayers() do
+		if player.Character and player:GetAttribute("Aboard") == false then
+			table.insert(bodies, player.Character)
+		end
+	end
+	for _, char in bodies do
+		local at = keel:PointToObjectSpace(char:GetPivot().Position)
+		if math.abs(at.X) < 13 and at.Z > -29 and at.Z < 30 and at.Y > -4 and at.Y < 14 then
+			local spot = keel * Vector3.new(if at.X >= 0 then 16 else -16, at.Y, at.Z)
+			char:PivotTo(char:GetPivot().Rotation + spot + Vector3.yAxis)
+		end
+	end
 end
 
 -- Seconds into its visit, right now: a tick is a fifth of a second, and it can do 20 studs in that.
@@ -114,6 +153,7 @@ function Dropships.call(squad: number, threat: number, circles: boolean, only: B
 	if not air then
 		air = Instance.new("Folder")
 		air.Name, air.Parent = "EnemyAir", Workspace
+		RobotSpawner.obstacle(air)
 	end
 	local from, mirror = Rules.WAYS[math.random(#Rules.WAYS)], math.random() < 0.5
 	local model, health = Instance.new("Model"), Rules.health(threat)
@@ -127,24 +167,26 @@ function Dropships.call(squad: number, threat: number, circles: boolean, only: B
 	model:SetAttribute("Health", 1)
 	model.Parent = air
 	table.insert(ships, {
-		model = model, field = field, at = field.CFrame, t = t, ticked = now, born = now - t, squad = squad, off = 0, floor = {},
+		model = model, field = field, at = field.CFrame, t = t, ticked = now, born = now - t, squad = squad, off = 0, floor = {}, riders = {},
 		flight = Rules.flight(field.CFrame, from, mirror, circles), gun = 1, next = Rules.circling(), burst = nil, health = health, most = health, down = nil,
 	})
 	return field:GetAttribute("Lane"), model
 end
 
 -- ===== shooting at it
--- Where something on its way from -> to meets the first hull.
-function Dropships.struck(from: Vector3, to: Vector3): Vector3?
+-- Where something on its way from -> to meets the first hull in the air. One that has landed is solid: the shot's own ray meets that, or
+-- goes in at the door. by: not this one, it is what shoots.
+function Dropships.struck(from: Vector3, to: Vector3, by: Model?): Vector3?
 	local first: number? = nil
 	for _, s in ships do
-		local share = if s.down then nil else Rules.struck(s.at * Rules.at(clock(s), s.flight), from, to)
+		local share = if s.down or #s.floor > 0 or s.model == by then nil else Rules.struck(s.at * Rules.at(clock(s), s.flight), from, to)
 		if share and (first == nil or share < first) then
 			first = share
 		end
 	end
 	return if first then from:Lerp(to, first) else nil
 end
+EnemyFire.hull = Dropships.struck
 
 -- For what shoots at them: where the middle of each hull will be, this many seconds from now, the RL-04 rounds it can still take, and
 -- which one it is. The nearest to `from` first.
@@ -209,6 +251,11 @@ local function shake(s: Ship, by: Player, at: Vector3, rounds: number, radius: n
 	local spot, fall = Dropships.landing(from, s.at:VectorToWorldSpace(Rules.speed(t, s.flight)), from.Y - s.at.Y)
 	s.down = { by = by, spot = spot, over = t + fall, hit = false }
 	clearFloor(s)
+	for _, robot in s.riders do
+		if robot:GetAttribute("Riding") then -- still aboard
+			robot:Destroy()
+		end
+	end
 	s.model:SetAttribute("Spot", spot)
 	s.model:SetAttribute("Fall", fall)
 	s.model:SetAttribute("Down", t) -- last: the clients wait for this one
@@ -235,7 +282,7 @@ local function prey(s: Ship, i: number): Model?
 	for _, one in list do
 		local spot = EnemyFire.middle(one)
 		local yaw, tilt, can = Rules.aim(at, i, spot)
-		if can and EnemyFire.clear(Rules.muzzle(at, i, yaw, tilt), spot) then
+		if can and EnemyFire.clear(Rules.muzzle(at, i, yaw, tilt), spot, s.model) then
 			table.insert(found, one)
 		end
 	end
@@ -304,21 +351,33 @@ local function fly(s: Ship, dt: number, step: Step)
 		return
 	end
 	local keel = s.at * Rules.at(Rules.LANDED)
+	if #s.floor == 0 and s.t >= Rules.LANDED - 0.8 and s.t < Rules.LANDED + 0.5 then
+		makeRoom(keel)
+	end
 	if #s.floor == 0 and s.t >= Rules.LANDED and s.t < Rules.LEAVES then
+		hull(s, keel)
 		table.insert(s.floor, floor(keel * CFrame.new(0, Rules.FLOOR - 0.5, 0), Vector3.new(18, 1, 9), s.model))
 		for _, side in { 1, -1 } do
 			local hinge = keel * CFrame.Angles(0, if side == 1 then 0 else math.pi, 0) * CFrame.new(Rules.HINGE) * CFrame.Angles(0, 0, -math.rad(Rules.OPEN))
 			table.insert(s.floor, floor(hinge * CFrame.new(3, -0.5, 0), Vector3.new(7, 1, 9), s.model))
 		end
 	end
-	while s.off < s.squad do
-		local at, side = Rules.leaves(s.off + 1)
-		if s.t < at then
-			break
+	local came = 0
+	while s.off == 0 and #s.riders < s.squad and s.t >= Rules.IN and (came < 2 or s.t >= Rules.LANDED) do -- two a tick, not all of them at once
+		local at = Rules.bunk(#s.riders + 1, s.squad)
+		local robot = step(keel * at, keel * Vector3.new(math.sign(at.X) * 19, -Rules.HOVER, at.Z * 1.5 + 3 * (math.random() - 0.5)), s.model)
+		if not robot then
+			s.squad -= 1
+			continue
 		end
-		s.off += 1
-		local aside = (math.random() - 0.5) * 5
-		step(keel * Vector3.new(side * 4, Rules.FLOOR, aside), keel * Vector3.new(side * 19, -Rules.HOVER, aside * 1.6))
+		table.insert(s.riders, robot)
+		came += 1
+	end
+	if s.off == 0 and s.t >= Rules.LANDED then
+		s.off = s.squad
+		for i, robot in s.riders do
+			RobotSpawner.land(robot, Rules.leaves(i) - Rules.LANDED)
+		end
 	end
 	if s.t >= Rules.LEAVES then
 		clearFloor(s)

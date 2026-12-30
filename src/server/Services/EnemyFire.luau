@@ -18,11 +18,13 @@ local TurretService = require(script.Parent:WaitForChild("TurretService"))
 local EnemyFire = {}
 
 export type Hit = (prey: Model, damage: number, from: Vector3) -> ()
-type Bolt = { from: Vector3, at: Vector3, velocity: Vector3, left: number, prey: Model, damage: number, hit: Hit }
+type Bolt = { from: Vector3, at: Vector3, velocity: Vector3, left: number, prey: Model, damage: number, hit: Hit, by: Model }
 
 local TURRET_SIZE = 2.4 -- studs
 local bolts: { [Bolt]: true } = {}
 local paused = false
+-- Where something on its way meets a dropship in the air, which has no parts here; not `by` itself. Dropships fills it in.
+EnemyFire.hull = nil :: ((from: Vector3, to: Vector3, by: Model?) -> Vector3?)?
 
 local params = Shots.params()
 params.IgnoreWater = true
@@ -33,8 +35,11 @@ function EnemyFire.middle(prey: Model): Vector3
 	return if part then part.Position else prey:GetPivot().Position
 end
 
--- Nothing solid between here and there. Players and other troopers don't count.
-function EnemyFire.clear(from: Vector3, to: Vector3): boolean
+-- Nothing solid between here and there. Players and other troopers don't count. by: the ship that looks.
+function EnemyFire.clear(from: Vector3, to: Vector3, by: Model?): boolean
+	if EnemyFire.hull and EnemyFire.hull(from, to, by) then
+		return false
+	end
 	local ignore: { Instance } = params.FilterDescendantsInstances
 	for _, p in Players:GetPlayers() do
 		if p.Character then
@@ -51,13 +56,17 @@ end
 function EnemyFire.shoot(shooter: Model, from: Vector3, dir: Vector3, prey: Model, damage: number, hit: Hit, reach: number?)
 	local velocity = dir.Unit * TrooperRules.BOLT
 	Net.fireAll("TracerShot", shooter, from, velocity, 0)
-	bolts[{ from = from, at = from, velocity = velocity, left = (reach or TrooperRules.RANGE * 1.6) / TrooperRules.BOLT, prey = prey, damage = damage, hit = hit }] = true
+	bolts[{ from = from, at = from, velocity = velocity, left = (reach or TrooperRules.RANGE * 1.6) / TrooperRules.BOLT, prey = prey, damage = damage, hit = hit, by = shooter }] = true
 end
 
 local function step(b: Bolt, dt: number): boolean -- true: it is over
 	local to = b.at + b.velocity * dt
 	local touched = Workspace:Raycast(b.at, to - b.at, params)
 	local stop = if touched then touched.Position else to
+	local hull = if EnemyFire.hull then EnemyFire.hull(b.at, stop, b.by) else nil
+	if hull then
+		touched, stop = nil, hull
+	end
 	local _, dome = Domes.stop(b.at, stop)
 	if dome then
 		TurretService.hit(dome, b.damage)
@@ -79,7 +88,7 @@ local function step(b: Bolt, dt: number): boolean -- true: it is over
 	end
 	b.at = to
 	b.left -= dt
-	return b.left <= 0
+	return hull ~= nil or b.left <= 0
 end
 
 function EnemyFire.setPaused(value: boolean)

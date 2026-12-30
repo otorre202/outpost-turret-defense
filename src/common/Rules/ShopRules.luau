@@ -34,6 +34,7 @@ ShopRules.GUNS = table.freeze({
 	{ id = "AR01", title = "RIPTIDE RIFLE", line = "Light and easy. A good friend at any distance.", pro = "Hits far away", con = "Small hits" },
 	{ id = "LMG03", title = "UNDERTOW DRUM GUN", line = "A huge drum of ammo. Hold the trigger and go!", pro = "100 fast shots", con = "Slow reload, wild aim" },
 	{ id = "TC16", title = "HEAVY PLASMA GUN", line = "Big, strong shots. Each one hits like a truck.", pro = "Big hits, hurts tanks", con = "Slow shots, heavy" },
+	{ id = "SWORD", title = "PLASMA SWORD", line = "Slices troopers in half! Get close and swing.", pro = "Never runs out", con = "Only works up close" },
 	{ id = "P02", title = "SKIPPER PISTOL", line = "Your backup. Out in a flash, and you run faster.", pro = "Fast feet, fast reload", con = "Weak from far away" },
 	{ id = "RL04", title = "BREAKER LAUNCHER", line = "Rockets that explode! Your pack makes new ones.", pro = "Blows up tanks and ships", con = "Few rockets, slow reload" },
 })

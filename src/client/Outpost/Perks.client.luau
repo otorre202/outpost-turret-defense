@@ -122,9 +122,15 @@ player:GetAttributeChangedSignal("Perks"):Connect(mine)
 refresh()
 mine()
 
--- the slide that filled your gun says so
+-- the dash that filled your gun says so
+local dashed = -math.huge
+player:GetAttributeChangedSignal("Pace"):Connect(function()
+	if player:GetAttribute("Pace") == "dash" then
+		dashed = os.clock()
+	end
+end)
 player:GetAttributeChangedSignal("CurrentAmmo"):Connect(function()
-	if player:GetAttribute("Stance") == "slide" and Rules.has(player, "Slide") and player:GetAttribute("CurrentAmmo") == player:GetAttribute("MaxAmmo") then
+	if os.clock() - dashed < 0.7 and Rules.has(player, "Dash") and player:GetAttribute("CurrentAmmo") == player:GetAttribute("MaxAmmo") then
 		UiSound.play("Ready")
 	end
 end)

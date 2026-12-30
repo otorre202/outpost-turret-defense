@@ -11,6 +11,7 @@ local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
 local StrikeRules = require(Shared.Rules:WaitForChild("StrikeRules"))
 local GunRules = require(Shared.Rules:WaitForChild("GunRules"))
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
+local ArmorRules = require(Shared.Rules:WaitForChild("ArmorRules"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local DropService = require(script.Parent:WaitForChild("DropService"))
 local LoadoutService = require(script.Parent:WaitForChild("LoadoutService"))
@@ -94,6 +95,27 @@ function UpgradeService.unlock(player: Player, name: string): (boolean, string)
 	return true, `The {if turret then turret.title else strike.word:lower()} is yours. Call it down on the planet.`
 end
 
+function UpgradeService.buySuit(player: Player): (boolean, string)
+	local d = DataService.get(player)
+	if not d then
+		return false, "Your save is still loading."
+	elseif not DropService.aboard(player) then
+		return false, "Suits are only fitted aboard the Long Watch."
+	end
+	local suit, why = ArmorRules.buy(ArmorRules.tier(d.Suit.Tier), d.Level, d.Points, d.Xenite)
+	if not suit then
+		return false, why :: string
+	end
+	DataService.update(player, function(data)
+		data.Points -= suit.points
+		data.Xenite -= suit.xenite
+		data.Suit.Tier = ArmorRules.tier(data.Suit.Tier) + 1
+		data.Suit.Shown = 0
+		data.CareerPower += 1
+	end)
+	return true, `The {suit.word} suit is yours. Armor {suit.armor}.`
+end
+
 local function setupPlayer(player: Player)
 	player:SetAttribute("Reloading", false)
 end
@@ -114,6 +136,17 @@ function UpgradeService:Start()
 	Net.on("Unlock", { "string" }, function(player, name)
 		local _, msg = UpgradeService.unlock(player, name)
 		Net.fireClient(player, "UINotice", msg)
+	end, 4)
+	Net.on("BuySuit", {}, function(player)
+		local _, msg = UpgradeService.buySuit(player)
+		Net.fireClient(player, "UINotice", msg)
+	end, 3)
+	Net.on("ShowSuit", { "number" }, function(player, n)
+		DataService.update(player, function(data)
+			if n % 1 == 0 and n >= 0 and n <= ArmorRules.tier(data.Suit.Tier) then
+				data.Suit.Shown = n
+			end
+		end)
 	end, 4)
 	DataService.onLoaded:Connect(setupPlayer)
 	for _, player in Players:GetPlayers() do

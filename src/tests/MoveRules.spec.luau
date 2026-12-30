@@ -7,7 +7,7 @@ return function(Shared: any)
 	local function go(m: any, seconds: number, input: { [string]: any }, fps: number?): number
 		local dt, far = 1 / (fps or 60), 0
 		for _ = 1, math.floor(seconds / dt + 0.5) do
-			local i: any = { move = AHEAD, look = AHEAD, run = false, low = false, jump = false, trigger = false, grounded = true }
+			local i: any = { move = AHEAD, look = AHEAD, run = false, low = false, dash = false, jump = false, trigger = false }
 			for k, v in input do
 				i[k] = v
 			end
@@ -51,88 +51,47 @@ return function(Shared: any)
 			go(m, 0.05, { run = true, trigger = true })
 			t.eq(m.stance, "stand")
 		end,
-		["a slide needs a run, and gives way to it again"] = function(t)
-			local m = Rules.new()
-			go(m, 1 / 60, { low = true })
-			t.eq(m.stance, "crouch", "from a walk you crouch")
-			m = Rules.new()
-			go(m, 0.5, { run = true })
-			go(m, 1 / 60, { run = true, low = true })
-			t.eq(m.stance, "slide")
-			t.ok(m.speed > Rules.RUN)
-			go(m, 0.1, { run = true, trigger = true })
-			t.eq(m.stance, "slide", "you can shoot in it")
-			go(m, Rules.SLIDE_TIME, { run = true })
-			t.eq(m.stance, "run")
-		end,
-		["a phone's button slides from a walk too, ahead or aside, even with the gun up"] = function(t)
-			for _, way in { AHEAD, Vector3.xAxis, (AHEAD + Vector3.xAxis).Unit, AHEAD * 0.7 } do
+		["a dash goes the way you push, any way, with the gun up and from a crouch"] = function(t)
+			for _, way in { AHEAD, Vector3.xAxis, -AHEAD } do
 				local m = Rules.new()
-				go(m, 0.3, { move = way, aim = true })
-				go(m, 1 / 60, { move = way, aim = true, trigger = true, low = true, dash = true })
-				t.eq(m.stance, "slide")
-				t.near((m.dir - way.Unit).Magnitude, 0, 1e-5)
-			end
-		end,
-		["it crouches when you stand, creep or back off"] = function(t)
-			for _, way in { Vector3.zero, AHEAD * 0.3, -AHEAD } do
-				local m = Rules.new()
-				go(m, 1 / 60, { move = way, low = true, dash = true })
+				go(m, 1 / 60, { move = Vector3.zero, low = true })
 				t.eq(m.stance, "crouch")
+				go(m, 1 / 60, { move = way, aim = true, trigger = true, dash = true })
+				t.eq(m.stance, "dash")
+				t.near((m.dir - way).Magnitude, 0, 1e-5)
 			end
+			local m = Rules.new()
+			go(m, 1 / 60, { move = Vector3.zero, dash = true })
+			t.near((m.dir - AHEAD).Magnitude, 0, 1e-5, "without a push: where you look")
 		end,
-		["a phone's button can't chain slides, and mashing it doesn't crouch you"] = function(t)
-			local m, slid = Rules.new(), 0
-			for _ = 1, 600 do
-				go(m, 1 / 60, { low = true, dash = true })
-				t.ok(m.stance ~= "crouch")
-				slid += if m.stance == "slide" then 1 else 0
-			end
-			t.ok(slid / 600 < 0.65, `share of time sliding {slid / 600}`)
-		end,
-		["you cannot chain slides without running in between"] = function(t)
+		["it is over at once, and a run goes on"] = function(t)
 			local m = Rules.new()
 			go(m, 0.5, { run = true })
-			local slid = 0
-			for _ = 1, 600 do
-				go(m, 1 / 60, { run = true, low = true })
-				t.ok(m.stance ~= "crouch", "mashing the key keeps you on your feet")
-				slid += if m.stance == "slide" then 1 else 0
+			go(m, 1 / 60, { run = true, dash = true })
+			go(m, Rules.DASH_TIME + 0.02, { run = true })
+			t.eq(m.stance, "run")
+		end,
+		["mashing it gives one dash per rest, and never a crouch"] = function(t)
+			for _, fps in { 30, 60, 120 } do
+				local m, dashes, was = Rules.new(), 0, "stand"
+				for _ = 1, 6 * fps do
+					go(m, 1 / fps, { dash = true }, fps)
+					t.ok(m.stance ~= "crouch")
+					dashes += if m.stance == "dash" and was ~= "dash" then 1 else 0
+					was = m.stance
+				end
+				t.ok(dashes >= 5 and dashes <= 6, `{fps}: {dashes} in six seconds`)
 			end
-			t.ok(slid / 600 < 0.65, `share of time sliding {slid / 600}`)
 		end,
-		["mashing crouch doesn't stop a run from starting"] = function(t)
-			local m = Rules.new()
-			go(m, 1 / 60, { low = true, run = true })
-			t.eq(m.stance, "run")
-			m = Rules.new()
-			go(m, 1 / 60, { low = true })
-			go(m, 1 / 60, { low = true, run = true })
-			t.eq(m.stance, "run", "out of a crouch too")
+		["one button for both: the stick decides"] = function(t)
+			t.ok(Rules.dashes(AHEAD * 0.7) and Rules.dashes(-AHEAD))
+			t.ok(not Rules.dashes(Vector3.zero) and not Rules.dashes(AHEAD * 0.3))
 		end,
-		["a jump cancels a slide and a crouch"] = function(t)
+		["a jump ends a crouch"] = function(t)
 			local m = Rules.new()
-			go(m, 0.5, { run = true })
-			go(m, 1 / 60, { run = true, low = true })
-			go(m, 1 / 60, { run = true, jump = true })
-			t.eq(m.stance, "run")
-			t.ok(m.speed > Rules.RUN, "it keeps some of the slide's speed")
-			m = Rules.new()
 			go(m, 1 / 60, { low = true })
 			go(m, 1 / 60, { jump = true })
 			t.eq(m.stance, "stand")
-		end,
-		["a slide goes as far at 30 frames a second as at 120"] = function(t)
-			local far = {}
-			for _, fps in { 30, 60, 120 } do
-				local m = Rules.new()
-				go(m, 0.5, { run = true }, fps)
-				go(m, 1 / fps, { run = true, low = true }, fps)
-				table.insert(far, go(m, Rules.SLIDE_TIME - 1 / fps, { run = true }, fps))
-			end
-			t.near(far[1], far[3], 1.2)
-			t.near(far[2], far[3], 1.2)
-			t.ok(far[3] > 14 and far[3] < 24, `slid {far[3]} studs`)
 		end,
 		["crouch toggles, and running stands you up"] = function(t)
 			local m = Rules.new()

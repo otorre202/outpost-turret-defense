@@ -23,6 +23,7 @@ local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 local Posing = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Posing"))
 local KeyTag = require(script.Parent:WaitForChild("KeyTag"))
 local jolt = require(script.Parent:WaitForChild("Jolt"))
+local Blade = require(script.Parent:WaitForChild("Blade"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local player = Players.LocalPlayer
@@ -256,25 +257,19 @@ player:GetAttributeChangedSignal("Knifing"):Connect(function()
 	end
 end)
 local function target(): boolean
-	if player:GetAttribute("Aboard") ~= false or player:GetAttribute("Haul") == nil or os.clock() < rested or state:GetAttribute("Paused") then
+	if os.clock() < rested or player:GetAttribute("Haul") == nil or not Blade.can() or player:GetAttribute("Slashing") then
 		return false
-	end
-	for _, name in { "Dropping", "Menu", "Mortar", "Placing", "Downed", "Reviving", "Knifing", "Riding", "Throwing" } do
-		if player:GetAttribute(name) then
-			return false
-		end
 	end
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local robots = Workspace:FindFirstChild("ActiveRobots")
 	if not (root and root:IsA("BasePart") and robots) then
 		return false
 	end
-	local spots, models = {}, {}
+	local spots = {}
 	for _, robot in robots:GetChildren() do
 		local body, humanoid = robot:FindFirstChild("HumanoidRootPart"), robot:FindFirstChildOfClass("Humanoid")
-		if body and body:IsA("BasePart") and humanoid and humanoid.Health > 0 and not robot:GetAttribute("Knifed") then
+		if body and body:IsA("BasePart") and humanoid and humanoid.Health > 0 and not robot:GetAttribute("Knifed") and not robot:GetAttribute("Jet") then
 			table.insert(spots, body.Position)
-			table.insert(models, robot)
 		end
 	end
 	local i = Rules.choose(root.Position, root.CFrame.LookVector, spots)

@@ -109,6 +109,9 @@ end
 -- Down on the ground you have your pistol, loaded, however empty it was (owner, 2026-12-25). Up again: the gun you had.
 function LoadoutService.sidearm(player: Player, down: boolean)
 	local id = if down then player:GetAttribute("Secondary") else before[player]
+	if down and type(id) == "string" and Arsenal.GUNS[id].melee then
+		id = Arsenal.START.Secondary -- no swinging a sword from your knees
+	end
 	if not left[player] or type(id) ~= "string" then
 		return
 	end
@@ -124,14 +127,20 @@ function LoadoutService.sidearm(player: Player, down: boolean)
 	hold(player, id)
 end
 
--- In the Armory: which gun goes in its slot.
-function LoadoutService.pick(player: Player, id: string)
+-- In the Armory: which gun goes in its slot. at: which one, for a gun that fits in two.
+function LoadoutService.pick(player: Player, id: string, at: string?)
 	local gun, d = Arsenal.GUNS[id], DataService.get(player)
-	if not gun or not d or not DropService.aboard(player) or not GunRules.owns(d.Purchases, id) then
+	local slot = at or gun and gun.slot
+	if not gun or not d or not Arsenal.fits(gun, slot) or not DropService.aboard(player) or not GunRules.owns(d.Purchases, id) then
 		return
 	end
 	DataService.update(player, function(data)
-		data.Loadout[gun.slot] = id
+		for other, had in data.Loadout do
+			if had == id then
+				data.Loadout[other] = nil -- it moves: the free one is back where it was
+			end
+		end
+		data.Loadout[slot] = id
 	end)
 	show(player)
 	fill(player)
@@ -146,7 +155,7 @@ end
 
 function LoadoutService:Start()
 	Net.on("TakeGun", { "string" }, LoadoutService.take, 6)
-	Net.on("PickGun", { "string" }, LoadoutService.pick, 4)
+	Net.on("PickGun", { "string", "string" }, LoadoutService.pick, 4)
 	task.spawn(function()
 		while true do
 			makeRockets(task.wait(1))

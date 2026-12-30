@@ -1,7 +1,6 @@
 --!strict
--- Your menu: resume, what you see and hear, and on a phone where the buttons are. Only yours: alone it stops the mission, with a
--- partner the fight goes on (RunRules.mayPause, owner 2026-12-24). Aboard the ship it is the settings.
--- The local attribute Menu says it is open; the gun, the turret slots and the visor go by that, the world by GameState.Paused.
+-- The settings, from the wrist menu (WristMenu): what you see and hear, and on a phone where the buttons are. Only yours: alone it
+-- stops the mission, with a partner the fight goes on (MenuHold).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -14,11 +13,11 @@ local PadRules = require(Shared:WaitForChild("Rules"):WaitForChild("PadRules"))
 local RunRules = require(Shared:WaitForChild("Rules"):WaitForChild("RunRules"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 local Chunky = require(script.Parent:WaitForChild("Chunky"))
+local MenuHold = require(script.Parent:WaitForChild("MenuHold"))
 local UiSound = require(script.Parent:WaitForChild("UiSound"))
 
 local PauseMenu = {}
 local player = Players.LocalPlayer
-local state = ReplicatedStorage:WaitForChild("GameState")
 local WIDE, EDGE, ROW, GAP = 720, 20, 58, 8 -- two rows side by side
 local OFF, AMBER = Color3.fromRGB(60, 78, 94), Color3.fromRGB(255, 175, 80)
 
@@ -114,45 +113,33 @@ function PauseMenu.build(sheet: StyleSheet): () -> ()
 	end
 	local function tell()
 		local alone, up = RunRules.mayPause(#Players:GetPlayers()), aboard()
-		title.Text = if up then "SETTINGS" elseif alone then "PAUSED" else "MENU"
+		title.Text = "SETTINGS"
 		line.Text = if up then "Set it up the way you like it." elseif alone then "The mission waits for you." else "The fight goes on! Enemies can still hit you."
 		line.TextColor3 = if up or alone then Chunky.MUTED else AMBER;
 		(resumeWord :: TextLabel).Text = if up then "DONE" else "RESUME";
 		HudIcons.show(resumeSign :: ImageLabel, if up then "check" else "play-large")
-	end
-	local function sync() -- the world stands still exactly while you are alone in here
-		local want = dialog.isOpen() and not aboard() and RunRules.mayPause(#Players:GetPlayers())
-		if (state:GetAttribute("Paused") == true) ~= want then
-			Net.fire("SetPaused", want)
-		end
 	end
 	dialog = H.dialog(panel, {
 		scrim = scrim, first = resume, freeze = true,
 		onOpen = function() -- the first-person camera locks the mouse
 			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 			UiSound.play("Open")
-			player:SetAttribute("Menu", true)
+			MenuHold.set("Settings", true)
 			fit()
 			tell()
-			sync()
 		end,
 		onClose = function()
 			UiSound.play("Close")
-			player:SetAttribute("Menu", nil)
-			sync()
+			MenuHold.set("Settings", false)
 		end,
 	})
 	local function crew()
 		task.defer(function() -- once they are in, or gone from, GetPlayers()
 			tell()
-			if dialog.isOpen() then
-				sync()
-			end
 		end)
 	end
 	Players.PlayerAdded:Connect(crew)
 	Players.PlayerRemoving:Connect(crew)
-	state:GetAttributeChangedSignal("Paused"):Connect(sync)
 	for _, name in { "Aboard", "Dropping" } do
 		player:GetAttributeChangedSignal(name):Connect(function()
 			if dialog.isOpen() then

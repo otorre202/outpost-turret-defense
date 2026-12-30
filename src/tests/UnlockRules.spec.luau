@@ -13,9 +13,10 @@ return function(Shared: any)
 			end
 		end,
 		["you wear only what your level opened"] = function(t)
-			t.eq(U.may("Suit", "Rust", 2), false)
-			t.eq(U.may("Suit", "Rust", 3), true)
-			t.eq(U.may("Suit", "", 1), true)
+			t.eq(U.may("Gun", "Acid", 5), false)
+			t.eq(U.may("Gun", "Acid", 6), true)
+			t.eq(U.may("Gun", "", 1), true)
+			t.eq(U.may("Suit", "Gold", 99), false, "armor keeps its own colors, whatever an old save says")
 			t.eq(U.may("Gun", "Rust", 99), false)
 			t.eq(U.may("Hat", "", 99), false)
 		end,
@@ -23,7 +24,7 @@ return function(Shared: any)
 			t.eq(U.next(1).level, 2)
 			t.eq(U.next(10).id, "Ice")
 			t.eq(U.next(20), nil)
-			t.eq(#U.between(1, 4), 3)
+			t.eq(#U.between(1, 4), 2)
 			t.eq(#U.between(4, 4), 0)
 		end,
 	}

@@ -28,9 +28,8 @@ local flashes: { [Instance]: () -> () } = {} -- a ship -> the flash of its gun
 
 -- Where every piece hangs, from the export (Dropship_v01).
 local HANG: { { any } } = { { "Bay", CFrame.identity }, { "Cockpit", CFrame.identity }, { "Aft", CFrame.identity }, { "Glass", CFrame.identity } }
-for _, z in { 10.4, -10.5 } do
-	table.insert(HANG, { "Pod", CFrame.new(-10.9, 6.4, z) })
-	table.insert(HANG, { "Pod", HALF * CFrame.new(-10.9, 6.4, -z) })
+for _, at in Rules.PODS do
+	table.insert(HANG, { "Pod", at })
 end
 for _, z in { 13, -13.2 } do
 	table.insert(HANG, { "Lift", CFrame.new(-6.6, 1.5, z) * turn(0, 0, math.rad(-32)) })
@@ -192,6 +191,8 @@ local function fly(folder: Instance)
 		born = folder:GetAttribute("Born") :: number
 	end)
 	local places = table.create(#parts, CFrame.identity)
+	local landed = field * Rules.at(Rules.LANDED, flight)
+	local bunks: { [BasePart]: CFrame } = {} -- its troopers, from the ship: the server has them where they will be when it is down
 	local step
 	step = RunService.PreRender:Connect(function(dt)
 		if state:GetAttribute("Paused") then
@@ -241,6 +242,13 @@ local function fly(folder: Instance)
 			end
 		end
 		Workspace:BulkMoveTo(parts, places, Enum.BulkMoveMode.FireCFrameChanged)
+		for _, robot in folder:GetChildren() do
+			local root = if robot:IsA("Model") and robot:GetAttribute("Riding") then robot.PrimaryPart else nil
+			if root then
+				bunks[root] = bunks[root] or landed:ToObjectSpace(root.CFrame)
+				root.CFrame = ship * bunks[root]
+			end
+		end
 		heart.CFrame = ship * CFrame.new(0, 5, 0)
 		burn.CFrame = CFrame.new(ship * ENGINE)
 		shine.Brightness *= math.exp(-28 * dt)
@@ -273,8 +281,8 @@ local function fly(folder: Instance)
 		end
 		once("over", "DropshipPass", Rules.IN * 0.3, t)
 		once("brake", "DropshipBrake", Rules.IN - 0.3, t)
-		once("alarm", "DropshipAlarm", Rules.LANDED - 2.8, t)
-		once("open", "DropshipOpen", Rules.LANDED - 1.2, t)
+		once("alarm", "DropshipAlarm", Rules.OPENS - 1.6, t)
+		once("open", "DropshipOpen", Rules.OPENS, t)
 		once("shut", "DropshipShut", Rules.LEAVES - 1.2, t)
 		once("lift", "DropshipLift", Rules.LEAVES + 0.2, t)
 		once("away", "DropshipPass", Rules.LEAVES + 0.5, t)

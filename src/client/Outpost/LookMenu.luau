@@ -1,5 +1,5 @@
 --!strict
--- What you wear (UnlockRules): a row each for the suit, the gun's light, the kill effect and the title. What your level hasn't opened yet
+-- What you wear (UnlockRules): a row each for the gun's light, the kill effect and the title. What your level hasn't opened yet
 -- stands there with the level it takes, so there is always something to look forward to. The server decides (Wear).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,8 +15,8 @@ local UiSound = require(script.Parent:WaitForChild("UiSound"))
 local LookMenu = {}
 local player = Players.LocalPlayer
 local PALE, MUTED, GOLD, GREEN, DEEP = Color3.fromRGB(239, 245, 249), Color3.fromRGB(150, 178, 194), Color3.fromRGB(255, 190, 72), Color3.fromRGB(120, 230, 165), Color3.fromRGB(9, 19, 31)
-local PLAIN = { Suit = Color3.fromRGB(118, 121, 128), Gun = Holo.CYAN, Kill = Color3.fromRGB(60, 78, 94), Title = Color3.fromRGB(60, 78, 94) }
-local WIDE, TALL, CELL, ROW = 720, 470, 112, 92
+local PLAIN = { Gun = Holo.CYAN, Kill = Color3.fromRGB(60, 78, 94), Title = Color3.fromRGB(60, 78, 94) }
+local WIDE, TALL, CELL, ROW = 720, 372, 112, 92
 
 local function text(on: Instance, font: Font, size: number, color: Color3, x: number, y: number, w: number, words: string): TextLabel
 	local t = Instance.new("TextLabel")
@@ -67,7 +67,7 @@ function LookMenu.build(sheet: StyleSheet, aboard: () -> boolean): () -> ()
 			local dot, round = Instance.new("Frame"), Instance.new("UICorner")
 			dot.AnchorPoint, dot.Position, dot.Size, dot.BorderSizePixel, dot.BackgroundColor3, dot.Parent = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 12), UDim2.fromOffset(36, 36), 0, look.color, cell
 			round.CornerRadius, round.Parent = UDim.new(1, 0), dot
-			local words = if look.id == "" then (if kind == "Suit" or kind == "Gun" then "STANDARD" else "NONE") elseif kind == "Gun" and look.id == "Ice" then "WHITE-HOT" else string.upper(look.id)
+			local words = if look.id == "" then (if kind == "Gun" then "STANDARD" else "NONE") elseif kind == "Gun" and look.id == "Ice" then "WHITE-HOT" else string.upper(look.id)
 			local word = text(cell, Fonts.display(), 13, PALE, 0, 54, CELL - 8, words)
 			local note = text(cell, Fonts.body(), 14, GOLD, 0, 71, CELL - 8, "")
 			cell.Activated:Connect(function()
@@ -94,7 +94,7 @@ function LookMenu.build(sheet: StyleSheet, aboard: () -> boolean): () -> ()
 			c.note.Text, c.note.TextColor3 = if on then "ON" elseif open then "" else `LEVEL {c.look.level}`, if on then GREEN elseif c.look == next then GOLD else MUTED
 		end
 	end
-	for _, name in { "Level", "WornSuit", "WornGun", "WornKill", "WornTitle" } do
+	for _, name in { "Level", "WornGun", "WornKill", "WornTitle" } do
 		player:GetAttributeChangedSignal(name):Connect(refresh)
 	end
 	refresh()

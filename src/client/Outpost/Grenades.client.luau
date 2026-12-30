@@ -17,6 +17,7 @@ local TurretRules = require(Shared.Rules:WaitForChild("TurretRules"))
 local PadRules = require(Shared.Rules:WaitForChild("PadRules"))
 local Cine = require(Shared.Rules:WaitForChild("Cine"))
 local Emp = require(script.Parent:WaitForChild("Emp"))
+local ViewArm = require(script.Parent:WaitForChild("ViewArm"))
 local GrenadeProp = require(script.Parent:WaitForChild("GrenadeProp"))
 local Ring = require(script.Parent:WaitForChild("Ring"))
 local blast = require(script.Parent:WaitForChild("Blast"))
@@ -68,18 +69,7 @@ local last: string = "Plasma"
 local radius = 14
 local nextAt = 0
 local view: { [string]: GrenadeProp.Prop }, worn: { [string]: GrenadeProp.Prop } = {}, {} -- in first person, and on your soldier
-local arm: { { part: BasePart, seat: CFrame } } = {}
-local armModel = Instance.new("Model")
-armModel.Name = "ThrowingArm"
-local arms = ReplicatedStorage:WaitForChild("GunneryAssets"):WaitForChild("TidelineArms")
-local fist = (arms:WaitForChild("Hand_Left") :: BasePart).CFrame:Inverse()
-for _, p in arms:GetChildren() do
-	if p:IsA("BasePart") and p.Name:find("_Left$") then
-		local copy = p:Clone()
-		copy.Anchored, copy.CanCollide, copy.CanQuery, copy.CanTouch, copy.CastShadow, copy.Parent = true, false, false, false, false, armModel
-		table.insert(arm, { part = copy, seat = fist * p.CFrame }) -- from the hand
-	end
-end
+local placeArm = ViewArm.new("ThrowingArm", true, "Left")
 
 local function can(): boolean
 	for _, name in { "Dropping", "Menu", "Mortar", "Placing", "Downed", "Reviving", "Knifing", "Riding" } do
@@ -216,7 +206,9 @@ RunService:BindToRenderStep("Grenades", Enum.RenderPriority.Camera.Value + 3, fu
 	end
 	-- the arm, in first person
 	local arming = (held ~= nil or swing < 0.4) and not player:GetAttribute("Shoulder") and not player:GetAttribute("Knifing") and not player:GetAttribute("Dropping")
-	armModel.Parent = if arming then camera else nil
+	if not arming then
+		placeArm(nil)
+	end
 	if arming then
 		local up = smooth(0, 0.16, now - began)
 		local bent = if held then CFrame.identity:Lerp(BACK, 0.4 * smooth(0.1, 0.5, now - began)) else BACK:Lerp(OUT, smooth(0, 0.13, swing))
@@ -224,9 +216,7 @@ RunService:BindToRenderStep("Grenades", Enum.RenderPriority.Camera.Value + 3, fu
 			up = 1 - smooth(0.16, 0.38, swing)
 		end
 		local palm = camera.CFrame * CFrame.new(-0.2 * (1 - up), -1.7 * (1 - up) + 0.012 * math.sin(now * 2.1), 0.3 * (1 - up)) * SHOULDER * bent * SHOULDER:Inverse() * PALM
-		for _, piece in arm do
-			piece.part.CFrame = palm * piece.seat
-		end
+		placeArm(palm)
 		view[last] = view[last] or GrenadeProp(last, 0.72)
 		view[last].model.Parent = if held or swing < 0.07 then camera else nil
 		view[last].put(palm * STANDS)
@@ -305,7 +295,7 @@ Net.listen("GrenadeThrown", function(who: any, kind: any, from: any, speed: any,
 			if kind == "Emp" then
 				Emp.burst(at, reach)
 			else
-				blast(at, reach, false, false, kind == "Plasma")
+				blast(at, reach)
 			end
 			return
 		end

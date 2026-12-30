@@ -47,15 +47,6 @@ function KitView.build(arms: Model, kit: Instance, gun: Arsenal.Gun, flash: Atta
 			muzzle.Parent = piece.part
 		end
 	end
-	-- Load only on Undertow equip. An absent or broken preview must leave the existing kit playable.
-	local empty: any = nil
-	if gun.kit == "GunLMG03" then
-		local module = Shared.Rules:FindFirstChild("UndertowEmpty")
-		if module and module:IsA("ModuleScript") then
-			local ok, value = pcall(require, module)
-			if ok then empty = value else warn("Using original Undertow motion", value) end
-		end
-	end
 	local rest = GunView.rest()
 	local hip = CFrame.new(hold.hip) * rest.gun
 	local aimed = CFrame.new(-hold.sight.X, -hold.sight.Y, -hold.eye - hold.sight.Z) -- the sight in the middle of the view, dead level
@@ -63,8 +54,7 @@ function KitView.build(arms: Model, kit: Instance, gun: Arsenal.Gun, flash: Atta
 		model = model,
 		muzzle = muzzle,
 		pose = function(view, m)
-			local motion = if empty and m.emptyDrum and m.reload ~= nil and not script:GetAttribute("OriginalUndertow") then empty else GunMotion
-			local p = motion.pose(gun, m.since, m.shots, m.reload)
+			local p = GunMotion.pose(gun, m.since, m.shots, m.reload)
 			local at = view * hip:Lerp(aimed, m.aim) * p.gun
 			for _, piece in pieces do
 				local own = p.parts[piece.group]

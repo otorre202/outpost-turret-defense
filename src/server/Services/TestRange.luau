@@ -19,6 +19,7 @@ local PhaseService = require(script.Parent:WaitForChild("PhaseService"))
 local RobotSpawner = require(script.Parent:WaitForChild("RobotSpawner"))
 local Tanks = require(script.Parent:WaitForChild("Tanks"))
 local Crawler = require(script.Parent:WaitForChild("Crawler"))
+local Jets = require(script.Parent:WaitForChild("Jets"))
 local Perks = require(script.Parent:WaitForChild("Perks"))
 
 local TestRange = { Priority = 55 }
@@ -35,7 +36,7 @@ local TANK = { place(52, -90), place(46, -45), place(52, 5) }
 local RUN = { place(-60, -70), place(-20, -50), place(20, -30) } -- the golden one
 local TARGETS = { { -12, 25 }, { 0, 0 }, { 12, 25 }, { -14, -25 }, { 14, -25 }, { 0, -60 } } -- x, z: 45 to 130 studs away
 local COVER = { { "Barricade", -20, 30 }, { "Crate", 24, 20 }, { "Wall", -30, -5 }, { "RockA", 30, -30 }, { "Barricade", 18, 0 }, { "RockB", -34, -45 }, { "Upright", 6, -40 } }
-local LEFT = 6 -- terminals on your left, the rest on your right
+local LEFT = 7 -- terminals on your left, the rest on your right
 local ON_KNEES = 12 -- seconds until you are up again
 local AGAIN = 3 -- seconds until a target stands there again
 
@@ -156,6 +157,9 @@ function TestRange:Start()
 		end },
 		{ "Send", "GOLDEN TROOPER", orange, function()
 			RobotSpawner.gold(RUN, stats, PhaseService.hooks, function() end)
+		end },
+		{ "Send", "JET TROOPER", red, function()
+			Jets.call(place(0, -70) + V(0, 30, 0), stats, PhaseService.hooks)
 		end },
 		{ "Send", "DROPSHIP", red, function()
 			if Dropships.aboard() == 0 then

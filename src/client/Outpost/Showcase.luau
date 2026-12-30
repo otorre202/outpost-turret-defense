@@ -44,11 +44,12 @@ function Showcase.new(frame: ViewportFrame, id: string, still: boolean?): (t: nu
 	end
 
 	if Arsenal.GUNS[id] then
-		local prop, small = GunProp(id, world), id == "P02" -- it fills the picture too
+		local long = Arsenal.GUNS[id].melee
+		local prop, small = GunProp(id, world, if long then 0.5 else 1), id == "P02" -- it fills the picture too
 		local away = if small then 4 else 5
 		return function(t)
 			local yaw = if still then math.rad(-68) else math.rad(-75) + 0.7 * math.sin(t * 0.5)
-			prop.place(CFrame.Angles(0, yaw, 0) * CFrame.new(0, 0, if small then 0.3 else 0.35))
+			prop.place(CFrame.Angles(0, yaw, 0) * CFrame.new(0, 0, if long then 1 elseif small then 0.3 else 0.35))
 			camera.CFrame = CFrame.lookAt(V(0, 1.1, -away) * (if still then (if small then 0.68 else 0.8) else 1), Vector3.zero)
 		end
 	end

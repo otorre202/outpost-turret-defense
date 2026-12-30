@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local ArmorRules = require(Shared:WaitForChild("Rules"):WaitForChild("ArmorRules"))
 local ClassRules = require(Shared:WaitForChild("Rules"):WaitForChild("ClassRules"))
 local RunRules = require(Shared.Rules:WaitForChild("RunRules"))
 local TurretService = require(script.Parent:WaitForChild("TurretService"))
@@ -68,7 +69,7 @@ function Gadgets.use(player: Player, char: Model)
 		end
 		spot = fixed
 	elseif kind == "Stim" then
-		player:SetAttribute("SuitArmor", RunRules.SUIT_ARMOR)
+		player:SetAttribute("SuitArmor", ArmorRules.most(player))
 		player:SetAttribute("Stim", true)
 	end
 	player:SetAttribute("GadgetWait", info.every)

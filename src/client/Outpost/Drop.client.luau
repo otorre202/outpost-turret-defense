@@ -282,7 +282,8 @@ local function giveGun(avatar: Model): (Motor6D?, CFrame?)
 	local aimC0 = GunRig.restC0(torso)
 	g.C0 = aimC0
 	gun.Parent = avatar
-	HeldGun.dress(gun, (player:GetAttribute("Primary") :: string?) or Arsenal.START.Primary)
+	local id = (player:GetAttribute("Primary") :: string?) or Arsenal.START.Primary
+	HeldGun.dress(gun, if Arsenal.GUNS[id].melee then player:GetAttribute("Secondary") :: string else id) -- both hands are on it: not a sword
 	Looks.gun(gun, UnlockRules.worn(player, "Gun"))
 	return g, aimC0
 end

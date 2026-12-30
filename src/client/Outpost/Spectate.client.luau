@@ -16,7 +16,7 @@ local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
 local HudIcons = require(Shared.Config:WaitForChild("HudIcons"))
 local Arsenal = require(Shared.Config:WaitForChild("Arsenal"))
 local ShopRules = require(Shared:WaitForChild("Rules"):WaitForChild("ShopRules"))
-local RunRules = require(Shared.Rules:WaitForChild("RunRules"))
+local ArmorRules = require(Shared.Rules:WaitForChild("ArmorRules"))
 local ClassRules = require(Shared.Rules:WaitForChild("ClassRules"))
 local Marker = require(Shared.Rules:WaitForChild("Marker"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
@@ -162,7 +162,7 @@ local function card(parent: Instance, k: number): (Target?) -> ()
 		local gun = Arsenal.GUNS[if who then (who:GetAttribute("Gun") :: string?) or "" else ""]
 		what.Text = if who and who:GetAttribute("Downed") then "DOWN" else class .. (if gun then `   {gun.label}` else "")
 		what.TextColor3 = if who and who:GetAttribute("Downed") then GOLD else CYAN
-		local armor = if who then ((who:GetAttribute("SuitArmor") :: number?) or 0) / RunRules.SUIT_ARMOR else 0
+		local armor = if who then ((who:GetAttribute("SuitArmor") :: number?) or 0) / ArmorRules.most(who) else 0
 		local health = if humanoid then humanoid.Health / math.max(1, humanoid.MaxHealth) else 0
 		bars[1].Size, bars[2].Size = UDim2.fromScale(math.clamp(armor, 0, 1), 1), UDim2.fromScale(math.clamp(health, 0, 1), 1)
 		bars[2].BackgroundColor3, edge.BackgroundColor3 = if health < 0.35 then RED else GREEN, if health < 0.35 then RED else CYAN

@@ -1,5 +1,5 @@
 --!strict
--- Enemy troopers as you see them: rifle at the shoulder and tilted at their target, the red line before a burst, the flash,
+-- Enemy troopers as you see them: rifle at the shoulder and tilted at their target, feet that stay where they stand (Legs), the red line before a burst, the flash,
 -- and the sparks when one comes apart. The server owns them (RobotSpawner); joint Transforms don't replicate, so each client poses them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -8,21 +8,25 @@ local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
 local Posing = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Posing"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local Muzzle = require(script.Parent:WaitForChild("Muzzle"))
-local Footfall = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("Footfall"))
-local Stride = require(script.Parent:WaitForChild("Stride"))
+local Legs = require(script.Parent:WaitForChild("Legs"))
+local JetPose = require(script.Parent:WaitForChild("JetPose"))
+local Slicer = require(script.Parent:WaitForChild("Slicer"))
+local BotVoice = require(script.Parent:WaitForChild("BotVoice"))
+local jolt = require(script.Parent:WaitForChild("Jolt"))
 local Grime = require(script.Parent:WaitForChild("Grime"))
 
 local RED, HEAT = Color3.fromRGB(255, 40, 24), Color3.fromRGB(255, 160, 60)
 local NEAR = 220 -- studs from the camera: further out nobody can see how the rifle is held
-local STEPS, TALKS = 75, 95 -- studs from the camera: as far as you hear their feet, and their radio
+local STEPS, CLOSE, TALKS = 80, 40, 110 -- studs from the camera: as far as you hear their feet, both of them, and their voices
 local LIES, FADE = 4, 0.7 -- seconds: RobotSpawner removes it after LIES
 
 type Trooper = {
-	robot: Model, humanoid: Humanoid, root: BasePart, rifle: Instance, hold: GunRig.Hold?, body: Stride.Body?, muzzle: Attachment, tip: Attachment, line: Beam, flash: PointLight,
+	robot: Model, humanoid: Humanoid, root: BasePart, rifle: Instance?, hold: GunRig.Hold?, body: Legs.Body?, jet: JetPose.Body?, muzzle: Attachment, tip: Attachment, line: Beam, flash: PointLight,
 	pitch: number, impact: number, lean: number, reel: number, aiming: number, numb: number, died: number?, meshes: { BasePart },
-	last: Vector3?, phase: number, size: number, -- its steps
+	size: number, step: boolean, -- step: the foot you hear further off, too
 }
 local troopers: { [Instance]: Trooper } = {}
+local known: { [Instance]: boolean } = {} -- there, or on its way there
 
 local function burst(parent: Instance, texture: string, props: { [string]: any }): ParticleEmitter
 	local e = Instance.new("ParticleEmitter")
@@ -34,10 +38,14 @@ local function burst(parent: Instance, texture: string, props: { [string]: any }
 	return e
 end
 
-local function add(robot: Instance, fresh: boolean?) -- fresh: it steps off a ship now
-	local humanoid, root, rifle = robot:WaitForChild("Humanoid", 10), robot:WaitForChild("HumanoidRootPart", 10), robot:WaitForChild("Rifle", 10)
-	local muzzle = rifle and (rifle:WaitForChild("MainReceiver", 10) :: any):WaitForChild("Muzzle", 10)
-	if not (humanoid and root and rifle and muzzle and robot.Parent) then
+local function add(robot: Instance, fresh: boolean?) -- fresh: it comes out of nowhere now
+	if known[robot] then -- it was in the ship already
+		return
+	end
+	known[robot] = true
+	local humanoid, root, rifle = robot:WaitForChild("Humanoid", 10), robot:WaitForChild("HumanoidRootPart", 10), if robot:GetAttribute("Jet") then nil else robot:WaitForChild("Rifle", 10)
+	local muzzle = if rifle then (rifle:WaitForChild("MainReceiver", 10) :: any):WaitForChild("Muzzle", 10) else root and root:FindFirstChildOfClass("Attachment")
+	if not (humanoid and root and muzzle and robot.Parent) then
 		return
 	end
 	local tip = Instance.new("Attachment") -- the far end of the red line
@@ -53,10 +61,11 @@ local function add(robot: Instance, fresh: boolean?) -- fresh: it steps off a sh
 			table.insert(meshes, part)
 		end
 	end
+	Slicer.learn(robot)
 	local t: Trooper = {
-		robot = robot :: Model, humanoid = humanoid :: Humanoid, root = root :: BasePart, rifle = rifle, hold = nil, body = nil, muzzle = muzzle :: Attachment, tip = tip, line = line, flash = flash,
+		robot = robot :: Model, humanoid = humanoid :: Humanoid, root = root :: BasePart, rifle = rifle, hold = nil, body = nil, jet = nil, muzzle = muzzle :: Attachment, tip = tip, line = line, flash = flash,
 		pitch = 0, impact = 0, lean = 1, reel = 0, aiming = 0, numb = 0, died = nil, meshes = meshes,
-		last = nil, phase = math.random(), size = (robot :: Model):GetScale(),
+		step = false, size = (robot :: Model):GetScale(),
 	}
 	troopers[robot] = t
 	local last = t.humanoid.Health
@@ -64,6 +73,9 @@ local function add(robot: Instance, fresh: boolean?) -- fresh: it steps off a sh
 		if hp > 0 and hp < last and t.impact < 0.55 then
 			t.lean = -t.lean
 			t.impact = math.clamp((last - hp) / t.humanoid.MaxHealth * 3, 0.35, 1)
+			if math.random() < 0.3 then
+				BotVoice.say(t.root, "Hurt")
+			end
 		end
 		last = hp
 	end)
@@ -78,6 +90,7 @@ local function add(robot: Instance, fresh: boolean?) -- fresh: it steps off a sh
 	robot:GetAttributeChangedSignal("Aiming"):Connect(function()
 		if robot:GetAttribute("Aiming") then
 			SoundRecipes.play("TrooperAim", t.root)
+			BotVoice.say(t.root, "Aim")
 		end
 	end)
 	robot:GetAttributeChangedSignal("Stance"):Connect(function()
@@ -88,14 +101,33 @@ local function add(robot: Instance, fresh: boolean?) -- fresh: it steps off a sh
 			SoundRecipes.play(if robot:GetAttribute("Stunned") then "TrooperStunned" else "TrooperMoves", t.root)
 		end
 	end)
+	robot:GetAttributeChangedSignal("Riding"):Connect(function() -- it is its turn at the door
+		SoundRecipes.play("TrooperLands", t.root, t.size ^ 1.5)
+		BotVoice.say(t.root, "Lands")
+	end)
 	if fresh then
 		SoundRecipes.play("TrooperLands", t.root, t.size ^ 1.5)
+		BotVoice.say(t.root, "Lands")
 	end
 end
 
 local function comeApart(t: Trooper)
 	t.line.Enabled = false
-	SoundRecipes.play("TrooperDies", t.robot:FindFirstChild("UpperTorso") or t.root)
+	if t.jet then
+		JetPose.stop(t.jet)
+	end
+	local chest = t.robot:FindFirstChild("UpperTorso") or t.root
+	SoundRecipes.play("TrooperDies", chest)
+	local on, way = t.robot:GetAttribute("CutOn"), t.robot:GetAttribute("CutWay")
+	if typeof(on) == "Vector3" and typeof(way) == "Vector3" then
+		SoundRecipes.play("SlashCuts", chest)
+		jolt(0.16, on, 40)
+		local camera = Workspace.CurrentCamera
+		local push = if camera then (on - camera.CFrame.Position) * Vector3.new(1, 0, 1) else Vector3.zAxis
+		local more = t.robot:GetAttribute("CutToo")
+		task.spawn(Slicer.cut, t.robot, on, way, if typeof(more) == "Vector3" then more else nil, if push.Magnitude > 0.1 then push.Unit else Vector3.zAxis)
+		return -- its sparks, oil and smoke come from where it was cut (SliceFx)
+	end
 	for _, name in { "UpperTorso", "Head", "RightUpperArm", "LeftUpperArm", "RightUpperLeg", "LeftUpperLeg" } do -- the torn ends
 		local part = t.robot:FindFirstChild(name)
 		if part then
@@ -123,22 +155,34 @@ local function comeApart(t: Trooper)
 	end
 end
 
--- A clunk each time its feet have carried it one stride. A big one is slower and heavier.
-local function step(t: Trooper, eye: Vector3)
-	local at = t.root.Position
-	local last = t.last
-	t.last = at
-	if not last or (at - eye).Magnitude > STEPS then
+-- What a foot leaves when it comes down: a clunk, and a little dust.
+local dust = Instance.new("Attachment")
+dust.Name, dust.Parent = "TrooperDust", Workspace.Terrain
+local puff = burst(dust, "rbxasset://textures/particles/smoke_main.dds", {
+	Size = NumberSequence.new(0.35, 1.5), Lifetime = NumberRange.new(0.35, 0.7), Speed = NumberRange.new(1, 3), SpreadAngle = Vector2.new(75, 75), Drag = 3, Rotation = NumberRange.new(0, 360),
+	Color = ColorSequence.new(Color3.fromRGB(150, 128, 108)), LightInfluence = 1, Transparency = NumberSequence.new(0.72, 1),
+})
+local function step(t: Trooper, eye: Vector3, at: Vector3, hard: number)
+	local away = (at - eye).Magnitude
+	t.step = not t.step
+	if away > STEPS or away > CLOSE and t.step then
 		return
 	end
-	local hit
-	t.phase, hit = Footfall.advance(t.phase, ((at - last) * Vector3.new(1, 0, 1)).Magnitude / t.size, "stand")
-	if hit then
-		SoundRecipes.play("TrooperStep", t.root, t.size ^ 1.5)
+	SoundRecipes.play("TrooperStep", at, t.size ^ 1.5 * (0.55 + 0.45 * hard))
+	if away < CLOSE and hard > 0.3 then
+		dust.WorldPosition = at
+		puff:Emit(3)
 	end
 end
 
 local function pose(t: Trooper, dt: number, eye: Vector3)
+	if t.robot:GetAttribute("Jet") then
+		t.jet = t.jet or JetPose.new(t.robot)
+		if t.jet then
+			JetPose.pose(t.jet, dt)
+		end
+		return
+	end
 	local aim = t.robot:FindFirstChild("Target")
 	local prey = if aim and aim:IsA("ObjectValue") then aim.Value else nil
 	local at = if prey and prey:IsA("Model") then (if prey.PrimaryPart then prey.PrimaryPart.Position else prey:GetPivot().Position) else nil
@@ -163,7 +207,7 @@ local function pose(t: Trooper, dt: number, eye: Vector3)
 		return
 	end
 	local hold = t.hold
-	if not hold then
+	if not hold and t.rifle then
 		hold = GunRig.getHold(t.robot, t.rifle) -- nil until every joint has streamed in
 		t.hold = hold
 	end
@@ -175,10 +219,15 @@ local function pose(t: Trooper, dt: number, eye: Vector3)
 		GunRig.poseHold(hold, 1, CFrame.Angles(t.pitch + 0.16 * kick, shiver + twist * 0.11, shiver + twist * 0.07),
 			if t.numb + kick > 0.01 then CFrame.Angles(-0.45 * t.numb - 0.12 * kick, 0, shiver * 2 - twist * 0.08) else nil)
 	end
-	local body = t.body or Stride.body(t.robot)
+	if t.robot:GetAttribute("Riding") then -- it stands in a ship that moves: no steps
+		return
+	end
+	local body = t.body or Legs.new(t.robot)
 	t.body = body
 	if body then
-		Stride.pose(body, dt, t.robot:GetAttribute("Stance") :: string?)
+		Legs.pose(body, dt, function(at, hard)
+			step(t, eye, at, hard)
+		end)
 	end
 end
 
@@ -198,7 +247,6 @@ Posing.each(function(dt)
 			t.died = os.clock()
 			comeApart(t)
 		elseif t.root.Parent and not t.robot:GetAttribute("Knifed") then -- Outpost/Takedown poses that one
-			step(t, eye)
 			pose(t, dt, eye)
 		end
 	end
@@ -219,7 +267,7 @@ end)
 -- One of those near you says something now and then.
 task.spawn(function()
 	while true do
-		task.wait(3.5 + 5 * math.random())
+		task.wait(5 + 6 * math.random())
 		local camera = Workspace.CurrentCamera
 		local near = {}
 		for robot, t in troopers do
@@ -228,17 +276,53 @@ task.spawn(function()
 			end
 		end
 		if near[1] then
-			SoundRecipes.play("TrooperTalks", near[math.random(#near)].root)
+			BotVoice.say(near[math.random(#near)].root, "Talk")
 		end
 	end
 end)
 for _, robot in folder:GetChildren() do
 	task.spawn(add, robot)
 end
-folder.ChildRemoved:Connect(function(robot)
+local function forget(robot: Instance)
+	known[robot] = nil
 	local t = troopers[robot]
 	if t then
 		troopers[robot] = nil
+		if t.jet and not t.died then
+			JetPose.stop(t.jet)
+		end
 		t.tip:Destroy()
 	end
-end)
+end
+folder.ChildRemoved:Connect(forget)
+
+-- Those still in a dropship (server/Dropships): the same ones, a little earlier.
+local function ship(model: Instance)
+	local function come(robot: Instance)
+		if robot:GetAttribute("Riding") then
+			robot.AncestryChanged:Connect(function()
+				if not robot:IsDescendantOf(Workspace) then
+					forget(robot)
+				end
+			end)
+			add(robot)
+		end
+	end
+	model.ChildAdded:Connect(come)
+	for _, robot in model:GetChildren() do
+		task.spawn(come, robot)
+	end
+end
+local function sky(air: Instance)
+	if air.Name == "EnemyAir" then
+		air.ChildAdded:Connect(ship)
+		for _, model in air:GetChildren() do
+			ship(model)
+		end
+	end
+end
+Workspace.ChildAdded:Connect(sky)
+local air = Workspace:FindFirstChild("EnemyAir")
+if air then
+	sky(air)
+end

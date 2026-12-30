@@ -12,7 +12,7 @@ PerkRules.STRIKE = { every = 8, bombs = 3, damage = 90, radius = 11, far = 140 }
 PerkRules.ARC = { chance = 0.3, share = 0.6, reach = 24, jumps = 2 }
 PerkRules.HEAL = 10
 PerkRules.OVER = 1.25
-PerkRules.SLIDE = 3 -- seconds between two reloads by sliding
+PerkRules.DASH = 3 -- seconds between two reloads by dashing
 PerkRules.HOLD = 3 -- seconds more for a chain
 PerkRules.LOOT = 2
 
@@ -20,7 +20,7 @@ export type Perk = { id: string, icon: string, word: string, line: string }
 PerkRules.LIST = {
 	{ id = "Head", icon = "crosshairs", word = "HOT HEADS", line = "Headshot kills explode" },
 	{ id = "Strike", icon = "rocket", word = "AIR MAIL", line = `Every {PerkRules.STRIKE.every}th kill drops bombs` },
-	{ id = "Slide", icon = "arrow-rotate-right", word = "SLICK HANDS", line = "Sliding reloads your gun" },
+	{ id = "Dash", icon = "arrow-rotate-right", word = "SLICK HANDS", line = "Dashing reloads your gun" },
 	{ id = "Arc", icon = "lightning-bolt", word = "LIVE WIRE", line = "Bullets can jump to more enemies" },
 	{ id = "Heal", icon = "heart-pulse", word = "SECOND WIND", line = "Every kill heals you" },
 	{ id = "Over", icon = "arrow-large-up", word = "OVERCHARGE", line = "Your guns hit 25% harder" },

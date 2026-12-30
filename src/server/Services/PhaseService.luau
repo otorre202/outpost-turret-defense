@@ -34,11 +34,15 @@ local Crawler = require(script.Parent:WaitForChild("Crawler"))
 local Perks = require(script.Parent:WaitForChild("Perks"))
 local Gadgets = require(script.Parent:WaitForChild("Gadgets"))
 local Grenades = require(script.Parent:WaitForChild("Grenades"))
+local Sword = require(script.Parent:WaitForChild("Sword"))
+local Jets = require(script.Parent:WaitForChild("Jets"))
 local Takedown = require(script.Parent:WaitForChild("Takedown"))
 local PlasmaCore = require(script.Parent:WaitForChild("PlasmaCore"))
 local ClassRules = require(Shared.Rules:WaitForChild("ClassRules"))
 local ChainRules = require(Shared.Rules:WaitForChild("ChainRules"))
 local LootRules = require(Shared.Rules:WaitForChild("LootRules"))
+local ArmorRules = require(Shared:WaitForChild("Rules"):WaitForChild("ArmorRules"))
+local JetRules = require(Shared:WaitForChild("Rules"):WaitForChild("JetRules"))
 local PerkRules = require(Shared.Rules:WaitForChild("PerkRules"))
 local TankRoads = require(Shared.Config:WaitForChild("TankRoads"))
 local Ferry = require(script.Parent:WaitForChild("Ferry"))
@@ -336,7 +340,7 @@ local function onKilled(killer: Player?, elite: boolean, robot: Model)
 	Perks.killed(killer, fighting(killer), at, head, run.kills)
 	local back = ClassRules.of(killer).armor
 	if back and fighting(killer) then
-		killer:SetAttribute("SuitArmor", math.min(RunRules.SUIT_ARMOR, (killer:GetAttribute("SuitArmor") or 0) + back))
+		killer:SetAttribute("SuitArmor", math.min(ArmorRules.most(killer), (killer:GetAttribute("SuitArmor") or 0) + back))
 	end
 	TrainingService.event(killer, "kill")
 end
@@ -407,7 +411,7 @@ local function onHit(prey: Model, damage: number, from: Vector3)
 	end
 	if prey:FindFirstChildOfClass("ForceField") or Takedown.busy(player) then return end -- nothing touches you while the knife is out (owner, 2026-12-24)
 	Net.fireClient(player, "Hurt", from)
-	local armor, spill = RunRules.absorb(player:GetAttribute("SuitArmor") or 0, damage)
+	local armor, spill = RunRules.absorb(player:GetAttribute("SuitArmor") or 0, damage, ArmorRules.most(player))
 	player:SetAttribute("SuitArmor", armor)
 	if spill <= 0 then return end
 	damage = spill
@@ -600,6 +604,7 @@ end
 local function runMission(id: number)
 	local nextShip, nextCircle, nextTank, threat = DropshipRules.FIRST_AT, DropshipRules.CIRCLE_FROM, 0, 1
 	local lastShip, calls = 0, 0
+	local nextJet, firstJet = 0, true
 	local nextGold, boss = LootRules.gold(0, math.random()), RunRules.BOSS_AT
 	local plan = RunRules.plan(math.random(), math.random())
 	local order: number? = nil -- the commander told you to leave: when it says so again
@@ -616,8 +621,8 @@ local function runMission(id: number)
 		Guardians.tick(waited)
 		Strikes.tick(waited)
 		if range then
-			Dropships.tick(waited, function(at, out)
-				RobotSpawner.spawn(at, RunRules.director(1, 1, false), false, hooks, out)
+			Dropships.tick(waited, function(at, out, ship)
+				return RobotSpawner.spawn(at, RunRules.director(1, 1, false), false, hooks, out, nil, nil, ship)
 			end)
 			Gadgets.tick(waited, squad())
 			Grenades.tick(waited)
@@ -695,8 +700,19 @@ local function runMission(id: number)
 				notifyAll(`Golden trooper on {road.lane}! Get it before it runs off.`, "Gold")
 			end
 		end
-		local function add(at: Vector3, out: Vector3)
-			RobotSpawner.spawn(at, d, math.random() < d.eliteChance, hooks, out)
+		if players > 0 and not drill and elapsed >= nextJet then
+			nextJet = elapsed + JetRules.every(threat)
+			if Jets.count() < JetRules.most(threat) and not Crawler.up() then
+				local _, prey = next(squad())
+				local a = math.random() * 2 * math.pi
+				if prey and Jets.call(prey:GetPivot().Position + Vector3.new(math.cos(a) * 110, 60, math.sin(a) * 110), d, hooks) then
+					notifyAll(if firstJet then "Jet trooper! When its blade goes up, dash!" else "Jet trooper incoming!", "Jet")
+					firstJet = false
+				end
+			end
+		end
+		local function add(at: Vector3, out: Vector3, ship: Model): Model?
+			return RobotSpawner.spawn(at, d, math.random() < d.eliteChance, hooks, out, nil, nil, ship)
 		end
 		local alive = RobotSpawner.aliveCount()
 		local early = not drill and calls > 0 and elapsed < nextShip and DropshipRules.early(elapsed - lastShip, alive, Dropships.aboard(), threat)
@@ -748,7 +764,7 @@ local function onLanded(player: Player)
 	end
 	runs[player] = RunRules.newRun()
 	Perks.clear(player)
-	player:SetAttribute("SuitArmor", RunRules.SUIT_ARMOR)
+	player:SetAttribute("SuitArmor", ArmorRules.most(player))
 	if not range then
 		TrainingService.event(player, "landed")
 		drill = TrainingService.drill(Players:GetPlayers())
@@ -946,6 +962,12 @@ function PhaseService:Start()
 			Takedown.start(player, char)
 		end
 	end, 4)
+	Net.on("Slash", { "Vector3" }, function(player, look)
+		local char = fighting(player)
+		if char and player:GetAttribute("Gun") == "SWORD" and not paused() and phase() ~= "Ship" and not player:GetAttribute("Reviving") and not player:GetAttribute("Downed") and not Takedown.busy(player) then
+			Sword.cut(player, char, look)
+		end
+	end, 6)
 	Net.on("FireMortar", { "Instance", "Vector3" }, function(player, model, spot)
 		if fighting(player) and not paused() and phase() ~= "Ship" then
 			TurretService.fire(player, model, spot)

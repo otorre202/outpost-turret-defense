@@ -16,7 +16,7 @@ local Progression = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 local Marker = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("Marker"))
 local PadRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("PadRules"))
 local Holo = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Holo"))
-local RunRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("RunRules"))
+local ArmorRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("ArmorRules"))
 local hitRemote = remotes:WaitForChild("HitConfirmed")
 local enemyRemote = remotes:WaitForChild("EnemyDamaged")
 local function section(name, fn)
@@ -246,7 +246,16 @@ section("Battle HUD", function()
 
     -- ===== buttons =====
     local strip = H.topBar(sheet, nil, {displayOrder = 6})
-    local toggleMenu = require(script.Parent:WaitForChild("Outpost"):WaitForChild("PauseMenu")).build(sheet)
+    local toggleSettings = require(script.Parent:WaitForChild("Outpost"):WaitForChild("PauseMenu")).build(sheet)
+    local function mayGoHome() return not aboard() and state:GetAttribute("Phase") == "OnPlanet" and num("PickupWait", 0) == 0 and player:GetAttribute("Haul") ~= nil end
+    local toggleMenu = require(script.Parent:WaitForChild("Outpost"):WaitForChild("WristMenu")).build(sheet, aboard, {
+        upgrades = function() if toggleUpgrades then toggleUpgrades() end end,
+        class = function() if toggleClass then toggleClass() end end,
+        looks = function() if toggleLooks then toggleLooks() end end,
+        settings = toggleSettings,
+        home = function() pickupRemote:FireServer() end,
+        mayGoHome = mayGoHome,
+    })
     local pauseButton, _, pauseWord = H.button(strip.row, "Pause", {text = "Pause", icon = "pause-large", tag = "GlassButton", height = 44, key = Enum.KeyCode.P, gamepad = PadRules.MENU, onPress = toggleMenu})
     pauseButton.LayoutOrder = 51
     local upgradeButton = H.button(hudRoot, "OpenUpgrades", {text = "Upgrades", icon = "crosshairs", tag = "GlassButton", height = 44, key = Enum.KeyCode.M, gamepad = Enum.KeyCode.DPadUp, onPress = function() if toggleUpgrades then toggleUpgrades() end end})
@@ -271,7 +280,7 @@ section("Battle HUD", function()
 
     H.setCore(Enum.CoreGuiType.Health, false)
     local function updateArmor()
-        armor(if aboard() then RunRules.SUIT_ARMOR else pnum("SuitArmor",0), RunRules.SUIT_ARMOR) -- a fresh one for every drop
+        armor(if aboard() then ArmorRules.most(player) else pnum("SuitArmor",0), ArmorRules.most(player)) -- a fresh one for every drop
     end
     player:GetAttributeChangedSignal("Aboard"):Connect(updateArmor)
     player:GetAttributeChangedSignal("SuitArmor"):Connect(updateArmor)
@@ -345,8 +354,8 @@ section("Battle HUD", function()
         actionButton.AnchorPoint, actionButton.Position = Vector2.new(0.5, 0), UDim2.new(0.5, if touch then -30 else 0, 0, under + (if objective.frame.Visible then objective.frame.AbsoluteSize.Y + 6 else 0))
         upgradeButton.Visible, classButton.Visible, looksButton.Visible = up and not dropping, up and not dropping, up and not dropping -- aboard the ship
         pauseButton.Visible = not dropping
-        pauseWord.Text = if up then "Settings" else "Pause"
-        HudIcons.show(pauseButton.Icon, if up then "gear" else "pause-large")
+        pauseWord.Text = "Menu"
+        HudIcons.show(pauseButton.Icon, if up then "person" else "pause-large")
     end
     updateHud()
     H.onInputChanged(updateHud)

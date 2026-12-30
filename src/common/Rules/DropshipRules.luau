@@ -13,7 +13,8 @@ DropshipRules.HOVER = 1.6 -- it never touches the ground
 DropshipRules.FLOOR = 1.7 -- the bay's floor, above the keel
 DropshipRules.HINGE = Vector3.new(8.95, 1.65, 0) -- a ramp's, on its right; mirrored on its left
 DropshipRules.OPEN, DropshipRules.SHUT = 26, -88 -- a ramp, degrees below level
-DropshipRules.FIRST, DropshipRules.GAP = 1.4, 0.7 -- seconds after landing for the first two troopers, and between pairs
+DropshipRules.OPENS = DropshipRules.LANDED - 2.2 -- its ramps go down while it still comes down: you see who stands in there
+DropshipRules.FIRST, DropshipRules.GAP = 0.6, 0.7 -- seconds after landing for the first two troopers, and between pairs
 DropshipRules.FIRST_AT = 1 -- mission seconds: the first one is in the sky as you land
 DropshipRules.FIRST_IN = 5 -- seconds of its way in it has behind it by then, so you don't stand and wait
 DropshipRules.EARLY = 8 -- seconds after the last one, at least, when you are ahead of them
@@ -152,13 +153,20 @@ end
 
 -- A ramp's angle, degrees below level.
 function DropshipRules.ramp(t: number): number
-	local out = smooth(DropshipRules.LANDED - 1.2, DropshipRules.LANDED + 0.4, t) * (1 - smooth(DropshipRules.LEAVES - 1.2, DropshipRules.LEAVES, t))
+	local out = smooth(DropshipRules.OPENS, DropshipRules.OPENS + 1.6, t) * (1 - smooth(DropshipRules.LEAVES - 1.2, DropshipRules.LEAVES, t))
 	return DropshipRules.SHUT + (DropshipRules.OPEN - DropshipRules.SHUT) * out
 end
 
 -- When trooper i steps off, and from which side: 1 right, -1 left.
 function DropshipRules.leaves(i: number): (number, number)
 	return DropshipRules.LANDED + DropshipRules.FIRST + DropshipRules.GAP * ((i - 1) // 2), if i % 2 == 1 then 1 else -1
+end
+
+-- Where trooper i stands in the bay, from the ship: by the door it leaves through, the first ones in front. squad: how many there are.
+function DropshipRules.bunk(i: number, squad: number): Vector3
+	local _, side = DropshipRules.leaves(i)
+	local pair = (i - 1) // 2
+	return V(side * (5.4 - (if squad > 8 then 2.1 else 3.4) * (pair // 2)), DropshipRules.FLOOR, if pair % 2 == 0 then -2.1 else 2.1)
 end
 
 -- What it takes, in RL-04 rounds: two, one of which may just miss; later three. A launcher upgraded all the way saves one of the three.
@@ -198,6 +206,13 @@ function DropshipRules.row(ship: Vector3, spot: Vector3, k: number): Vector3
 	local way = (spot - ship) * FLAT
 	local u = (math.clamp(k, 1, DropshipRules.BURST) - 1) / (DropshipRules.BURST - 1)
 	return spot + (if way.Magnitude > 0.1 then way.Unit else V(0, 0, 1)) * (DropshipRules.SHORT + (DropshipRules.LONG - DropshipRules.SHORT) * u)
+end
+
+-- Where its four engines hang.
+DropshipRules.PODS = {}
+for _, z in { 10.4, -10.5 } do
+	table.insert(DropshipRules.PODS, CFrame.new(-10.9, 6.4, z))
+	table.insert(DropshipRules.PODS, CFrame.Angles(0, math.pi, 0) * CFrame.new(-10.9, 6.4, -z))
 end
 
 -- ===== hitting it. Its hull is one box.

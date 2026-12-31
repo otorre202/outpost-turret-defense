@@ -1,6 +1,6 @@
 --!strict
--- The knife as you see it (KnifeRules; the server decides: server/Takedown). V, the right stick or the button next to an enemy: a film
--- of a few shots, both bodies play their half, and it goes back to your eyes. Everybody sees the bodies, only you the camera.
+-- The knife as you see it (KnifeRules; the server decides: server/Takedown). V, the right stick or the button next to an enemy: one long
+-- shot goes round the fight, both bodies play their half, and it goes back to your eyes. Everybody sees the bodies, only you the camera.
 -- Also the word on your screen when somebody is close enough.
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
@@ -27,6 +27,7 @@ local Blade = require(script.Parent:WaitForChild("Blade"))
 local Grime = require(script.Parent:WaitForChild("Grime"))
 local Rubble = require(script.Parent:WaitForChild("Rubble"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
+local TakedownSound = require(script.Parent:WaitForChild("TakedownSound"))
 
 local player = Players.LocalPlayer
 local kit = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("FieldKit")
@@ -36,8 +37,9 @@ local KEY = Enum.KeyCode.V
 local SIZE = 0.85 -- of the drawn knife, in a hand
 local BAR = 0.09 -- of the screen, black, above and below
 local CYAN = Color3.fromRGB(110, 235, 255)
--- What you hear of each moment, how hard it shakes your view (studs), and what flies.
+-- What you hear of each moment (of your own: TakedownSound), how hard it shakes your view (studs), and what flies.
 local MOMENTS: { [string]: { sound: string, shake: number, sparks: "wet" | "dry" | nil, dust: number? } } = {
+	swing = { sound = "KnifeSwing", shake = 0 }, -- you hear it coming
 	stab = { sound = "KnifeStab", shake = 0.1, sparks = "wet" },
 	slash = { sound = "KnifeSlash", shake = 0.05, sparks = "wet" },
 	pull = { sound = "KnifeOut", shake = 0, sparks = "wet" },
@@ -48,12 +50,14 @@ local MOMENTS: { [string]: { sound: string, shake: number, sparks: "wet" | "dry"
 	land = { sound = "KnifeGrab", shake = 0.03 },
 	lay = { sound = "KnifeLay", shake = 0.02 },
 	slam = { sound = "KnifeSlam", shake = 0.2, dust = 1 },
+	twirl = { sound = "KnifeTwirl", shake = 0 },
+	foot = { sound = "KnifeFoot", shake = 0 },
 }
 
 type Body = { model: Model, root: BasePart, size: number, joints: { any }, hips: any?, from: { CFrame }, at: CFrame } -- joints: KnifeRules.JOINTS. from: how it stood when it began
 type Scene = {
 	who: Player, kind: string, t: number, base: CFrame, slope: Vector3, actor: Body, victim: Body?, rifle: GunRig.Hold?, knife: Model, grip: Weld, hidden: { [BasePart]: number },
-	done: number, from: CFrame?, wide: number, light: BasePart?, focus: DepthOfFieldEffect?, bars: ScreenGui?, away: { ScreenGui },
+	done: number, from: CFrame?, wide: number, light: BasePart?, focus: DepthOfFieldEffect?, grade: ColorCorrectionEffect?, bars: ScreenGui?, away: { ScreenGui }, film: TakedownSound.Film?, loose: { ParticleEmitter },
 }
 local scenes: { [Player]: Scene } = {}
 
@@ -95,7 +99,7 @@ local function pose(s: Scene, body: Body, p: Rules.Body, into: number, out: numb
 end
 
 -- wet: it went in, and what a machine has in it comes out.
-local function sparks(part: BasePart, at: Vector3, away: Vector3, wet: boolean)
+local function sparks(s: Scene, part: BasePart, at: Vector3, away: Vector3, wet: boolean)
 	local spot = Instance.new("Attachment")
 	spot.WorldPosition, spot.Parent = at, part
 	spot.WorldCFrame = CFrame.lookAlong(at, away) * CFrame.Angles(-math.pi / 2, 0, 0)
@@ -108,10 +112,15 @@ local function sparks(part: BasePart, at: Vector3, away: Vector3, wet: boolean)
 	if wet then
 		Grime.drops(spot, Color3.fromRGB(15, 14, 12), 0.26, 15, 38):Emit(16)
 	end
+	for _, e in spot:GetChildren() do
+		if e:IsA("ParticleEmitter") then
+			table.insert(s.loose, e)
+		end
+	end
 	local flash = Instance.new("PointLight")
 	flash.Color, flash.Range, flash.Brightness, flash.Parent = Color3.fromRGB(255, 170, 80), 12, 6, spot
 	task.delay(0.08, flash.Destroy, flash)
-	task.delay(0.8, spot.Destroy, spot)
+	task.delay(1.4, spot.Destroy, spot) -- slow motion included
 end
 
 -- In first person Roblox turns you to where the camera looks, and here that is at you.
@@ -131,7 +140,10 @@ local function over(s: Scene)
 	if s.who == player then
 		RunService:UnbindFromRenderStep("Takedown")
 		turning(s.actor, true)
-		for _, it in { s.light, s.focus, s.bars } :: { Instance } do
+		if s.film then
+			TakedownSound.stop(s.film)
+		end
+		for _, it in { s.light, s.focus, s.grade, s.bars } :: { Instance } do
 			it:Destroy()
 		end
 		for _, other in s.away do
@@ -158,7 +170,7 @@ local function screen(): (ScreenGui, { ScreenGui })
 	return film, away
 end
 
--- Your own view: the shots of the take, from where you were and back.
+-- Your own view: the shot of the take, from where you were and back.
 local function film(s: Scene)
 	local camera = Workspace.CurrentCamera :: Camera
 	local take, p = Rules.TAKES[s.kind], Rules.at(s.kind, s.t)
@@ -168,7 +180,7 @@ local function film(s: Scene)
 	if hit then
 		eye = at + (eye - at).Unit * math.max(1.6, hit.Distance)
 	end
-	local shot = CFrame.lookAt(eye, at)
+	local shot, punch = CFrame.lookAt(eye, at), 0
 	if not GuiService.ReducedMotionEnabled then
 		local z, shake = s.t, 0
 		for _, e in take.events do
@@ -176,6 +188,7 @@ local function film(s: Scene)
 				shake += MOMENTS[e.kind].shake * math.exp(-8 * (s.t - e.t))
 			end
 		end
+		punch = shake * 26 -- degrees: the picture jumps in on the blow
 		shot *= CFrame.new(math.noise(z * 17, 1) * shake * 1.6, math.noise(z * 17, 2) * shake * 2.2, 0) * CFrame.Angles(math.noise(z * 0.9, 3) * 0.012, math.noise(z * 0.9, 4) * 0.012, math.noise(z * 15, 5) * shake * 0.14)
 	end
 	local home = Rules.stand(s.base, s.slope, take.mine) * CFrame.new(0, 2.09, -0.8)
@@ -184,8 +197,9 @@ local function film(s: Scene)
 	end
 	local from = s.from or camera.CFrame
 	s.from = from
-	local into, out = smooth(0, Rules.CLOSE, s.t), smooth(take.ends - Rules.OPEN, take.ends, s.t)
-	local wide = if camera.ViewportSize.X > camera.ViewportSize.Y then p.fov else math.min(90, p.fov * 1.5)
+	local into, out = smooth(0, Rules.FILM, s.t), smooth(take.ends - Rules.FILM, take.ends, s.t)
+	local slow = Rules.slow(take, s.t)
+	local wide = (if camera.ViewportSize.X > camera.ViewportSize.Y then p.fov * 1.15 else math.min(90, p.fov * 1.5)) - punch - 2.5 * slow -- wider than drawn: the bars take the top and the bottom
 	camera.CFrame, camera.Focus = from:Lerp(shot, into):Lerp(home, out), CFrame.new(at)
 	camera.FieldOfView = s.wide + (wide - s.wide) * into * (1 - out)
 	if s.light then
@@ -194,6 +208,10 @@ local function film(s: Scene)
 	end
 	if s.focus then
 		s.focus.FocusDistance, s.focus.FarIntensity = (eye - at).Magnitude, 0.45 * into * (1 - out)
+	end
+	if s.grade then -- harder and paler than the game, more so when time stands still
+		local on = into * (1 - out)
+		s.grade.Contrast, s.grade.Saturation, s.grade.Brightness = on * (0.08 + 0.1 * slow), on * (-0.08 - 0.22 * slow), on * 0.02
 	end
 	if s.bars then
 		for _, bar in s.bars:GetChildren() do
@@ -253,16 +271,20 @@ Net.listen("Takedown", function(who: any, robot: any, kind: any, base: any, slop
 	end
 	local gun = typeof(robot) == "Instance" and robot:FindFirstChild("Rifle")
 	local rifle = if gun and robot:IsA("Model") then GunRig.getHold(robot, gun) else nil
-	local s: Scene = { who = who, kind = kind, t = 0, base = base, slope = slope, actor = actor, victim = bodyOf(robot), rifle = rifle, knife = knife, grip = grip, hidden = hidden, done = 0, from = nil, wide = (Workspace.CurrentCamera :: Camera).FieldOfView, light = nil, focus = nil, bars = nil, away = {} }
+	local s: Scene = { who = who, kind = kind, t = 0, base = base, slope = slope, actor = actor, victim = bodyOf(robot), rifle = rifle, knife = knife, grip = grip, hidden = hidden, done = 0, from = nil, wide = (Workspace.CurrentCamera :: Camera).FieldOfView, light = nil, focus = nil, grade = nil, bars = nil, away = {}, film = nil, loose = {} }
 	scenes[who] = s
-	SoundRecipes.play("KnifeOut", if who == player then nil else actor.root)
-	if who == player then
+	if who ~= player then
+		SoundRecipes.play("KnifeDraw", actor.root)
+	else
+		s.film = TakedownSound.start(kind)
 		turning(actor, false)
 		local lamp, glow, focus = Instance.new("Part"), Instance.new("PointLight"), Instance.new("DepthOfFieldEffect") -- whichever way the sun is, you see what your hands do
 		lamp.Size, lamp.Transparency, lamp.Anchored, lamp.CanCollide, lamp.CanQuery, lamp.CanTouch, lamp.CastShadow = Vector3.one, 1, true, false, false, false, false
 		glow.Color, glow.Range, glow.Brightness, glow.Shadows, glow.Parent, lamp.Parent = Color3.fromRGB(255, 232, 210), 13, 1.2, false, lamp, Workspace.CurrentCamera
 		focus.InFocusRadius, focus.NearIntensity, focus.FarIntensity, focus.Parent = 5, 0, 0, Lighting
-		s.light, s.focus = lamp, focus
+		local grade = Instance.new("ColorCorrectionEffect")
+		grade.Name, grade.Parent = "KnifeGrade", Lighting
+		s.light, s.focus, s.grade = lamp, focus, grade
 		s.bars, s.away = screen()
 		RunService:BindToRenderStep("Takedown", Enum.RenderPriority.Camera.Value + 3, function()
 			film(s)
@@ -275,7 +297,7 @@ local function moment(s: Scene, e: any)
 	local at = Rules.world(s.base, s.slope, CFrame.new(e.at)).Position
 	local on: any = s.victim and s.victim.model:FindFirstChild("UpperTorso") or s.actor.root
 	if m.sparks then
-		sparks(on, at, s.base:VectorToWorldSpace(e.out).Unit, m.sparks == "wet")
+		sparks(s, on, at, s.base:VectorToWorldSpace(e.out).Unit, m.sparks == "wet")
 	end
 	if m.dust then
 		local ground = Workspace:Raycast(at + V(0, 2, 0), V(0, -5, 0), Shots.params({ s.actor.model, Workspace:FindFirstChild("ActiveRobots") :: Instance }))
@@ -286,8 +308,9 @@ local function moment(s: Scene, e: any)
 			task.delay(2.5, spot.Destroy, spot)
 		end
 	end
-	SoundRecipes.play(m.sound, if s.who == player then nil else s.actor.root)
-	if s.who == player and m.shake > 0.05 then
+	if s.who ~= player then
+		SoundRecipes.play(m.sound, s.actor.root)
+	elseif m.shake > 0.05 then
 		jolt(m.shake, at, 30) -- the controller feels it too
 	end
 end
@@ -306,6 +329,12 @@ Posing.each(function()
 			continue
 		end
 		local p, into = Rules.at(s.kind, s.t), smooth(0, Rules.CLOSE, s.t)
+		if s.film then
+			TakedownSound.step(s.film, s.t)
+		end
+		for _, e in s.loose do
+			e.TimeScale = 1 - 0.85 * Rules.slow(take, s.t) -- sparks and oil hang in the air
+		end
 		pose(s, s.actor, p.mine, into, smooth(take.ends - Rules.OPEN, take.ends, s.t))
 		s.grip.C0 = p.mine.held
 		local victim = s.victim

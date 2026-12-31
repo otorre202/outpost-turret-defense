@@ -1,7 +1,7 @@
 --!strict
 -- The knife (owner, 2026-12-24: like Call of Duty Warzone, and nothing hurts you while it plays; 2026-12-29: like something out of a movie).
 -- Five takedowns: two face to face, two from behind and one from his side. Both bodies and the camera come from Blender
--- (Config/KnifeMotion, tools/knife). Here: who it is for, which one, whether there is room for it, and where everybody is when. Pure.
+-- (Config/KnifeMotion, tools/knife). Every blow has its beat: wind up, hit, hold. Here: who it is for, which one, whether there is room for it, and where everybody is when. Pure.
 local Encoding = game:GetService("EncodingService")
 local Motion = require(script.Parent.Parent:WaitForChild("Config"):WaitForChild("KnifeMotion"))
 local V = Vector3.new
@@ -12,6 +12,7 @@ KnifeRules.WIDE = 45 -- degrees off where you look
 KnifeRules.STEP = 2.2 -- studs up or down between the two of you: more is a ledge
 KnifeRules.CLOSE = 0.16 -- seconds you take to get to him
 KnifeRules.OPEN = 0.28 -- and to come back to yourself, at the end
+KnifeRules.FILM = 0.45 -- the camera takes longer for both: one long move from your eyes, round the fight and back, never a cut (owner, 2026-12-30: too fast, hard to follow with the cuts)
 KnifeRules.EVERY = 3 -- seconds from the end of one to the next
 KnifeRules.TALL = 2.95 -- studs from the floor to the middle of a soldier who stands
 KnifeRules.ROUGH = 0.7 -- studs the ground may leave the slope they play it on
@@ -103,12 +104,77 @@ function KnifeRules.at(name: string, t: number): Picture
 		end
 		return { hips = place(from), joints = joints, held = place(from + HELD) }
 	end
-	local seen = if table.find(take.cuts, two) then 0 else part -- a cut is a cut
 	local film = 2 * (HELD + 6)
 	local function mix(i: number): number
-		return n(one, film + i) + (n(two, film + i) - n(one, film + i)) * seen
+		return n(one, film + i) + (n(two, film + i) - n(one, film + i)) * part
 	end
 	return { mine = body(0), his = body(HELD + 6), eye = V(mix(0), mix(1), mix(2)) / 1000, at = V(mix(3), mix(4), mix(5)) / 1000, fov = mix(6) / 100 }
+end
+
+-- ===== the sound of it
+export type Cue = { t: number, kind: string }
+local BLOWS = { parry = false, slash = false, step = false, stab = true, kick = true, slam = true } -- true: a boom under it
+KnifeRules.WHOOSH, KnifeRules.SUCK, KnifeRules.BACK = 0.2, 0.6, 0.12 -- seconds from the start of each to where it is loudest (back: to where time runs again)
+
+-- How slow the picture is at t: 0 as fast as it goes, 1 all but standing still.
+function KnifeRules.slow(take: Motion.Take, t: number): number
+	local most = 0
+	for _, w in take.slow do
+		most = math.max(most, math.clamp((t - w.Min) / 0.06, 0, 1) * math.clamp((w.Max + 0.1 - t) / 0.1, 0, 1))
+	end
+	return most
+end
+
+-- What you hear and when, the first first. Every event, and what is built round it: air before a blow (arm; fall for a whole body), and
+-- where time slows down (time), the breath drawn in until the blow lands (suck), the boom under one that is held (sub), and back to speed (back).
+function KnifeRules.cues(take: Motion.Take): { Cue }
+	local cues: { Cue } = {}
+	local function add(t: number, kind: string)
+		table.insert(cues, { t = math.max(0, t), kind = kind })
+	end
+	local blows: { { t: number, heavy: boolean } } = {}
+	for _, e in take.events do
+		if BLOWS[e.kind] ~= nil then
+			add(e.t - KnifeRules.WHOOSH, if e.kind == "slam" then "fall" else "arm")
+			table.insert(blows, { t = e.t, heavy = BLOWS[e.kind] })
+		end
+		if e.kind ~= "swing" then
+			add(e.t, e.kind)
+		end
+	end
+	for _, e in take.events do -- a swing is the air before a blow, unless none comes: then he throws himself, or the other one
+		local alone = e.kind == "swing"
+		for _, b in blows do
+			alone = alone and not (b.t > e.t and b.t < e.t + 0.4)
+		end
+		if alone then
+			add(e.t - 0.1, "arm")
+		end
+	end
+	for _, w in take.slow do
+		local held, comes = nil, nil
+		for _, b in blows do
+			if math.abs(b.t - w.Min) < 0.08 then
+				held = b
+			elseif b.t > w.Min and b.t < w.Max + 0.3 then
+				comes = comes or b.t
+			end
+		end
+		if held and held.heavy then
+			add(held.t, "sub")
+		elseif not held then
+			add(w.Min, "time")
+		end
+		if comes and not held then
+			add(comes - KnifeRules.SUCK, "suck")
+		else
+			add(w.Max - KnifeRules.BACK, "back")
+		end
+	end
+	table.sort(cues, function(a, b)
+		return a.t < b.t
+	end)
+	return cues
 end
 
 -- A place of the take in the world. base: the floor it starts on, slope: KnifeRules.slope.

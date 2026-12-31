@@ -280,13 +280,23 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9114344096, volume = 2, pitch = 1.7 }, -- Energy Presence 6: the wave
 		{ id = 9126233944, volume = 0.9, pitch = 1.4 }, -- Whoosh Slam: the crack
 	},
-	KnifeOut = { { id = 9117889191, volume = 0.8, pitch = 1.7 }, { id = 9120730275, volume = 0.6, pitch = 1.9, delay = 0.08 } }, -- out of its sheath, and in on him
-	KnifeSlash = { { id = 9120730275, volume = 0.5, pitch = 2.2 }, { id = "BoltPull", volume = 0.5, pitch = 1.5, delay = 0.02 }, { id = 9119992534, volume = 0.7, pitch = 1.7, delay = 0.03 } }, -- across his neck: a hiss of air, and the edge on metal
-	KnifeKick = { { id = "Flesh", volume = 0.9, pitch = 0.75 }, { id = "RobotStep", volume = 1.6, pitch = 0.9 }, { id = "Servo", volume = 0.6, pitch = 1.2, delay = 0.05 } }, -- a boot, and the joint gives
-	KnifeStab = { { id = 9114776906, volume = 0.9, pitch = 1.5 }, { id = 9113469641, volume = 1.1, pitch = 1.1 }, { id = 9119992534, volume = 0.5, pitch = 1.4, delay = 0.03 } }, -- through the plate, into the wiring
-	KnifeGrab = { { id = "Flesh", volume = 0.8, pitch = 0.95 }, { id = "RobotStep", volume = 0.9, pitch = 1.25 } }, -- a glove on armor
-	KnifeSlam = { { id = 9113469641, volume = 1.7, pitch = 0.8 }, { id = "RobotStep", volume = 2.2, pitch = 0.7 }, { id = "Pieces", volume = 0.7, pitch = 1.1, delay = 0.03 } }, -- all of him, on his back
-	KnifeLay = { { id = 9113469641, volume = 0.6, pitch = 0.9 }, { id = "RobotStep", volume = 0.7, pitch = 0.8, delay = 0.06 } }, -- let down gently
+	-- The takedowns, mixed like a film (KnifeRules.cues, TakedownSound). Every one of them has three to five recordings.
+	KnifeDraw = { { id = "Sheath", volume = 3, pitch = 1 }, { id = "Shing", volume = 0.09, pitch = 1.25, delay = 0.09 }, { id = "Cloth", volume = 1.2, pitch = 1 } }, -- out of its sheath
+	KnifeOut = { { id = "Shing", volume = 0.16, pitch = 1 }, { id = "Zap", volume = 0.14, pitch = 1.3 }, { id = "Cloth", volume = 1.4, pitch = 0.9 } }, -- and out of him
+	KnifeTwirl = { { id = "Flip", volume = 1.3, pitch = 1 }, { id = "Edge", volume = 0.35, pitch = 1.2, delay = 0.05 }, { id = "Flip", volume = 1, pitch = 1.15, delay = 0.17 } }, -- over in his fingers
+	KnifeFoot = { { id = "Hard", volume = 0.6, pitch = 0.8 }, { id = "Cloth", volume = 0.8, pitch = 0.9 } },
+	KnifeFall = { { id = "Arm", volume = 0.5, pitch = 0.72 }, { id = "Cloth", volume = 1, pitch = 0.7 } }, -- all of him on his way down
+	KnifeTime = { { id = "Drop", volume = 0.55, pitch = 0.95 }, { id = 9043365842, volume = 0.75, pitch = 0.85, offset = 0.08, length = 0.42, delay = 0.02 } }, -- time runs out of the picture: Descending Synth Burst, and one heartbeat
+	KnifeSuck = { { id = "Suck", volume = 0.7, pitch = 1 } },
+	KnifeSub = { { id = "Sub", volume = 0.7, pitch = 0.9 } },
+	KnifeBack = { { id = "Back", volume = 0.8, pitch = 1 } },
+	KnifeSwing = { { id = "Arm", volume = 0.42, pitch = 1 }, { id = "Edge", volume = 0.75, pitch = 1, delay = 0.09 } }, -- arm or boot on its way, and the edge through the air
+	KnifeSlash = { { id = "Edge", volume = 0.7, pitch = 1.1 }, { id = "Clang", volume = 0.2, pitch = 1.35 }, { id = "Smack", volume = 0.14, pitch = 1.2 }, { id = "Zap", volume = 0.3, pitch = 1.1, delay = 0.02 } }, -- across his neck: a hiss of air, and the edge on metal
+	KnifeKick = { { id = "Smack", volume = 0.4, pitch = 0.8 }, { id = "Bang", volume = 0.9, pitch = 0.9 }, { id = "Thud", volume = 0.25, pitch = 0.9 }, { id = "Servo", volume = 0.7, pitch = 1.2, delay = 0.06 } }, -- a boot, and the joint gives
+	KnifeStab = { { id = "Pierce", volume = 1.5, pitch = 1 }, { id = "Smack", volume = 0.36, pitch = 0.9 }, { id = "Clang", volume = 0.17, pitch = 0.8 }, { id = "Zap", volume = 0.32, pitch = 0.9, delay = 0.05 } }, -- through the plate, into the wiring
+	KnifeGrab = { { id = "Smack", volume = 0.16, pitch = 1.1 }, { id = "RobotStep", volume = 1.1, pitch = 1.25 }, { id = "Cloth", volume = 1.6, pitch = 1 } }, -- a glove on armor
+	KnifeSlam = { { id = "Thud", volume = 0.55, pitch = 0.85 }, { id = "Bang", volume = 1.1, pitch = 0.75 }, { id = "Pieces", volume = 0.6, pitch = 1, delay = 0.03 } }, -- all of him, on his back
+	KnifeLay = { { id = "Thud", volume = 0.14, pitch = 0.9 }, { id = "RobotStep", volume = 0.7, pitch = 0.8, delay = 0.06 }, { id = "Cloth", volume = 1.4, pitch = 0.8 } }, -- let down gently
 	TrooperFalls = { { id = 9117870863, volume = 0.8, pitch = 1.15 }, { id = "MotorDies", volume = 0.6, pitch = 0.9, delay = 0.05 } }, -- Power Down 4, and its motors run out; the ground is SliceFx.land's
 	TrooperReel = { { id = 9114776906, volume = 0.7, pitch = 1.25 }, { id = 9119992534, volume = 0.35, pitch = 1.7 } }, -- a knock on the plates, and a spark
 	ObjectiveNew = { { id = 9117889191, volume = 0.9, pitch = 1.25 }, { id = 9114344096, volume = 0.8, pitch = 2, delay = 0.08 } },
@@ -503,6 +513,55 @@ local TAKES: { [number | string]: Takes.Set } = {
 	Ratchet = Takes.new({ -- turned until it catches: MG 42 Latches, twice, Crossbow Slide
 		{ id = 9114004483, from = 0.54, length = 0.26, loud = 0.077 }, { id = 9116343842, from = 2.32, length = 0.38, loud = 0.038 }, { id = 9116344049, from = 2.02, length = 0.15, loud = 0.059 },
 	}),
+	-- The takedowns. loud: their loudest 10 ms, like the reloads.
+	Arm = Takes.new({ -- 0.2 s before it is loudest: Whoosh Fast Swish By 1 and 4, Cloth Whooshes Fast, Whoosh Fast Short Dull 2
+		{ id = 9120718279, from = 0.33, length = 0.55, loud = 0.376 }, { id = 9120716440, from = 0.28, length = 0.5, loud = 0.499 },
+		{ id = 9125442175, from = 0.6, length = 0.5, loud = 0.321 }, { id = 9120709477, from = 0.07, length = 0.35, loud = 0.205 },
+	}),
+	Edge = Takes.new({ -- 0.1 s before: Swishes Thin Fast Singles Knife 4 and 8, Swish Sharp Swords Fast Punches, three
+		{ id = 9119697955, from = 0.46, length = 0.25, loud = 0.216 }, { id = 9126013644, from = 0.04, length = 0.25, loud = 0.225 },
+		{ id = 9126013382, from = 0.02, length = 0.25, loud = 0.171 }, { id = 9119696828, from = 0.28, length = 0.25, loud = 0.124 }, { id = 9126013302, from = 0.03, length = 0.25, loud = 0.107 },
+	}),
+	Smack = Takes.new({ -- Punch Kit Beefy Hit 5, 8, 1, 2 and 4
+		{ id = 9117969892, from = 0.07, loud = 0.857 }, { id = 9117970227, from = 0.01, loud = 0.543 }, { id = 9117969584, from = 0.05, loud = 0.697 },
+		{ id = 9117969687, from = 0.05, loud = 0.716 }, { id = 9117969878, from = 0.01, loud = 0.856 },
+	}),
+	Pierce = Takes.new({ -- Crossbow Bolts Impact 38 and 3, Knife Stab 1 and 2
+		{ id = 9113999645, from = 0.04, loud = 0.192 }, { id = 9113998001, from = 0.02, loud = 0.139 }, { id = 9116197520, from = 0.01, loud = 0.136 }, { id = 9116197517, from = 0.01, loud = 0.113 },
+	}),
+	Clang = Takes.new({ -- Sword Hit 1, 4 and 3, Shield Clang 2
+		{ id = 9119746598, from = 0.05, loud = 0.487 }, { id = 9119746751, from = 0.01, loud = 0.843 }, { id = 9119746759, loud = 0.812 }, { id = 9119072674, loud = 0.6 },
+	}),
+	Zap = Takes.new({ -- Powerline Zaps 24 and 25
+		{ id = 9117879142, from = 0.32, length = 0.35, loud = 0.398 }, { id = 9117879477, from = 0.24, length = 0.35, loud = 0.338 }, { id = 9117879142, from = 0.05, length = 0.25, loud = 0.2 },
+	}),
+	Thud = Takes.new({ -- Body Fall Heavy 3, Body Slam 2 and 1, Body Slam Low End Thump 1
+		{ id = 9113470178, from = 0.09, loud = 0.702 }, { id = 9113535048, from = 0.01, loud = 0.473 }, { id = 9113535051, from = 0.08, loud = 0.251 }, { id = 9113535176, from = 0.04, loud = 0.277 },
+	}),
+	Bang = Takes.new({ -- Robot Impact Metal Body Bangs Slams 2, 1 and 4
+		{ id = 9118270350, from = 0.04, loud = 0.276 }, { id = 9118270361, from = 0.96, loud = 0.931 }, { id = 9118270662, from = 0.04, loud = 0.128 },
+	}),
+	Sub = Takes.new({ -- Sub Boom Slapback Element 2 and 1, Wind Whoosh Sonic Boom Low End Impact 1
+		{ id = 9119661508, from = 0.13, length = 1.4, loud = 0.504 }, { id = 9119661511, from = 0.13, length = 1.4, loud = 0.5 }, { id = 9120769331, from = 0.28, length = 1.4, loud = 0.927 },
+	}),
+	Shing = Takes.new({ -- Knife Shing 202, Shing Ringy 2 and 5
+		{ id = 9116197252, from = 0.07, loud = 0.631 }, { id = 9119076600, from = 0.13, length = 0.7, loud = 0.529 }, { id = 9119076916, from = 0.1, length = 0.7, loud = 0.352 },
+	}),
+	Sheath = Takes.new({ -- Knife Fast Scraping Draws Pull Out 17, 8 and 18
+		{ id = 9116190959, from = 0.18, loud = 0.04 }, { id = 9116190478, loud = 0.076 }, { id = 9116192240, from = 0.18, loud = 0.054 },
+	}),
+	Flip = Takes.new({ -- Butterfly Knife 402, 404 and 403
+		{ id = 9113648250, from = 0.52, length = 0.2, loud = 0.104 }, { id = 9113647426, from = 0.02, length = 0.25, loud = 0.056 }, { id = 9113648382, from = 0.32, length = 0.25, loud = 0.04 },
+	}),
+	Suck = Takes.new({ -- 0.6 s before it stops dead: Wind Suck Backwards Swooshing Build Up 3, another 3, and 2
+		{ id = 9120768151, from = 2.3, length = 0.66, loud = 0.253 }, { id = 9120769043, from = 2.79, length = 0.66, loud = 0.117 }, { id = 9120767390, from = 2.46, length = 0.66, loud = 0.088 },
+	}),
+	Drop = Takes.new({ -- White Noise To Rumble Descending Synth Burst, three
+		{ id = 9126224646, from = 0.02, length = 1.1, loud = 0.196 }, { id = 9126226320, from = 0.01, length = 1.1, loud = 0.127 }, { id = 9126223866, from = 0.01, length = 1.1, loud = 0.126 },
+	}),
+	Back = Takes.new({ -- 0.2 s before: Swish Suck Reversed Metallic Swoosh Impact 2, Reversed Whoosh Backwards Hissing Burst 2 and 3
+		{ id = 9119707271, from = 0.02, length = 0.32, loud = 0.157 }, { id = 9118158113, from = 0.16, length = 0.32, loud = 0.357 }, { id = 9118158252, from = 0.23, length = 0.32, loud = 0.242 },
+	}),
 	Cloth = Takes.new({ -- Body Pats Cloth Hits 24, Cloth Movement 1 and 6, Backpack Movement 1 and 11
 		{ id = 9113534108, from = 0.43, loud = 0.027 }, { id = 9113822732, from = 0.04, length = 0.3, loud = 0.019 },
 		{ id = 9113823112, from = 0.18, length = 0.3, loud = 0.031 }, { id = 9113241463, from = 0.1, length = 0.3, loud = 0.089 },
@@ -569,7 +628,7 @@ local function takesOf(layer: Layer): Takes.Set?
 	return if layer.loop or layer.offset then nil else TAKES[layer.id]
 end
 
-local function playLayer(layer: Layer, at: (Vector3 | Instance)?, gain: number, steady: boolean?): AudioPlayer?
+local function playLayer(layer: Layer, at: (Vector3 | Instance)?, gain: number, steady: boolean?, into: AudioFader?): AudioPlayer?
 	local n = live[layer.id] or 0
 	if not layer.loop and n >= (layer.most or MAX_LIVE) then
 		return nil
@@ -587,6 +646,10 @@ local function playLayer(layer: Layer, at: (Vector3 | Instance)?, gain: number, 
 		pitch, volume = Takes.around(pitch, PITCH), Takes.around(volume, VOLUME)
 	end
 	local p = GameAudio.play(clip, { at = at, volume = volume, pitch = pitch, cooldown = 0 })
+	local wire = p and into and p:FindFirstChildOfClass("Wire")
+	if wire then
+		wire.TargetInstance = into
+	end
 	if p and layer.loop and length then
 		local from = layer.offset or 0
 		p.LoopRegion = NumberRange.new(from, from + length)
@@ -622,7 +685,8 @@ export type Handle = { players: { AudioPlayer }, over: boolean }
 
 -- at = nil plays it flat, the same at any distance: for a cutscene filmed from far away.
 -- swell: seconds to come up from silence, so a long sound can start under the shot before the one it belongs to.
-function SoundRecipes.play(name: string, at: (Vector3 | Instance)?, gain: number?, swell: number?): Handle
+-- into: a fader of your own instead of the mixer's SFX, for one played flat.
+function SoundRecipes.play(name: string, at: (Vector3 | Instance)?, gain: number?, swell: number?, into: AudioFader?): Handle
 	local handle: Handle = { players = {}, over = false }
 	local recipe = RECIPES[name]
 	if not recipe then
@@ -633,7 +697,7 @@ function SoundRecipes.play(name: string, at: (Vector3 | Instance)?, gain: number
 		if handle.over then
 			return
 		end
-		local p = playLayer(layer, at, gain or 1, STEADY[name])
+		local p = playLayer(layer, at, gain or 1, STEADY[name], into)
 		if p then
 			table.insert(handle.players, p)
 			if swell then

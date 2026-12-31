@@ -4,6 +4,8 @@ import numpy as np
 from rig import *
 from scipy.spatial.transform import Rotation as Ro
 DT=1/120
+SOLVE=True # nobody inside anybody (solve.py)
+FASTER=1.1 # than `pace` says (owner, 2026-12-30)
 class K:
     def __init__(s,t,p=None,r=(0,0,0),sp='W',e='auto',pole=None): s.t=t; s.p=np.array(p if p is not None else (0,0,0),float); s.r=np.array(r,float); s.sp=sp; s.e=e; s.pole=None if pole is None else np.array(pole,float)
 def slope(a,b,c,h0,h1):
@@ -76,11 +78,17 @@ class Spring:
         return s.x
 class Take:
     """c['A'], c['B']: hips, waist, neck, fl, fr, hl, hr. knife: K(t,p=(angle,0,0),sp='A.RightHand')"""
-    def __init__(s,name,ends,A,B,knife,rifle=None,kicks=(),speed=((0,1),),shots=(),events=(),springs=None,stabs=()):
-        s.stabs=stabs; s.__dict__.update(name=name,ends=ends,c={'A':A,'B':B},knife=knife,rifle=rifle,kicks=kicks,speed=speed,shots=shots,events=events,sp=springs or {'A':(9,.75,8,.7),'B':(6,.55,5,.5)})
+    def __init__(s,name,ends,A,B,knife,rifle=None,kicks=(),pace=(),cam=(),events=(),springs=None,stabs=()):
+        s.stabs=stabs; s.__dict__.update(name=name,ends=ends,c={'A':A,'B':B},knife=knife,rifle=rifle,kicks=kicks,pace=pace,cam=cam,events=events,sp=springs or {'A':(9,.75,8,.7),'B':(6,.55,5,.5)})
     def run(s):
         Sp={}; mem={}; out=[]; worst={}
         prev={w:None for w in 'AB'}
+        def own(ch,t,who): # how much a place belongs to its own body: it goes along when that moves
+            i,u=seg(ch,t); f=lambda k: float(k.sp.startswith(who)); a=f(ch[i]); b=f(ch[min(i+1,len(ch)-1)]); return a+(b-a)*u*u*(3-2*u)
+        def held(ch,t): # what a place is fixed to, and how much
+            i,u=seg(ch,t); u=u*u*(3-2*u); w={}
+            for k,q in((ch[i],1-u),(ch[min(i+1,len(ch)-1)],u)): w[k.sp.replace('.','')]=w.get(k.sp.replace('.',''),0)+q
+            return w
         def note(k,v,t):
             if v>worst.get(k,(0,0))[0]: worst[k]=(round(float(v),2),round(t,2))
         n=int(round(s.ends/DT))
@@ -89,7 +97,7 @@ class Take:
             def spaces(name): 
                 if name in P: return P[name]
                 q=prev[name[0]]; return q[name[2:]] if q is not None else (T((0,2,0)) )
-            order=s.c.get('order',('A','B')); res={}
+            order=s.c.get('order',('A','B')); res={}; rec={'A':{},'B':{}}
             for who in order: # bodies first
                 c=s.c[who]; hip=frame(c['hips'],t,spaces); hz,z,hn,zn=s.sp[who]
                 if who not in Sp: Sp[who]=(Spring(hz,z,c['waist'][0].r),Spring(hn,zn,c['neck'][0].r))
@@ -109,7 +117,7 @@ class Take:
                 j={'Root':None}; root=c['root']; 
                 P[who+'.hips']=hip; jo={'Waist':eul(*wa),'Neck':eul(*ne)}
                 lt=hip; ut=lt@T(J['UpperTorso'][2])@T((0,0,0),jo['Waist'])@T(-J['UpperTorso'][3]); hd=ut@T(J['Head'][2])@T((0,0,0),jo['Neck'])@T(-J['Head'][3])
-                Q={'LowerTorso':lt,'UpperTorso':ut,'Head':hd}; res[who]=Q
+                Q={'LowerTorso':lt,'UpperTorso':ut,'Head':hd}; res[who]=Q; rec[who].update(lt=lt,wa=jo['Waist'],ne=jo['Neck'])
                 for k,v in Q.items(): P[who+'.'+k]=v
                 for side,x in(('Left',-1),('Right',1)):
                     top=(lt@np.append(J[side+'UpperLeg'][2],1))[:3]; F=feet[side]; ank=(F@np.append(J[side+'Foot'][3],1))[:3]
@@ -117,6 +125,7 @@ class Take:
                     if ch[i].pole is not None: fwd=lt[:3,:3]@ch[i].pole
                     R1,R2,W,over=limb(top,ank,fwd,*LL,1,lt[:3,:3],mem.setdefault(who+side+'l',{}))
                     if over>.03: note(who+side+'Leg',over,t)
+                    rec[who][side+'l']=(W,lt[:3,:3]@mem[who+side+'l']['nq'],own(ch,t,who),F[:3,:3])
                     ul=T(top,R1)@T(-J[side+'UpperLeg'][3]); ll=ul@T(J[side+'LowerLeg'][2]); ll=T(ll[:3,3],R2)@T(-J[side+'LowerLeg'][3]); fo=ll@T(J[side+'Foot'][2]); fo=T(fo[:3,3],F[:3,:3])@T(-J[side+'Foot'][3])
                     Q[side+'UpperLeg'],Q[side+'LowerLeg'],Q[side+'Foot']=ul,ll,fo
                     for k in('UpperLeg','LowerLeg','Foot'): P[who+'.'+side+k]=Q[side+k]
@@ -130,11 +139,21 @@ class Take:
                         # the target is the end of the hand: the wrist is a little before it, along the forearm
                         R1,R2,W,over=limb(top,g,ut[:3,:3]@po,LA[0],LA[1]+.2,-1,ut[:3,:3],mem.setdefault(who+side+'a',{}))
                         if rep and over>.12: note(who+side+'Arm',over,t)
+                        rec[who][side+'a']=(W,ut[:3,:3]@mem[who+side+'a']['nq'],own(ch,t,who),np.eye(3),held(ch,t))
                         ua=T(top,R1)@T(-J[side+'UpperArm'][3]); la=ua@T(J[side+'LowerArm'][2]); la=T(la[:3,3],R2)@T(-J[side+'LowerArm'][3]); ha=la@T(J[side+'Hand'][2])@T(-J[side+'Hand'][3])
                         Q[side+'UpperArm'],Q[side+'LowerArm'],Q[side+'Hand']=ua,la,ha
                         for k in('UpperArm','LowerArm','Hand'): P[who+'.'+side+k]=Q[side+k]
             for who in 'AB': prev[who]=res[who]
             for m in mem.values(): m['d'],m['q']=m['nd'],m['nq']
+            out.append(dict(t=t,A=res['A'],B=res['B'],P=P,rec=rec))
+        s.worst=worst; s.fine=out; s.note=note
+        if SOLVE:
+            import solve; solve.fix(s)
+        s._knife(); s._rifle(); return s.retime()
+    def _knife(s):
+        note=s.note
+        for f in s.fine:
+            t,P=f['t'],f['P']
             # the knife: angle about the hand's X. 0 along the forearm, 90 out of the thumb's side, -90 out of the other
             i,u=seg(s.knife,t); a=vec(s.knife,t,'p'); ks=s.knife[i].sp
             kn=P[ks]@T((0,-.05,0))@T((0,0,0),eul(180-0,0,0))@T((0,0,0),eul(a[0],0,0))@T((0,.42,0)) if ks!='W' else None
@@ -147,8 +166,7 @@ class Take:
                     R=Ro.from_rotvec(ax/sn*an*w).as_matrix()@kn[:3,:3]; kn=T(h+R[:,1]*.42,R)
                     if a0<=t<=a1: # how far the blade's line passes from the wound
                         e=(P[sp]@np.append(np.array(ent,float),1))[:3]; q=e-h; note('miss',np.linalg.norm(q-d*(q@d)),t); note('deep',1-(q@d),t)
-            out.append(dict(t=t,A=res['A'],B=res['B'],knife=kn,P=P))
-        s.worst=worst; s.fine=out; s._rifle(); return s.retime()
+            f['knife']=kn
     def _rifle(s): # in his right hand until it is let go, then it flies and lies
         att=T((-.05,-.16,-.1),np.array([[-.9550,-.2967,0],[-.1075,.3461,-.9320],[.2765,-.8900,-.3624]])); att[:3,:3]=Ro.from_matrix(att[:3,:3]).as_matrix()
         drop=s.rifle; last=None
@@ -162,29 +180,25 @@ class Take:
                     fz=R.as_matrix()[:,2]*[1,0,1]; fz/=np.linalg.norm(fz); flat=np.stack([np.array([0,-1,0]),np.cross(fz,[0,-1,0]),fz],1); e=1-np.exp(-18*slide); rv=(R.inv()*Ro.from_matrix(flat)).as_rotvec(); R=R*Ro.from_rotvec(rv*e); p[1]=.12+(p[1]-.12)*(1-e)
                 m=T(p,R.as_matrix())
             f['rifle']=m
-    def retime(s): # 30 pictures a second of the screen's time; speed is how fast the story runs
-        def rate(t):
-            for a,b in zip(s.speed,s.speed[1:]):
-                if t<b[0]: x=np.clip((t-a[0])/(b[0]-a[0]),0,1); return a[1]+(b[1]-a[1])*x*x*(3-2*x)
-            return s.speed[-1][1]
-        story=[0.]; screen=0
-        t=0.
-        while t<s.ends-1e-6:
-            for _ in range(8): t=min(s.ends,t+rate(t)/240)
-            story.append(t)
-        s.story=story; s.frames=[s.fine[min(len(s.fine)-1,int(round(x/DT)))] for x in story]; return s
+    def retime(s): # 30 pictures a second. pace: (moment of the story, second on the screen); two close moments far apart on the screen are a pose that is held
+        P=np.array(s.pace,float); P[:,1]/=FASTER; N=int(round(P[-1,1]*240)); x=np.arange(N+1)/240; y=np.interp(x,P[:,1],P[:,0]); r=np.diff(y)
+        k=np.exp(-.5*(np.arange(-36,37)/240/.04)**2); k/=k.sum(); r=np.convolve(np.pad(r,36,mode='edge'),k,'valid') # soft edges, but a blow still stops dead
+        y=np.concatenate([[0],np.cumsum(r)]); y*=s.ends/y[-1]; s.story=[float(v) for v in y[::8]]
+        if s.story[-1]<s.ends-1e-6: s.story.append(s.ends)
+        s.frames=[s.blend(v) for v in s.story]; return s
+    def blend(s,t): # between two fine steps: in slow motion one step lasts several pictures
+        i=min(int(t/DT),len(s.fine)-2); u=min(1,t/DT-i); a,b=s.fine[i],s.fine[i+1]
+        def mix(x,y): return T(x[:3,3]*(1-u)+y[:3,3]*u,Ro.from_matrix(x[:3,:3]).as_matrix()@Ro.from_rotvec((Ro.from_matrix(x[:3,:3]).inv()*Ro.from_matrix(y[:3,:3])).as_rotvec()*u).as_matrix())
+        q={w:{k:mix(a[w][k],b[w][k]) for k in a[w]} for w in 'AB'}; q.update(t=t,knife=mix(a['knife'],b['knife']),rifle=mix(a['rifle'],b['rifle'])); return q
     def screen(s,t): return float(np.interp(t,s.story,np.arange(len(s.story))/30))
-    def camera(s,i):
-        t=s.story[i]; sh=[x for x in s.shots if x[0]<=t][-1]; ks=sh[1]; fr=s.frames[i]
-        sp=lambda n: fr['P'].get(n,np.eye(4))
-        def anchor(n): m=np.eye(4); 
-        e=np.array([ (lambda k: k[1])(k) for k in ks],float); 
-        kk=[K(k[0],k[1]) for k in ks]; ll=[K(k[0],k[2]) for k in ks]; fv=[K(k[0],(k[3],k[4] if len(k)>4 else 0,0)) for k in ks]
-        eye,at,fo=vec(kk,t,'p'),vec(ll,t,'p'),vec(fv,t,'p')
-        for (et,amp) in [(ev[0],ev[2]) for ev in s.events if len(ev)>2]:
-            a=t-et
-            if 0<a<.6: q=amp*np.exp(-9*a); eye=eye+q*np.array([.5*np.sin(61*a),np.sin(73*a),.4*np.sin(53*a)])*.16; at=at+q*np.array([0,np.sin(67*a),0])*.08
-        z=i/30; eye=eye+.03*np.array([np.sin(z*2.1),np.sin(z*2.9+1),np.sin(z*1.7+2)]); return eye,at,fo[0],fo[1]
+    def camera(s,i): # one shot, no cuts. Its keys are moments of the story, but it moves in the time of the screen: on through a held pose
+        z=i/30; f=lambda n,w: [K(s.screen(k[0]),k[n] if w else (k[n],0,0)) for k in s.cam]
+        eye,at,fo=vec(f(1,1),z,'p'),vec(f(2,1),z,'p'),vec(f(3,0),z,'p')
+        for ev in s.events:
+            if len(ev)>2:
+                a=z-s.screen(ev[0])
+                if 0<a<.6: q=ev[2]*np.exp(-9*a); eye=eye+q*np.array([.5*np.sin(61*a),np.sin(73*a),.4*np.sin(53*a)])*.16; at=at+q*np.array([0,np.sin(67*a),0])*.08
+        return eye,at,fo[0],0
 
 def inn(ent,dr,back=.35): # the fist, for a blade in at `ent` along `dr`
     d=np.array(dr,float); return tuple(np.array(ent,float)-d/np.linalg.norm(d)*back)

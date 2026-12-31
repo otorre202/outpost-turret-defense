@@ -17,6 +17,7 @@ local Cine = require(Shared:WaitForChild("Rules"):WaitForChild("Cine"))
 local CinematicGrade = require(Shared.Rules:WaitForChild("CinematicGrade"))
 local DropFilm = require(Shared.Rules:WaitForChild("DropFilm"))
 local Rules = require(Shared.Rules:WaitForChild("FerryRules"))
+local ArmorRules = require(Shared.Rules:WaitForChild("ArmorRules"))
 local Marker = require(Shared.Rules:WaitForChild("Marker"))
 local CineCamera = require(script.Parent:WaitForChild("CineCamera"))
 local Dummy = require(script.Parent:WaitForChild("Dummy"))
@@ -477,7 +478,8 @@ local function add(folder: Instance)
 		if typeof(id) ~= "number" or riders[i] then
 			return
 		end
-		local dummy = Dummy.new(model, true)
+		local who = Players:GetPlayerByUserId(id)
+		local dummy = Dummy.new(model, true, if who then ArmorRules.shown(who) else 1)
 		if dummy then
 			riders[i] = { dummy = dummy, since = folder:GetAttribute(`Seat{i}At`) :: number, seat = i }
 			SoundRecipes.play("Aboard", look.heart)

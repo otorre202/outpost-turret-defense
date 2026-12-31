@@ -2,18 +2,24 @@
 -- A soldier in our suit that isn't a player: the crew aboard, and whoever rides home, for the film. No Humanoid and no Animator, so nothing
 -- moves him but Dummy.pose.
 local StarterPlayer = game:GetService("StarterPlayer")
-local DropActor = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("DropActor"))
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local DropActor = require(Shared:WaitForChild("Rules"):WaitForChild("DropActor"))
+local SuitKit = require(Shared:WaitForChild("SuitKit"))
 
 local Dummy = {}
 export type Joints = { [string]: AnimationConstraint }
 export type Dummy = { model: Model, root: BasePart, joints: Joints }
 
-function Dummy.new(parent: Instance, pack: boolean): Dummy?
+-- tier: which suit (ArmorRules); nil: the crew's.
+function Dummy.new(parent: Instance, pack: boolean, tier: number?): Dummy?
 	local soldier = StarterPlayer:WaitForChild("StarterCharacter", 10)
 	if not soldier then
 		return nil
 	end
 	local model = soldier:Clone() :: Model
+	if tier then
+		SuitKit.wear(model, tier)
+	end
 	local joints: Joints = {}
 	for _, d in model:GetDescendants() do
 		if d:IsA("Humanoid") or d:IsA("LuaSourceContainer") or (not pack and d:IsA("BasePart") and d.Name:find("Backpack")) then

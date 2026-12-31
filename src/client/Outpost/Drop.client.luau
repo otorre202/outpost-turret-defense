@@ -62,6 +62,8 @@ local CineTimeline = require(script.Parent:WaitForChild("CineTimeline"))
 local CineCamera = require(script.Parent:WaitForChild("CineCamera"))
 local Cine = require(Shared.Rules:WaitForChild("Cine"))
 local DropActor = require(Shared.Rules:WaitForChild("DropActor"))
+local ArmorRules = require(Shared.Rules:WaitForChild("ArmorRules"))
+local SuitKit = require(Shared:WaitForChild("SuitKit"))
 local SkipButton = require(script.Parent:WaitForChild("SkipButton"))
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
 
@@ -217,11 +219,12 @@ end
 
 -- avatar copy posing (Motor6D or AnimationConstraint: both expose Transform) ------
 local function makeAvatarCopy(): Model?
-	local soldier = game:GetService("StarterPlayer"):WaitForChild("StarterCharacter", 10) -- everyone wears the same suit
+	local soldier = game:GetService("StarterPlayer"):WaitForChild("StarterCharacter", 10)
 	if not soldier then
 		return nil
 	end
 	local model = soldier:Clone() :: Model
+	SuitKit.wear(model, ArmorRules.shown(player))
 	local h = model:FindFirstChildOfClass("Humanoid")
 	if h then
 		h.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None

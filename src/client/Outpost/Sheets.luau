@@ -13,6 +13,8 @@ local Sheets = {
 	SCORCH = "rbxassetid://120309331522712",
 	SCORCH_GLOW = "rbxassetid://115310167794481",
 	SPLAT = "rbxassetid://124090943850377", -- 2x2, white: four splashes with drops round them. Tint it
+	FLASH_JET = { "rbxassetid://120555602127306", "rbxassetid://103072143720303", "rbxassetid://81601073734399", "rbxassetid://96311345499923" }, -- gas out of a muzzle, from the side: two slim, two fat (FX_FlashJet_v01)
+	FLASH_BURST = "rbxassetid://101924670321597", -- 2x2: the same from the front
 	SPARK = "rbxasset://textures/particles/sparkles_main.dds",
 	SOOT = Color3.fromRGB(116, 110, 106),
 }
@@ -27,7 +29,7 @@ function Sheets.emitter(parent: Instance, texture: string, props: { [string]: an
 	if ONCE[texture] then
 		e.FlipbookLayout, e.FlipbookMode, e.FlipbookBlendFrames = Enum.ParticleFlipbookLayout.Grid8x8, Enum.ParticleFlipbookMode.OneShot, true
 	end
-	if texture == Sheets.SPLAT then -- one of the four, and it stays that one
+	if texture == Sheets.SPLAT or texture == Sheets.FLASH_BURST then -- one of the four, and it stays that one
 		e.FlipbookLayout, e.FlipbookMode, e.FlipbookStartRandom, e.FlipbookFramerate = Enum.ParticleFlipbookLayout.Grid2x2, Enum.ParticleFlipbookMode.Loop, true, NumberRange.new(0)
 	end
 	for k, v in props do
@@ -69,7 +71,7 @@ task.spawn(function()
 	part.Name, part.Size, part.Transparency, part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = "Sheets", Vector3.one, 1, true, false, false, false, false
 	part.Parent = Workspace
 	local all: { ParticleEmitter } = {}
-	for _, texture in { Sheets.FIREBALL[1], Sheets.FIREBALL[2], Sheets.SMOKE, Sheets.SMOKE_GLOW, Sheets.PLASMA[1], Sheets.PLASMA[2], Sheets.SCORCH, Sheets.SCORCH_GLOW, Sheets.SPLAT } do
+	for _, texture in { Sheets.FIREBALL[1], Sheets.FIREBALL[2], Sheets.SMOKE, Sheets.SMOKE_GLOW, Sheets.PLASMA[1], Sheets.PLASMA[2], Sheets.SCORCH, Sheets.SCORCH_GLOW, Sheets.SPLAT, Sheets.FLASH_BURST, Sheets.FLASH_JET[1], Sheets.FLASH_JET[2], Sheets.FLASH_JET[3], Sheets.FLASH_JET[4] } do
 		local e = Sheets.emitter(part, texture, {
 			Lifetime = NumberRange.new(1), Speed = NumberRange.new(0), Size = NumberSequence.new(WIDE), Transparency = NumberSequence.new(FAINT), LightInfluence = 0,
 		})

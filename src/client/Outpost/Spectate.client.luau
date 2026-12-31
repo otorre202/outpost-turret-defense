@@ -131,8 +131,8 @@ local function text(parent: Instance, name: string, font: Font, size: number, co
 	return t
 end
 local live = box(gui, "Live", UDim2.new(), UDim2.fromScale(1, 1), Color3.new(1, 1, 1), 0.04)
-local sky = Instance.new("UIGradient") -- the evening over the beach, behind the copy of it
-sky.Rotation, sky.Color, sky.Parent = 90, ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(58, 72, 122)), ColorSequenceKeypoint.new(0.3, Color3.fromRGB(116, 104, 128)), ColorSequenceKeypoint.new(0.52, Color3.fromRGB(196, 146, 122)), ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 92, 84)) }), live
+local sky = Instance.new("UIGradient") -- the dusty evening over the beach, behind the copy of it
+sky.Rotation, sky.Color, sky.Parent = 90, ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(88, 74, 52)), ColorSequenceKeypoint.new(0.3, Color3.fromRGB(150, 128, 92)), ColorSequenceKeypoint.new(0.52, Color3.fromRGB(206, 180, 132)), ColorSequenceKeypoint.new(1, Color3.fromRGB(112, 88, 62)) }), live
 local view = Instance.new("ViewportFrame")
 view.Name, view.Size, view.BackgroundTransparency, view.Parent = "Picture", UDim2.fromScale(1, 1), 1, live
 local low = ShipLight.lowQuality()

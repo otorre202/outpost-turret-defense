@@ -59,7 +59,7 @@ local function chosen(): { [string]: Place }
 			place.center = TouchRules.inside(Vector2.new(own.X, own.Y) * hud.AbsoluteSize, place.size * own.Z, hud.AbsoluteSize)
 		end
 	end
-	-- the newest ones step aside for a layout made before they were there, for the crosshair and for what you carry
+	-- the newest ones step aside for a layout made before they were there, for the crosshair and for the panels at the top
 	local buttons, middle = {}, hud.AbsoluteSize / 2
 	for name, place in all do
 		if name ~= "Calls" and (not LATER[name] or player:GetAttribute("Touch" .. name)) then
@@ -68,11 +68,21 @@ local function chosen(): { [string]: Place }
 	end
 	local panels = { Rect.new(middle - Vector2.one * 44, middle + Vector2.one * 44) }
 	local outpost = playerGui:FindFirstChild("OutpostHUD")
-	local loot = outpost and outpost:FindFirstChild("Haul", true)
-	if loot and loot:IsA("GuiObject") then
-		local at = loot.AbsolutePosition - hud.AbsolutePosition
-		table.insert(panels, Rect.new(at, at + loot.AbsoluteSize))
+	local function panel(name: string): Rect
+		local it = outpost and outpost:FindFirstChild(name, true)
+		it = if it and name == "Objective" then it:FindFirstChildWhichIsA("GuiObject") else it
+		if not (it and it:IsA("GuiObject")) then
+			return Rect.new(0, 0, 0, 0)
+		end
+		local at = it.AbsolutePosition - hud.AbsolutePosition
+		return Rect.new(at, at + it.AbsoluteSize)
 	end
+	-- GO HOME sits under the order when there is one, and the number on it grows: it keeps both places
+	local order, home, under = panel("Objective"), panel("Action"), panel("Mission").Max.Y
+	table.insert(panels, panel("Haul"))
+	table.insert(panels, panel("Mission"))
+	table.insert(panels, Rect.new(home.Min.X, under, home.Max.X + 16, under + home.Height + order.Height + 8))
+	table.insert(panels, Rect.new(order.Min.X, under, order.Max.X, under + order.Height + 2))
 	for _, name in { "Plasma", "Emp", "Knife" } do
 		if not player:GetAttribute("Touch" .. name) then
 			local place = all[name]

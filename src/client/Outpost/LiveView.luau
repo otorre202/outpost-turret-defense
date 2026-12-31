@@ -126,7 +126,7 @@ function LiveView.new(frame: ViewportFrame, low: boolean): LiveView
 			end
 			local sun = Lighting:GetSunDirection()
 			frame.LightDirection = -sun
-			frame.LightColor, frame.Ambient = Color3.fromRGB(255, 196, 150), Color3.fromRGB(122, 116, 132)
+			frame.LightColor, frame.Ambient = Color3.fromRGB(255, 206, 156), Color3.fromRGB(128, 118, 102)
 			camera.CFrame = at
 		end,
 		clear = function()

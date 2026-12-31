@@ -69,7 +69,7 @@ local lastPickup: number? = nil
 local drill: { TrainingRules.State }? = nil -- how far each of them is, while they are all in training
 local range = false -- on Studio's test map (TestRange): nobody is sent, nothing is paid, nobody dies
 
-type Event = { kind: string, target: Instance, serial: number, deadline: number, participants: { [Player]: RunRules.Run } }
+type Event = { kind: string, target: Instance, serial: number, deadline: number, at: Vector3?, participants: { [Player]: RunRules.Run } }
 local event: Event? = nil
 local serial = 0
 
@@ -151,7 +151,14 @@ local function unmark(player: Player)
 	end
 end
 
--- One timed event at a time. Who takes part is settled here, never at the kill. at: where it is, if it stands still.
+local function mark(player: Player, e: Event)
+	player:SetAttribute("InterceptEnd", e.deadline)
+	player:SetAttribute("InterceptId", e.serial)
+	player:SetAttribute("InterceptAt", e.at)
+	player:SetAttribute("Intercept", e.kind) -- last: the visor waits for this one
+end
+
+-- One timed event at a time. Who takes part is settled here and when somebody lands (onLanded), never at the kill. at: where it is, if it stands still.
 local function offer(kind: string, target: Instance, at: Vector3?)
 	local participants = eligible(kind)
 	if not participants then
@@ -159,13 +166,11 @@ local function offer(kind: string, target: Instance, at: Vector3?)
 	end
 	serial += 1
 	local deadline = math.floor(elapsed) + RunRules.EVENTS[kind].seconds
-	event = { kind = kind, target = target, serial = serial, deadline = deadline, participants = participants }
+	local e: Event = { kind = kind, target = target, serial = serial, deadline = deadline, at = at, participants = participants }
+	event = e
 	target:SetAttribute("Intercept", serial)
 	for player in participants do
-		player:SetAttribute("InterceptEnd", deadline)
-		player:SetAttribute("InterceptId", serial)
-		player:SetAttribute("InterceptAt", at)
-		player:SetAttribute("Intercept", kind) -- last: the visor waits for this one
+		mark(player, e)
 	end
 end
 
@@ -778,6 +783,11 @@ local function onLanded(player: Player)
 		Grenades.arm(player)
 	end
 	for member in runs do showRun(member) end
+	local running = event
+	if running and running.kind ~= "Assault" and not TrainingRules.loan(player:GetAttribute("Training")) then -- came in the middle of it; an assault you stand through from the start
+		running.participants[player] = runs[player]
+		mark(player, running)
+	end
 	LoadoutService.refill(player)
 	if phase() == "Ship" or phase() == "Deploying" then
 		mission += 1

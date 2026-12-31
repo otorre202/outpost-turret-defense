@@ -210,8 +210,10 @@ RunService:BindToRenderStep("DownView", Enum.RenderPriority.Camera.Value + 1, fu
 		if out and who ~= player and who:GetAttribute("Downed") and b.root.Parent then
 			local sign = signs[who] or reviveSign(gui)
 			signs[who] = sign
-			local screen, away = camera.ViewportSize, (camera.CFrame.Position - b.root.Position).Magnitude
-			local near = away <= RunRules.REVIVE_RANGE + 2 -- the prompt says the rest
+			local char = player.Character
+			local here = if char and char.PrimaryPart then char.PrimaryPart.Position else camera.CFrame.Position -- not the camera: over the shoulder it is further off than you
+			local screen, away = camera.ViewportSize, (here - b.root.Position).Magnitude
+			local near = away <= RunRules.REVIVE_RANGE + 1 -- the prompt says the rest
 			sign.show({
 				at = Marker.place(camera:WorldToViewportPoint(b.root.Position + Vector3.new(0, if near then 4 else 5, 0)), screen, Vector2.new(screen.X * 0.2, screen.Y * 0.24)), -- inside the HUD's corners
 				screen = screen, who = who.DisplayName, left = (who:GetAttribute("DownLeft") :: number?) or 0, away = away, helped = who:GetAttribute("Helped") == true, near = near,

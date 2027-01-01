@@ -1,65 +1,81 @@
 --!strict
--- The lit edge of your helmet. Visor.client moves it with your head; the instruments lag behind the other way.
-local Helmet = {}
-local ICE = Color3.fromRGB(123,214,255)
-local INK = Color3.fromRGB(5,16,29)
-local V = Vector2.new
+-- The frame of the glass you look through: a dark lip with a line of light along it. Rounded corners, a tray in the brow that holds armor
+-- and health (OutpostUI puts them in), a low chin. All pieces share one cross-section, so nothing shows where they meet; the straight
+-- parts between them are one narrow strip pulled long. Visor.client moves it, together with the instruments. Pictures: vault Assets/Visor v05/visor.py.
+local HudIcons = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("HudIcons"))
+local Marker = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Rules"):WaitForChild("Marker"))
 
-function Helmet.block(parent: Instance, name: string, center: Vector2, size: Vector2, color: Color3, clear: number, angle: number?): Frame
-	local f = Instance.new("Frame")
-	f.Name, f.AnchorPoint = name, V(0.5,0.5)
-	f.Size, f.Position = UDim2.fromOffset(size.X,size.Y), UDim2.fromOffset(center.X,center.Y)
-	f.BackgroundColor3, f.BackgroundTransparency, f.BorderSizePixel = color,clear,0
-	f.Rotation, f.Parent = angle or 0,parent
-	return f
+local Helmet = {}
+Helmet.BROW = Vector2.new(500, 75) -- HUD units: the tray's picture, which stands in the middle at the very top
+Helmet.INSET = Vector2.new(40, 44) -- units from the edge of the screen to a card: clear of the lit line, and of the marks in its corners
+local INK, ICE = Color3.fromRGB(5, 13, 23), Color3.new(1, 1, 1)
+local CORNER, CHIN, STRIP = Vector2.new(260, 260), Vector2.new(360, 60), 48
+local OUT = 24 -- pixels of the lip that lie outside the screen, for when it moves
+
+-- Pixels to a unit of the frame and of what stands in its brow. On a phone the brow makes room for the buttons beside it.
+function Helmet.scale(screen: Vector2): number
+	return math.min(Marker.scale(screen), math.max(0.56, (screen.X - 330) / 560))
 end
 
-function Helmet.line(parent: Instance, a: Vector2, b: Vector2, width: number, color: Color3, clear: number): Frame
-	local d = b-a
-	return Helmet.block(parent,"Trace",(a+b)/2,V(d.Magnitude+0.7,width),color,clear,math.deg(math.atan2(d.Y,d.X)))
+local function piece(parent: Instance, name: string, right: boolean, bottom: boolean): ImageLabel
+	local l = HudIcons.new(name, parent, ICE, 0)
+	l.ScaleType = Enum.ScaleType.Stretch
+	local at, size = l.ImageRectOffset, l.ImageRectSize
+	l.ImageRectOffset = Vector2.new(if right then at.X + size.X else at.X, if bottom then at.Y + size.Y else at.Y) -- turned over
+	l.ImageRectSize = Vector2.new(if right then -size.X else size.X, if bottom then -size.Y else size.Y)
+	return l
 end
 
 function Helmet.mount(gui: ScreenGui): Frame
-	local shell = Instance.new("Frame")
-	shell.Name, shell.Size, shell.BackgroundTransparency = "Seal", UDim2.fromScale(1,1),1
-	shell.Visible, shell.Parent = false,gui
-	local function draw()
-		local w,h = shell.AbsoluteSize.X,shell.AbsoluteSize.Y
-		if w<1 or h<1 then return end
-		shell:ClearAllChildren()
-		local s = math.clamp(h/810,0.65,1.65)
-		for _,bottom in {false,true} do
-			local shade = Helmet.block(shell,"Liner",V(w/2,if bottom then h*0.922 else h*0.078),V(w,h*0.156),INK,0)
-			local g = Instance.new("UIGradient")
-			g.Rotation = if bottom then -90 else 90
-			g.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,0.04),NumberSequenceKeypoint.new(0.46,0.57),NumberSequenceKeypoint.new(1,1)})
-			g.Parent = shade
-			for _,side in {-1,1} do
-				local function pt(x: number,y: number): Vector2
-					return V(w*(0.5+side*x),if bottom then h-y else y)
-				end
-				local vertices = if bottom then {pt(0,37*s),pt(0.10,37*s),pt(0.13,13*s),pt(0.31,20*s),pt(0.35,40*s),pt(0.475,40*s),pt(0.51,85*s)}
-					else {pt(0,60*s),pt(0.18,60*s),pt(0.205,36*s),pt(0.36,39*s),pt(0.39,62*s),pt(0.51,79*s)}
-				for i=2,#vertices do
-					local a,b = vertices[i-1],vertices[i]
-					Helmet.line(shell,a,b,10*s,INK,0.39)
-					Helmet.line(shell,a,b,5*s,Color3.fromRGB(64,162,226),0.73)
-					Helmet.line(shell,a,b,math.max(1,1.55*s),ICE,0.19)
-				end
-				local ridge = if bottom then 30 else 27
-				Helmet.line(shell,pt(0.37,ridge*s),pt(0.46,ridge*s),1.4*s,ICE,0.59)
-				Helmet.line(shell,pt(0.46,ridge*s),pt(0.51,(ridge+45)*s),1.4*s,ICE,0.59)
-				local rim = if bottom then 12 else 15
-				Helmet.line(shell,pt(0.14,rim*s),pt(0.16,-3*s),s,ICE,0.5)
-				Helmet.line(shell,pt(0.14,rim*s),pt(0.065,rim*s),s,ICE,0.61)
-				for i=0,4 do
-					Helmet.block(shell,"Notch",pt(0.055-i*0.005,rim*s),V(2*s,5*s),ICE,0.39,side*26)
-				end
-			end
+	local frame = Instance.new("Frame")
+	frame.Name, frame.Size, frame.BackgroundTransparency, frame.Visible, frame.Parent = "Frame", UDim2.fromScale(1, 1), 1, false, gui
+	for _, bottom in { false, true } do -- the glass is darker towards the lip
+		local shade, fall = Instance.new("Frame"), Instance.new("UIGradient")
+		shade.Name, shade.Size, shade.BackgroundColor3, shade.BorderSizePixel, shade.ZIndex = "Shade", UDim2.fromScale(1, 0.15), INK, 0, 0
+		shade.AnchorPoint, shade.Position = Vector2.new(0, if bottom then 1 else 0), UDim2.fromScale(0, if bottom then 1 else 0)
+		fall.Rotation = if bottom then -90 else 90
+		fall.Transparency, fall.Parent = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(0.4, 0.72), NumberSequenceKeypoint.new(1, 1) }), shade
+		shade.Parent = frame
+	end
+	for _, it in { { 0, -OUT, 1, 0 }, { 0, 0, 1, 0, 1 }, { -OUT, 0, 0, 1 }, { 0, 0, 0, 1, 0, 1 } } :: { { number } } do -- x, y, wide, tall, from the bottom, from the right
+		local rest = Instance.new("Frame")
+		rest.BackgroundColor3, rest.BackgroundTransparency, rest.BorderSizePixel = INK, 0.07, 0
+		rest.Position = UDim2.new(it[6] or 0, it[1], it[5] or 0, it[2])
+		rest.Size, rest.Parent = UDim2.new(it[3], if it[3] == 0 then OUT else 0, it[4], if it[4] == 0 then OUT else 0), frame
+	end
+
+	local set = {}
+	for _, bottom in { false, true } do
+		local middle = piece(frame, if bottom then "chin" else "brow", false, bottom)
+		middle.AnchorPoint, middle.Position = Vector2.new(0.5, if bottom then 1 else 0), UDim2.fromScale(0.5, if bottom then 1 else 0)
+		local size = if bottom then CHIN else Helmet.BROW
+		for _, right in { false, true } do
+			local corner, strip = piece(frame, "corner", right, bottom), piece(frame, "strip", false, bottom)
+			corner.AnchorPoint = Vector2.new(if right then 1 else 0, if bottom then 1 else 0)
+			corner.Position = UDim2.fromScale(corner.AnchorPoint.X, corner.AnchorPoint.Y)
+			strip.AnchorPoint = corner.AnchorPoint
+			table.insert(set, { middle = middle, size = size, corner = corner, strip = strip, right = right, bottom = bottom })
 		end
 	end
-	shell:GetPropertyChangedSignal("AbsoluteSize"):Connect(draw)
-	draw()
-	return shell
+	local function fit()
+		local screen = gui.AbsoluteSize
+		if screen.X < 1 then
+			return
+		end
+		local k = Helmet.scale(screen)
+		for _, p in set do
+			local half, wide = math.round(p.size.X * k / 2), math.round(CORNER.X * k)
+			p.middle.Size = UDim2.fromOffset(half * 2, math.round(p.size.Y * k))
+			p.corner.Size = UDim2.fromOffset(wide, math.round(CORNER.Y * k))
+			-- from the corner to the middle; none on a narrow screen, where the two meet
+			p.strip.Position = UDim2.new(if p.right then 1 else 0, if p.right then -wide else wide, if p.bottom then 1 else 0, 0)
+			p.strip.Size = UDim2.new(0.5, -half - wide + 1, 0, math.round(STRIP * k))
+			p.strip.Visible = screen.X / 2 > half + wide
+		end
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	fit()
+	return frame
 end
+
 return Helmet

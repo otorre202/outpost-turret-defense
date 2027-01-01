@@ -22,6 +22,7 @@ local CinematicAssets = require(ReplicatedStorage:WaitForChild("Shared"):WaitFor
 local PlanetLayers = require(script.Parent:WaitForChild("PlanetLayers"))
 local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
 local ArmoryHall = require(script.Parent:WaitForChild("ArmoryHall"))
+local HonorHall = require(script.Parent:WaitForChild("HonorHall"))
 local TurretBay = require(script.Parent:WaitForChild("TurretBay"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio")) :: any
@@ -54,6 +55,7 @@ while not ship:GetAttribute("BayDressed") do -- the server fits the two side roo
 	task.wait()
 end
 local O = ship:GetPivot()
+local SPIN, LEAN = 1.1, math.rad(38) -- the planet in the window: degrees a second, and how far its axis leans off our line of sight (more would show that it is half a ball)
 local room = Instance.new("Model")
 room.Name = "ShipLife"
 type Step = (t: number, dt: number) -> ()
@@ -553,7 +555,12 @@ local function machinery()
 		local toUs = (O * V(0, 9, -10) - center).Unit
 		local sun = V(-0.62, 0.62, -0.48).Unit
 		local north = (sun - toUs * sun:Dot(toUs)).Unit
-		local world = PlanetLayers.hang(room, CFrame.fromMatrix(center, toUs:Cross(-north), toUs, -north), planet.Size.X * 0.54, sun, ShipLight.lowQuality())
+		-- It spins (owner, 2026-12-30): the axis leans to one side, so new ground keeps coming over the horizon.
+		local top = (Vector3.yAxis - toUs * toUs.Y).Unit
+		local aside = (toUs:Cross(top) + top * 0.35).Unit
+		local axis = toUs * math.cos(LEAN) + aside * math.sin(LEAN)
+		local back = (-north + axis * north:Dot(axis)).Unit
+		local world = PlanetLayers.hang(room, CFrame.fromMatrix(center, axis:Cross(back), axis, back), planet.Size.X * 0.54, sun, ShipLight.lowQuality(), SPIN)
 		table.insert(steps, function(t)
 			world.step(Workspace.CurrentCamera.CFrame.Position, t)
 		end)
@@ -822,6 +829,7 @@ ArmoryHall.build(room, O, steps, function(at, t, dt)
 	end
 end)
 TurretBay.build({ room = room, origin = O, steps = steps, collar = collar })
+HonorHall.build(room, O, steps)
 machinery()
 Dressing.install(ship :: Model, room, steps, ShipLight.lowQuality())
 room.Parent = ship

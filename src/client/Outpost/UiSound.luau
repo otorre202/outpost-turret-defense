@@ -12,6 +12,8 @@ local Takes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Tak
 local KEY, SWITCH, CHIRP, BEEP = 9113145639, 9120094547, 9125539780, 9113399918 -- Apple Keyboard 73, Toggle Switch 14, Electronic Tinkles 2, Beeps Simple 4
 -- The radio key: Radio Squelches 27, 8, 33 and 32
 local KEYED = Takes.new({ { id = 9118021734, from = 0.52, loud = 0.114 }, { id = 9118025991, from = 0.53, loud = 0.115 }, { id = 9118022189, from = 0.57, loud = 0.115 }, { id = 9118021986, from = 0.67, loud = 0.119 } })
+local DING, WON = 9126073001, 120558599391303 -- Synth Sparkle Tone High Pitch Bell Tone Ding; Wings of Destiny (Sting 1), APM Music: a chord that stands at once and is gone in 3.5 s
+local FROM = { [DING] = 0.1 } -- seconds of nothing before it
 local HOLO = Takes.new({ { id = 9125518093, from = 0.1, loud = 0.067 }, { id = 9125518078, from = 0.14, loud = 0.074 } }) -- Electric Whoosh Bys Singles, two
 type Note = { id: number | Takes.Set, volume: number, pitch: number, delay: number? }
 local SOUNDS: { [string]: { Note } } = {
@@ -31,6 +33,11 @@ local SOUNDS: { [string]: { Note } } = {
 	Chain = { { id = BEEP, volume = 0.42, pitch = 0.8 } },
 	Coin = { { id = CHIRP, volume = 0.7, pitch = 1.1 }, { id = BEEP, volume = 0.14, pitch = 1.2 } },
 	Tier = { { id = BEEP, volume = 0.4, pitch = 1 }, { id = BEEP, volume = 0.4, pitch = 1.26, delay = 0.07 }, { id = BEEP, volume = 0.5, pitch = 1.5, delay = 0.14 }, { id = BEEP, volume = 0.5, pitch = 2, delay = 0.21 } },
+	-- home again (ResultCard): the chord, one ding for every step the points count up, a brighter one for a crystal, and the sum
+	Won = { { id = WON, volume = 0.9, pitch = 1 } },
+	Ding = { { id = DING, volume = 1.5, pitch = 1 } },
+	Gem = { { id = DING, volume = 1.6, pitch = 1.5 }, { id = DING, volume = 0.8, pitch = 2.25, delay = 0.05 } },
+	Sum = { { id = DING, volume = 1.6, pitch = 1 }, { id = DING, volume = 1.4, pitch = 1.26, delay = 0.05 }, { id = DING, volume = 1.4, pitch = 1.5, delay = 0.1 }, { id = DING, volume = 1.7, pitch = 2, delay = 0.17 } },
 	Deny = { { id = BEEP, volume = 0.5, pitch = 0.6 }, { id = BEEP, volume = 0.5, pitch = 0.5, delay = 0.12 } },
 }
 local SILENT = { TouchGui = true, GunnerHUD = true } -- the buttons you fight with have sounds of their own
@@ -96,6 +103,7 @@ for _, sound in SOUNDS do
 		if type(id) == "number" and not templates[id] then
 			local s = Instance.new("Sound")
 			s.SoundId = "rbxassetid://" .. id
+			s:SetAttribute("StartMs", (FROM[id] or 0) * 1000)
 			templates[id] = s
 			table.insert(list, s)
 		end

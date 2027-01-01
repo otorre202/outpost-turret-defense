@@ -19,7 +19,6 @@ SwordRules.LONG = 0.42 -- seconds a cut takes, with its follow-through
 SwordRules.LUNGE = 13 -- studs: an enemy this near pulls you to it
 SwordRules.CLOSE = 5 -- studs: where that stops
 SwordRules.HULL = 70 -- damage to a tank or the crawler
-SwordRules.BLADE = 4.3 -- studs
 
 -- from, to: the angles it sweeps. roll: degrees the sweep is tilted, plus lifts the right side.
 export type Cut = { from: number, to: number, roll: number }
@@ -74,7 +73,7 @@ end
 
 -- The fist and the blade, from the middle of the chest: looking along the blade, its edge down. The hands go first and not as far; the
 -- wrists bring the blade after them and past them. The arms are folded first, longest when it counts, and stay long after it. mine: as you see your own,
--- from a point in front of your eyes: the same cut, but the fists stay near that point and the ends are cut short, so both arms stay in the picture.
+-- from a point in front of your eyes: the same cut, but the fists stay near that point, go wide rather than far, and the ends are cut short: both arms stay in the picture and out of the blade's way.
 function SwordRules.hand(cut: number, s: number, mine: boolean?): CFrame
 	local c = SwordRules.CUTS[cut]
 	local short = if mine and cut < 3 then 0.78 else 1
@@ -90,7 +89,7 @@ function SwordRules.hand(cut: number, s: number, mine: boolean?): CFrame
 	local onward = V(math.cos(a), 0, math.sin(a)) * math.sign(c.to - c.from)
 	local plane = CFrame.new(0, 0.15, 0) * CFrame.Angles(0, 0, math.rad(c.roll))
 	local out = V(math.sin(arms), 0, -math.cos(arms))
-	local fist = if mine then out * ((if cut == 3 then 1.05 else 0.75) + 0.35 * long) else V(0.2, 0, -0.25) + out * ((if cut == 3 then 1.3 else 1.1) + 0.35 * gone + 0.2 * long)
+	local fist = if mine then V(out.X * (if cut == 3 then 1 else 2), 0, out.Z) * ((if cut == 3 then 1.05 else 0.75) + 0.35 * long) else V(0.2, 0, -0.25) + out * ((if cut == 3 then 1.3 else 1.1) + 0.35 * gone + 0.2 * long)
 	return plane * CFrame.fromMatrix(fist, (-onward):Cross(-way), -onward, -way)
 end
 

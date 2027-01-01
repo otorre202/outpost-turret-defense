@@ -29,8 +29,9 @@ local BANDS: { Band } = {
 	{ from = -118, to = 32, near = rgb(226, 190, 136), far = rgb(116, 96, 70), nearA = 0.35, farA = 0.14, power = 2, glow = 0.95 },
 }
 
--- sun: unit, toward it.
-function Planet.hang(parent: Instance, at: CFrame, radius: number, sun: Vector3, low: boolean): Planet
+-- sun: unit, toward it. spin: degrees a second round at's up. For a planet you see turning, lean that well away from the lens: then the
+-- ground streams past, and the missing half never comes round.
+function Planet.hang(parent: Instance, at: CFrame, radius: number, sun: Vector3, low: boolean, spin: number?): Planet
 	local set = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("PlanetLayers")
 	local holder = Instance.new("Folder")
 	holder.Name = "PlanetLayers"
@@ -44,7 +45,7 @@ function Planet.hang(parent: Instance, at: CFrame, radius: number, sun: Vector3,
 				skin.Color = DUSTY -- the same dust you stand in once you are down
 			end
 			p.Parent = holder
-			table.insert(shells, { part = p, height = radius * l[2], turn = l[3] })
+			table.insert(shells, { part = p, height = radius * l[2], turn = l[3] * (if spin then 6 else 1) + (spin or 0) })
 		end
 	end
 

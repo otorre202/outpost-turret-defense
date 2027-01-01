@@ -1,15 +1,16 @@
 --!strict
--- What the mission paid, when you are back aboard: the points and the Xenite counting up, the five big ones with those you got lit,
--- one line about the run, and your level: the bar fills, what it opened, and what comes next. OutpostUI makes the dialog round it.
+-- What the mission paid, when you are back aboard: a chord, then the points count up with a ding for every step, the Xenite one by one,
+-- and those of the five big ones you got light up. One line about the run, and your level: the bar fills, and the suit that comes next. OutpostUI makes the dialog round it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
 local HudIcons = require(Shared.Config:WaitForChild("HudIcons"))
 local Progression = require(Shared.Config:WaitForChild("Progression"))
-local UnlockRules = require(Shared:WaitForChild("Rules"):WaitForChild("UnlockRules"))
-local RunRules = require(Shared:WaitForChild("Rules"):WaitForChild("RunRules"))
+local ArmorRules = require(Shared:WaitForChild("Rules"):WaitForChild("ArmorRules"))
+local RunRules = require(Shared.Rules:WaitForChild("RunRules"))
 local ShopRules = require(Shared.Rules:WaitForChild("ShopRules"))
 local Holo = require(script.Parent:WaitForChild("Holo"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
@@ -18,7 +19,10 @@ local UiSound = require(script.Parent:WaitForChild("UiSound"))
 local GOLD, PALE, MUTED = Color3.fromRGB(255, 190, 72), Color3.fromRGB(239, 245, 249), Color3.fromRGB(150, 178, 194)
 local BIG = { { "Core", "lightning-bolt", "CORE" }, { "Gunship", "rocket", "GUNSHIP" }, { "Armor", "rocket", "TANK" }, { "Boss", "crosshairs", "CRAWLER" }, { "Assault", "shield-check", "SURVIVED" } }
 local WIDE, TALL = 560, 390
-local COUNT = 1.3 -- seconds
+local AFTER = 0.9 -- seconds of the chord before anything counts
+local COUNT = { 1, 2.6 } -- seconds: a handful of points, and a thousand or more
+local STEP, EACH = 0.06, 0.16 -- seconds between two dings at least, and from one crystal or badge to the next
+local LADDER = { 1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2 } -- the dings climb it
 
 export type Result = {
 	outcome: string, seconds: number, threat: number, haul: number, points: number, claimed: { [string]: boolean }?,
@@ -107,12 +111,9 @@ return function(parent: Frame): Card
 			title.Text, title.TextColor3 = if home then "YOU MADE IT HOME" else "MISSION FAILED", if home then Holo.CYAN else PALE
 			for kind, badge in badges do
 				local got = r.claimed ~= nil and r.claimed[kind] == true
-				local lit = got and home
-				badge.tint.BackgroundColor3 = if lit then GOLD else MUTED
-				badge.sign.ImageColor3, badge.sign.ImageTransparency = if lit then GOLD else MUTED, if lit then 0 else 0.45
-				badge.name.TextColor3 = if lit then PALE else MUTED
-				badge.worth.Text = if lit then "+" .. RunRules.EVENTS[kind].points elseif got then "LOST" else "NOT YET"
-				badge.worth.TextColor3 = if lit then GOLD else MUTED
+				badge.tint.BackgroundColor3, badge.sign.ImageColor3, badge.sign.ImageTransparency = MUTED, MUTED, 0.45 -- they light up in turn, below
+				badge.name.TextColor3, badge.worth.TextColor3 = MUTED, MUTED
+				badge.worth.Text = if got and not home then "LOST" else "NOT YET"
 			end
 			local minutes = string.format("%d:%02d", r.seconds // 60, r.seconds % 60)
 			line.Text = if home
@@ -129,14 +130,21 @@ return function(parent: Frame): Card
 			end
 			local before = level(0)
 			local reached = level(1)
-			local new, next = UnlockRules.between(before, reached), UnlockRules.next(reached)
-			local soon = if next then `Next: {next.word} at level {next.level}` else ""
+			local new, soon = nil :: string?, ""
+			for _, suit in ArmorRules.LIST do
+				if suit.level > before and suit.level <= reached then
+					new = suit.word
+				elseif suit.level > reached and soon == "" then
+					soon = `Next: the {suit.word} suit at level {suit.level}`
+				end
+			end
 			prize.Text, prize.TextColor3 = soon, PALE
 			level(0)
-			task.spawn(function()
+			local long = COUNT[1] + (COUNT[2] - COUNT[1]) * math.clamp(math.log10(math.max(1, r.points)) / 3, 0, 1)
+			task.delay(if home then AFTER else 0, function()
 				local at, start = before, os.clock()
 				repeat
-					local u = math.min(1, (os.clock() - start) / (COUNT * 1.4))
+					local u = math.min(1, (os.clock() - start) / (long * 1.2))
 					local now = level(1 - (1 - u) ^ 2)
 					if now > at and mine == turn then
 						at = now
@@ -144,24 +152,53 @@ return function(parent: Frame): Card
 					end
 					RunService.PreRender:Wait()
 				until u >= 1 or mine ~= turn
-				if mine == turn and new[1] then
-					local words = {}
-					for i, look in new do
-						words[i] = look.word
-					end
-					prize.Text, prize.TextColor3 = "NEW: " .. table.concat(words, ", ") .. "  (Looks)", GOLD
+				if mine == turn and new then
+					prize.Text, prize.TextColor3 = `NEW: the {new} suit is ready for you`, GOLD
 				end
 			end)
-			task.spawn(function()
-				local began = os.clock()
-				repeat
-					local u = if home then math.min(1, (os.clock() - began) / COUNT) else 1
-					u = 1 - (1 - u) ^ 3
-					points.Text, gems.Text = ShopRules.number(math.floor(r.points * u + 0.5)), tostring(math.floor(r.xenite * u + 0.5))
+			points.Text, gems.Text = if home then "0" else ShopRules.number(r.points), if home then "0" else tostring(r.xenite)
+			if not home then
+				SoundRecipes.play("MissionLost")
+				return
+			end
+			UiSound.play("Won")
+			task.delay(AFTER, function()
+				local began, was, rang = os.clock(), 0, 0
+				while mine == turn and was < r.points do
+					local u = math.min(1, (os.clock() - began) / long)
+					local now = math.floor(r.points * (1 - (1 - u) ^ 2.2) + 0.5)
+					if now > was and os.clock() - rang >= STEP then
+						was, rang = now, os.clock()
+						points.Text = ShopRules.number(now)
+						UiSound.play("Ding", LADDER[1 + math.floor(u * (#LADDER - 1) + 0.5)])
+					end
 					RunService.PreRender:Wait()
-				until u >= 1 or mine ~= turn
-				if home and mine == turn then
-					SoundRecipes.play("ObjectiveDone")
+				end
+				for n = 1, r.xenite do
+					task.wait(math.min(EACH, 2 / r.xenite))
+					if mine ~= turn then
+						return
+					end
+					gems.Text = tostring(n)
+					UiSound.play("Gem")
+				end
+				for _, it in BIG do
+					local badge = badges[it[1]]
+					if r.claimed and r.claimed[it[1]] then
+						task.wait(EACH * 1.5)
+						if mine ~= turn then
+							return
+						end
+						badge.tint.BackgroundColor3, badge.sign.ImageColor3, badge.sign.ImageTransparency = GOLD, GOLD, 0
+						badge.name.TextColor3, badge.worth.TextColor3, badge.worth.Text = PALE, GOLD, "+" .. RunRules.EVENTS[it[1]].points
+						badge.sign.Size = UDim2.fromOffset(54, 54)
+						TweenService:Create(badge.sign, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(38, 38) }):Play()
+						UiSound.play("Gem", 0.75)
+					end
+				end
+				task.wait(0.2)
+				if mine == turn then
+					UiSound.play("Sum")
 				end
 			end)
 		end,

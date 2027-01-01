@@ -25,8 +25,8 @@ function KitView.pieces(kit: Instance): { Piece }
 	return pieces
 end
 
--- flash: the TC-16's muzzle attachment, whose light and sparks every gun uses. light: the color its lamps have instead of their own.
-function KitView.build(arms: Model, kit: Instance, gun: Arsenal.Gun, flash: Attachment, light: Color3?): GunView.View
+-- flash: the TC-16's muzzle attachment, whose light and sparks every gun uses.
+function KitView.build(arms: Model, kit: Instance, gun: Arsenal.Gun, flash: Attachment): GunView.View
 	local hold = gun.hold :: Arsenal.Hold
 	local model = arms:Clone()
 	local hands: { { part: BasePart, seat: CFrame, left: boolean } } = {}
@@ -45,9 +45,6 @@ function KitView.build(arms: Model, kit: Instance, gun: Arsenal.Gun, flash: Atta
 	local muzzle = flash:Clone()
 	for _, piece in pieces do
 		piece.part.Parent = model
-		if piece.glow and light then
-			piece.color = light
-		end
 		if piece.part.Name == "KitMuzzle" then
 			muzzle.CFrame = piece.seat:Inverse() * CFrame.new(gun.muzzle :: Vector3)
 			muzzle.Parent = piece.part

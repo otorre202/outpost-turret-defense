@@ -15,6 +15,7 @@ local Sheets = {
 	SPLAT = "rbxassetid://124090943850377", -- 2x2, white: four splashes with drops round them. Tint it
 	FLASH_JET = { "rbxassetid://120555602127306", "rbxassetid://103072143720303", "rbxassetid://81601073734399", "rbxassetid://96311345499923" }, -- gas out of a muzzle, from the side: two slim, two fat (FX_FlashJet_v01)
 	FLASH_BURST = "rbxassetid://101924670321597", -- 2x2: the same from the front
+	SLASH_BITS = "rbxassetid://137730057093182", -- 2x2, flat and white: a glint, a needle, a crescent, a broken ring (Arc)
 	SPARK = "rbxasset://textures/particles/sparkles_main.dds",
 	SOOT = Color3.fromRGB(116, 110, 106),
 }
@@ -71,7 +72,7 @@ task.spawn(function()
 	part.Name, part.Size, part.Transparency, part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = "Sheets", Vector3.one, 1, true, false, false, false, false
 	part.Parent = Workspace
 	local all: { ParticleEmitter } = {}
-	for _, texture in { Sheets.FIREBALL[1], Sheets.FIREBALL[2], Sheets.SMOKE, Sheets.SMOKE_GLOW, Sheets.PLASMA[1], Sheets.PLASMA[2], Sheets.SCORCH, Sheets.SCORCH_GLOW, Sheets.SPLAT, Sheets.FLASH_BURST, Sheets.FLASH_JET[1], Sheets.FLASH_JET[2], Sheets.FLASH_JET[3], Sheets.FLASH_JET[4] } do
+	for _, texture in { Sheets.FIREBALL[1], Sheets.FIREBALL[2], Sheets.SMOKE, Sheets.SMOKE_GLOW, Sheets.PLASMA[1], Sheets.PLASMA[2], Sheets.SCORCH, Sheets.SCORCH_GLOW, Sheets.SPLAT, Sheets.SLASH_BITS, Sheets.FLASH_BURST, Sheets.FLASH_JET[1], Sheets.FLASH_JET[2], Sheets.FLASH_JET[3], Sheets.FLASH_JET[4] } do
 		local e = Sheets.emitter(part, texture, {
 			Lifetime = NumberRange.new(1), Speed = NumberRange.new(0), Size = NumberSequence.new(WIDE), Transparency = NumberSequence.new(FAINT), LightInfluence = 0,
 		})

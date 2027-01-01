@@ -26,7 +26,6 @@ export type Data = {
 	Purchases: { [string]: boolean }, -- bought for good: StrafeRun, BombRun, turrets by their name in TurretRules.KINDS, guns by theirs in Arsenal.GUNS
 	Touch: { [string]: { number } }, -- phone buttons they moved or resized (TouchRules)
 	Suit: { Tier: number, Shown: number }, -- the best one they own and the one they look like, 0: the best (ArmorRules)
-	Worn: { [string]: string }, -- the looks a level opened that you have on (UnlockRules); "": the usual one
 	Look: { [string]: boolean }, -- Blur: depth of field. Marks: the wear on the visor. Music: the score. Third: over the shoulder; Left: the left one; Close: aim in first person
 }
 
@@ -53,7 +52,6 @@ ProfileTemplate.TEMPLATE = table.freeze({
 	Purchases = table.freeze({}),
 	Touch = table.freeze({}),
 	Suit = table.freeze({ Tier = 1, Shown = 0 }),
-	Worn = table.freeze({ Gun = "", Kill = "", Title = "" }),
 	Look = table.freeze({ Blur = true, Marks = true, Music = true, Third = false, Left = false, Close = false }),
 })
 

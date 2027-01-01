@@ -17,15 +17,18 @@ local GrenadeRules = require(Shared.Rules:WaitForChild("GrenadeRules"))
 local PadRules = require(Shared.Rules:WaitForChild("PadRules"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 local Holo = require(script.Parent:WaitForChild("Holo"))
+local Helmet = require(script.Parent:WaitForChild("Helmet"))
 
 local AmmoPanel = {}
 local DISPLAY = Fonts.display()
 local BODY = Fonts.body()
 local FRIENDLY, HEAT = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60)
 local DARK, PALE, MUTED = Color3.fromRGB(8, 17, 29), Color3.fromRGB(239, 245, 249), Color3.fromRGB(172, 195, 210)
-local WIDE, TALL, SHORT = 276, 142, 110 -- SHORT: without what you carry
+local WIDE, TALL, SHORT = 276, 164, 110 -- SHORT: without what you carry
 local SWAP = 3 -- seconds that shows after a swap
 local TICKS = 30
+local GUN = { at = UDim2.fromOffset(14, 2), size = UDim2.fromOffset(168, 55), words = 57 }
+local BLADE = { at = UDim2.fromOffset(18, 3), size = UDim2.fromOffset(240, 79), words = 80 } -- the drawing's place and size, and where the words start: a blade has nothing to count, so it fills the plate
 
 local function text(parent: Instance, name: string, font: Font, size: number, color: Color3, at: UDim2, anchor: Vector2): TextLabel
 	local t = Instance.new("TextLabel")
@@ -59,7 +62,7 @@ function AmmoPanel.new(parent: Instance): Panel
 	Holo.plate(frame, true)
 
 	local drawing = Instance.new("Frame")
-	drawing.Name, drawing.BackgroundTransparency, drawing.Position, drawing.Size, drawing.Parent = "Gun", 1, UDim2.fromOffset(14, 2), UDim2.fromOffset(168, 55), frame
+	drawing.Name, drawing.BackgroundTransparency, drawing.Position, drawing.Size, drawing.Parent = "Gun", 1, GUN.at, GUN.size, frame
 	local dim, bright = HudIcons.new("TC16", drawing, FRIENDLY, 0.68), HudIcons.new("TC16", drawing, FRIENDLY, 0)
 	HudIcons.light(dim, "TC16", 1.3)
 	dim.Size, bright.Size = UDim2.fromScale(1, 1), UDim2.fromScale(1, 1)
@@ -78,36 +81,36 @@ function AmmoPanel.new(parent: Instance): Panel
 	local fill = Holo.bar(row, TICKS, WIDE - 38, 10, true) -- the row empties from the left, as the drawing does
 
 	-- what you carry
-	type Mini = { box: Frame, picture: ImageLabel, key: TextLabel, line: Frame }
+	type Mini = { box: Frame, picture: ImageLabel, key: TextLabel, edge: UIStroke }
 	local minis: { [string]: Mini } = {}
 	local belt = Instance.new("Frame")
-	belt.Name, belt.BackgroundTransparency, belt.Position, belt.Size, belt.Parent = "Belt", 1, UDim2.fromOffset(20, 110), UDim2.fromOffset(WIDE - 38, 28), frame
+	belt.Name, belt.BackgroundTransparency, belt.Position, belt.Size, belt.Parent = "Belt", 1, UDim2.fromOffset(18, 114), UDim2.fromOffset(WIDE - 36, 42), frame
 	for i, slot in Arsenal.SLOTS do
 		local box = Instance.new("Frame")
-		box.Name, box.BackgroundTransparency, box.Size, box.Position, box.Parent = slot, 1, UDim2.new(1 / 3, -6, 1, 0), UDim2.fromScale((i - 1) / 3, 0), belt
-		local key = text(box, "Key", BODY, 13, MUTED, UDim2.new(0, 0, 0.5, 0), Vector2.new(0, 0.5))
+		box.Name, box.BackgroundColor3, box.BorderSizePixel, box.Size, box.Position, box.Parent = slot, DARK, 0, UDim2.new(0, 76, 1, 0), UDim2.fromOffset((i - 1) * 82, 0), belt
+		local round, edge = Instance.new("UICorner"), Instance.new("UIStroke")
+		round.CornerRadius, round.Parent = UDim.new(0, 5), box
+		edge.Color, edge.Thickness, edge.Parent = FRIENDLY, 1.5, box
+		local key = text(box, "Key", BODY, 12, MUTED, UDim2.fromOffset(5, 1), Vector2.zero)
 		key.Text = tostring(i)
 		local picture = HudIcons.new("TC16", box, FRIENDLY, 0.5)
 		HudIcons.light(picture, "TC16", 0.8)
-		picture.Position, picture.Size = UDim2.fromOffset(12, 3), UDim2.fromOffset(60, 20)
-		local line = Instance.new("Frame")
-		line.BorderSizePixel, line.BackgroundColor3, line.Position, line.Size, line.Parent = 0, FRIENDLY, UDim2.new(0, 12, 1, -3), UDim2.fromOffset(60, 2), box
-		minis[slot] = { box = box, picture = picture, key = key, line = line }
+		picture.AnchorPoint, picture.Position, picture.Size = Vector2.one / 2, UDim2.new(0.5, 0, 0.5, 3), UDim2.fromOffset(66, 23)
+		minis[slot] = { box = box, picture = picture, key = key, edge = edge }
 	end
 
 	-- the grenades under it: a pip for each one, and the next filling up. Phones have them on the buttons
 	local throws = Instance.new("Frame")
-	throws.Name, throws.BackgroundTransparency, throws.Position, throws.Size, throws.Parent = "Throws", 1, UDim2.new(0, 20, 1, 12), UDim2.fromOffset(WIDE - 38, 34), frame
+	throws.Name, throws.BackgroundTransparency, throws.Position, throws.Size, throws.Parent = "Throws", 1, UDim2.new(0, 0, 1, 8), UDim2.fromOffset(WIDE, 42), frame
+	Holo.plate(throws, true)
 	local pips: { () -> () } = {}
 	for i, kind in { "Plasma", "Emp" } do
 		local info, tint = GrenadeRules.KINDS[kind], if kind == "Emp" then Color3.fromRGB(165, 135, 255) else FRIENDLY
 		local box = Instance.new("Frame")
-		box.Name, box.BackgroundTransparency, box.Size, box.Position, box.Parent = kind, 1, UDim2.new(0.5, -6, 1, 0), UDim2.fromScale((i - 1) / 2, 0), throws
-		local haze = Holo.haze(box, 0.45)
-		haze.Size = UDim2.new(1.2, 0, 1.7, 0)
+		box.Name, box.BackgroundTransparency, box.Size, box.Position, box.Parent = kind, 1, UDim2.new(0.5, -20, 1, 0), UDim2.new((i - 1) / 2, 14 - (i - 1) * 6, 0, 0), throws
 		local picture = HudIcons.new(kind, box, tint, 0)
 		HudIcons.light(picture, kind, 0.8)
-		picture.Size = UDim2.fromOffset(30, 34)
+		picture.AnchorPoint, picture.Position, picture.Size = Vector2.new(0, 0.5), UDim2.fromScale(0, 0.5), UDim2.fromOffset(28, 32)
 		local key = text(box, "Key", BODY, 13, PALE, UDim2.new(1, -4, 0.5, 0), Vector2.new(1, 0.5))
 		key.Text = GrenadeRules.KEYS[kind].Name
 		local glyph = H.padGlyph(if kind == "Emp" then PadRules.EMP else PadRules.PLASMA, 24, box)
@@ -135,7 +138,7 @@ function AmmoPanel.new(parent: Instance): Panel
 		end)
 	end
 	local function count()
-		throws.Visible = not UserInputService.TouchEnabled
+		throws.Visible = not UserInputService.TouchEnabled and Players.LocalPlayer:GetAttribute(GrenadeRules.attribute("Plasma")) ~= nil -- none aboard
 		for _, pip in pips do
 			pip()
 		end
@@ -149,7 +152,7 @@ function AmmoPanel.new(parent: Instance): Panel
 	count()
 
 	local swap = H.padGlyph(PadRules.SWAP, 24, belt) -- the next gun
-	swap.AnchorPoint, swap.Position = Vector2.new(0, 0.5), UDim2.new(0, -12, 0.5, 0)
+	swap.AnchorPoint, swap.Position = Vector2.new(0, 0.5), UDim2.new(0, -30, 0.5, 0)
 	local player, open, swapped = Players.LocalPlayer, true, 0
 	local function unfold()
 		local want = player:GetAttribute("Aboard") ~= false or os.clock() - swapped < SWAP
@@ -164,9 +167,9 @@ function AmmoPanel.new(parent: Instance): Panel
 		local touch = UserInputService.TouchEnabled
 		scale.Scale = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize) * (if touch then 0.62 else 1)
 		if not touch then -- upper right, across from the turrets
-			frame.AnchorPoint, frame.Position = Vector2.new(1, 0), UDim2.new(1, -26, 0, math.max(69, (Workspace.CurrentCamera :: Camera).ViewportSize.Y * 0.115))
+			local screen = (Workspace.CurrentCamera :: Camera).ViewportSize
+			frame.AnchorPoint, frame.Position = Vector2.new(1, 0), UDim2.new(1, -Helmet.INSET.X * Helmet.scale(screen), 0, math.max(66, screen.Y * 0.08))
 		end
-		frame.Rotation = if touch then 0 else 2 -- the glass curves away
 		name.Visible = open and not touch
 		for _, it in minis do
 			it.key.Visible = H.inputMode() == "KeyboardMouse"
@@ -185,6 +188,13 @@ function AmmoPanel.new(parent: Instance): Panel
 			label.Text, name.Text = Arsenal.GUNS[id].label, string.upper(Arsenal.GUNS[id].name)
 			local counts = not Arsenal.GUNS[id].melee
 			number.Visible, most.Visible, row.Visible = counts, counts, counts
+			local at = if counts then GUN else BLADE
+			drawing.Position, drawing.Size, label.Position = at.at, at.size, UDim2.fromOffset(20, at.words)
+			name.AnchorPoint = Vector2.new(if counts then 0 else 1, 0)
+			name.Position = if counts then UDim2.fromOffset(20, 75) else UDim2.fromOffset(WIDE - 20, at.words)
+			if not counts then
+				dim.ImageColor3, bright.ImageColor3, left.Transparency = FRIENDLY, FRIENDLY, NumberSequence.new(0)
+			end
 		end,
 		carry = function(slots, held)
 			swapped = os.clock()
@@ -199,7 +209,8 @@ function AmmoPanel.new(parent: Instance): Panel
 				local mine = id == held
 				HudIcons.show(it.picture, id)
 				it.picture.ImageTransparency, it.picture.ImageColor3 = if mine then 0 else 0.35, if mine then FRIENDLY else MUTED
-				it.key.TextColor3, it.line.Visible = if mine then PALE else MUTED, mine
+				it.key.TextColor3, it.edge.Transparency = if mine then PALE else MUTED, if mine then 0 else 0.75
+				it.box.BackgroundColor3, it.box.BackgroundTransparency = if mine then FRIENDLY else DARK, if mine then 0.78 else 0.6
 			end
 		end,
 		count = function(rounds, all, low, note)

@@ -50,8 +50,6 @@ local groundHit = require(script.Parent:WaitForChild("Landing"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local ShipLight = require(script.Parent:WaitForChild("ShipLight"))
 local HeldGun = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HeldGun"))
-local Looks = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Looks"))
-local UnlockRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("UnlockRules"))
 local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local Dressing = require(script.Parent:WaitForChild("BayDressing"))
 local PodRide = require(script.Parent:WaitForChild("PodRide"))
@@ -287,7 +285,6 @@ local function giveGun(avatar: Model): (Motor6D?, CFrame?)
 	gun.Parent = avatar
 	local id = (player:GetAttribute("Primary") :: string?) or Arsenal.START.Primary
 	HeldGun.dress(gun, if Arsenal.GUNS[id].melee then player:GetAttribute("Secondary") :: string else id) -- both hands are on it: not a sword
-	Looks.gun(gun, UnlockRules.worn(player, "Gun"))
 	return g, aimC0
 end
 

@@ -8,6 +8,8 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Hearing = require(script.Parent:WaitForChild("Hearing"))
+
 local player = Players.LocalPlayer
 local jolt, rumble = 0, 0
 local sway = 0 -- the slow half of it: what is left when the crack is over
@@ -34,5 +36,8 @@ return function(strength: number, at: Vector3, far: number?)
 		local near = strength * math.clamp(1 - (camera.CFrame.Position - at).Magnitude / (far or 90), 0, 1)
 		jolt = math.max(jolt, near)
 		sway = math.max(sway, if strength > 0.8 then near * 0.45 else 0) -- only the heavy ones roll on
+		if near > 0.6 and player:GetAttribute("Aboard") == false then
+			Hearing.stun(near * 0.6)
+		end
 	end
 end

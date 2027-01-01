@@ -301,6 +301,7 @@ local RECIPES: { [string]: { Layer } } = {
 	TrooperReel = { { id = 9114776906, volume = 0.7, pitch = 1.25 }, { id = 9119992534, volume = 0.35, pitch = 1.7 } }, -- a knock on the plates, and a spark
 	ObjectiveNew = { { id = 9117889191, volume = 0.9, pitch = 1.25 }, { id = 9114344096, volume = 0.8, pitch = 2, delay = 0.08 } },
 	ObjectiveDone = { { id = 9114344096, volume = 1.1, pitch = 1.6 }, { id = 9114344096, volume = 1, pitch = 2.4, delay = 0.16 } },
+	MissionLost = { { id = "Sub", volume = 0.6, pitch = 0.7 }, { id = 9117869522, volume = 1.2, pitch = 0.62, offset = 0.5, delay = 0.05 } }, -- Power Down 3, low: that was it
 	CoreFall = { { id = 9114428742, volume = 2, pitch = 0.8 }, { id = 9126233944, volume = 1.6, pitch = 0.75, delay = 1.55 } }, -- the way down (RunRules.CORE_FALL), and the ground
 	SamLock = { { id = 9117889191, volume = 0.8, pitch = 1.5 } }, -- the arms' lock, higher: it has something
 	SamFire = {
@@ -335,16 +336,18 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9114344096, volume = 0.8, pitch = 1.9 }, -- Energy Presence 6, high
 		{ id = 9120730275, volume = 0.9, pitch = 0.6 }, -- Whoosh Impact 1, low: the push in your back
 	},
-	SwordOut = { { id = 9118883081, volume = 0.8, pitch = 1.5 }, { id = 9114344096, volume = 0.6, pitch = 1.4 } }, -- it lights up
+	SwordOut = { { id = "Shing", volume = 0.24, pitch = 0.9 }, { id = 9118883081, volume = 0.5, pitch = 1.5, delay = 0.12 }, { id = 9114344096, volume = 0.45, pitch = 1.4, delay = 0.12 } }, -- drawn, and it lights up
 	Slash = {
-		{ id = 9120730275, volume = 1.2, pitch = 1.75, most = 4 }, -- Whoosh Impact 1, high: the blade
-		{ id = "Rush", volume = 1.1, pitch = 2.1, length = 0.4, most = 4 },
-		{ id = 9118883081, volume = 0.45, pitch = 1.8, most = 4 }, -- Searing Bursts 15: the light on it
+		{ id = "Arm", volume = 0.21, pitch = 1.15, length = 0.4, most = 4 }, -- both arms
+		{ id = "Swish", volume = 1.4, pitch = 0.82, delay = 0.045, most = 4 }, -- the blade, loudest when it is in front of you (SwordRules.HIT)
+		{ id = "Swish", volume = 0.56, pitch = 1.3, delay = 0.075, most = 4 }, -- its edge
+		{ id = "Flash", volume = 0.49, pitch = 1.8, delay = 0.05, most = 4 }, -- the light on it
 	},
 	SlashCuts = { -- through the plates: hot metal, and a low hit under it
-		{ id = 9118883081, volume = 1.2, pitch = 0.95, most = 4 },
-		{ id = 9114776906, volume = 0.9, pitch = 1.35, most = 4 },
-		{ id = 9126233944, volume = 1, pitch = 0.8 },
+		{ id = "Sever", volume = 0.71, pitch = 0.9, most = 4 },
+		{ id = "Whomp", volume = 3.75, pitch = 0.75, most = 4 },
+		{ id = 9118883081, volume = 0.75, pitch = 0.95, delay = 0.02, most = 4 },
+		{ id = "Zap", volume = 0.22, pitch = 0.9, delay = 0.06 },
 	},
 	ScrapCut = { { id = 9118883081, volume = 0.8, pitch = 1.25, most = 3 }, { id = 9114776906, volume = 0.65, pitch = 1.6, most = 3 } }, -- the same, through what is left of one
 	ScrapSpits = { { id = 9119992534, volume = 0.28, pitch = 1.9, length = 0.3, most = 3 } }, -- Tesla Coil 2: a loose wire
@@ -352,6 +355,12 @@ local RECIPES: { [string]: { Layer } } = {
 	JetDrive = { { id = 9125939570, volume = 1.1, pitch = 1.5, loop = true, offset = 1, length = 7.5 }, { id = 9112879951, volume = 1, pitch = 2.8, loop = true } }, -- Shuttle Craft Mid Size, quick, over the space bed
 	JetWarns = { { id = 9118883081, volume = 1.8, pitch = 0.7 }, { id = 9114344096, volume = 2, pitch = 1.9 } }, -- its blade goes up
 	JetDives = { { id = "Thruster", volume = 2.6, pitch = 1.1 }, { id = "Rush", volume = 2.2, pitch = 1.2, delay = 0.05 } },
+	-- Under your own shots (GunSound): a push in the chest, and the plasma it is.
+	ShotRifle = { { id = "Whomp", volume = 1.43, pitch = 1.15, most = 6 }, { id = "Flash", volume = 0.24, pitch = 2.3, length = 0.4, most = 6 } },
+	ShotHeavy = { { id = "Whomp", volume = 2.31, pitch = 0.85, most = 6 }, { id = "Flash", volume = 0.34, pitch = 1.6, length = 0.5, most = 6 } },
+	ShotPistol = { { id = "Whomp", volume = 1.16, pitch = 1.4, most = 6 }, { id = "Flash", volume = 0.27, pitch = 2.7, length = 0.4, most = 6 } },
+	ShotLauncher = { { id = "Whomp", volume = 3.4, pitch = 0.6, most = 6 }, { id = "Flash", volume = 0.61, pitch = 1.1, most = 6 } },
+	HallLamp = { { id = "Latch", volume = 0.7, pitch = 0.7 }, { id = "Flash", volume = 0.07, pitch = 0.8, delay = 0.02 } }, -- a lamp in the passage comes on
 	GunReady = { { id = 9117889191, volume = 1.6, pitch = 1.2, offset = 1.03 } }, -- PPSH cocking and loading
 }
 
@@ -561,6 +570,22 @@ local TAKES: { [number | string]: Takes.Set } = {
 	}),
 	Back = Takes.new({ -- 0.2 s before: Swish Suck Reversed Metallic Swoosh Impact 2, Reversed Whoosh Backwards Hissing Burst 2 and 3
 		{ id = 9119707271, from = 0.02, length = 0.32, loud = 0.157 }, { id = 9118158113, from = 0.16, length = 0.32, loud = 0.357 }, { id = 9118158252, from = 0.23, length = 0.32, loud = 0.242 },
+	}),
+	-- loud from here on: their loudest 50 ms
+	Swish = Takes.new({ -- Sword Swish 102 and 9, Swish Sharp Swords Fast Punches, four
+		{ id = 9119749145, loud = 0.198 }, { id = 9126014020, from = 0.02, loud = 0.201 }, { id = 9126014013, from = 0.1, loud = 0.213 },
+		{ id = 9126013811, from = 0.1, loud = 0.139 }, { id = 9126013644, from = 0.05, loud = 0.149 }, { id = 9119750447, from = 0.02, loud = 0.161 },
+	}),
+	Sever = Takes.new({ -- Sever Metal Hit 2 and 1, Sword Impact 102, 202 and 302
+		{ id = 9119028721, loud = 0.481 }, { id = 9119028728, loud = 0.211 }, { id = 9119747120, loud = 0.267 },
+		{ id = 9119747138, from = 0.03, length = 0.4, loud = 0.32 }, { id = 9119747163, from = 0.03, length = 0.4, loud = 0.263 },
+	}),
+	Whomp = Takes.new({ -- Synth Whomps 33, 31, 28 and 34
+		{ id = 9119887142, loud = 0.074 }, { id = 9119886875, loud = 0.049 }, { id = 9119886570, loud = 0.042 }, { id = 9119887147, loud = 0.035 },
+	}),
+	Flash = Takes.new({ -- Flash Blast 11, 2, 4, 3 and 12
+		{ id = 9114464553, from = 0.01, loud = 0.189 }, { id = 9114464230, from = 0.08, loud = 0.183 }, { id = 9114464330, from = 0.07, loud = 0.16 },
+		{ id = 9114464249, from = 0.08, loud = 0.137 }, { id = 9114464551, from = 0.04, loud = 0.119 },
 	}),
 	Cloth = Takes.new({ -- Body Pats Cloth Hits 24, Cloth Movement 1 and 6, Backpack Movement 1 and 11
 		{ id = 9113534108, from = 0.43, loud = 0.027 }, { id = 9113822732, from = 0.04, length = 0.3, loud = 0.019 },

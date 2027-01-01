@@ -28,15 +28,15 @@ local player = Players.LocalPlayer
 local V, FLAT = Vector3.new, Vector3.new(1, 0, 1)
 local BLEND, BACK = 0.045, 0.34 -- seconds into a cut from wherever the blade was, and back to rest after it
 local CHEST = CFrame.new(0, 0.75, 0) -- from the root
-local EYES = CFrame.new(0.4, -0.9, -2.9) -- what your own cuts turn round, from your eyes
-local OVER = CFrame.new(0, -0.8, 0) -- lower for the one from above, or your fists fill the picture
-local GLOW = CFrame.new(0, -1.45, -1) * CFrame.Angles(math.rad(15), 0, 0) -- and its light: nearer and tilted, or you see it edge-on
+local EYES = CFrame.new(0.45, -1.75, -4.7) * CFrame.Angles(math.rad(26), 0, 0) -- what your own cuts turn round, from your eyes: tilted up, so the blade crosses the picture instead of pointing away from you
+local OVER = CFrame.new(0.45, -1.8, -4.7) * CFrame.Angles(math.rad(16), 0, 0) -- and the one from above
 local REST = CFrame.new(0.75, -0.05, -1.2) * CFrame.Angles(math.rad(98), 0, math.rad(-6)) -- the blade at rest, from the chest: upright, a little back
-local VIEW = CFrame.new(2.55, -1.65, -3.8) * CFrame.Angles(0, 0, math.rad(-11)) * CFrame.Angles(math.rad(91), 0, math.rad(-28)) -- and from your eyes: low on the right, leaning right (owner's example: Kubold's two-handed set)
-local RUN = 0.8 -- on the run: the same hold, tucked in at the right side: the hilt this far from the middle of the picture to its edge
-local LOWER = CFrame.new(0, 0, 0.9) -- the left hand, below the right one on the hilt
+local VIEW = CFrame.new(1.5, -1.75, -5) * CFrame.Angles(0, 0, math.rad(-30)) * CFrame.Angles(math.rad(70), 0, math.rad(-40)) -- and from your eyes: both fists on the hilt low in front of you, the blade leaning right (owner's example: Kubold's two-handed set)
+local RUN = CFrame.new(2.1, -2.3, -5.2) * CFrame.Angles(0, 0, math.rad(-42)) * CFrame.Angles(math.rad(72), 0, math.rad(-40)) -- on the run: the same hold, lower and more to the side
+local LOWER = CFrame.new(0, 0, 0.98) -- the left hand, below the right one on the hilt
 local LEFT = V(-1, 0, 0) -- and where its arm comes from, from the chest
-local ELBOWS = { Right = V(5, -6, -2.2), Left = V(0, -6, -3) } -- where yours come from, from your eyes
+local SHOULDERS = { Right = V(3.6, -3.4, 0.2), Left = V(-2.6, -3.3, -0.6) } -- where yours come from, from your eyes: behind them, so the arms reach in from below and don't stand in the picture like posts
+local RUNNING = { Right = V(0, -0.5, 0), Left = V(1, -0.7, 0) } -- and on the run that much more
 local BUFFER = 0.3 -- seconds a press waits for its turn
 
 type Swing = { cut: number, at: number, look: Vector3, arc: Arc.Arc, from: CFrame?, char: Instance, bite: boolean? } -- bite: there is something in its way
@@ -91,19 +91,19 @@ local function follow(who: Player): Held
 end
 
 -- Puts it where it is now. base: the chest or the eyes. off: from there to the frame the cuts are made in. rest: where it waits, from base.
--- glow: your own, from your eyes: where its light turns round.
-local function draw(who: Player, base: CFrame, off: CFrame, rest: CFrame, parent: Instance, glow: CFrame?): CFrame
+-- mine: your own, from your eyes.
+local function draw(who: Player, base: CFrame, off: CFrame, rest: CFrame, parent: Instance, mine: boolean?): CFrame
 	local s, h, at = swings[who], heldBy(who), rest
 	if s then
 		local t = since(s)
-		at = off * Rules.hand(s.cut, t, glow ~= nil)
+		at = off * Rules.hand(s.cut, t, mine)
 		if t < BLEND and s.from then
 			at = s.from:Lerp(at, t / BLEND * (2 - t / BLEND))
 		elseif t > Rules.LONG then
 			local u = math.clamp((t - Rules.LONG) / BACK, 0, 1)
 			at = at:Lerp(rest, u * u * (3 - 2 * u))
 		end
-		Arc.set(s.arc, base * (glow or off), s.cut, t, 1)
+		Arc.set(s.arc, base * off, s.cut, t, 1, mine)
 	end
 	h.last, h.drawn = at, os.clock();
 	(h.model.PrimaryPart :: BasePart).CFrame = base * at
@@ -143,7 +143,7 @@ end
 -- The hand that holds it. from: where its arm comes from. bend: how far the knuckles go ahead of the blade instead of the arm.
 local function fist(from: Vector3, blade: CFrame, bend: number): CFrame
 	local up = -((blade.Position - from).Unit - blade.UpVector * bend).Unit
-	return CFrame.fromMatrix(blade.Position - up * 0.2, blade.LookVector:Cross(up).Unit, up) -- a little further, so it closes round the hilt
+	return CFrame.fromMatrix(blade.Position, blade.LookVector:Cross(up).Unit, up)
 end
 
 -- Before GunHold poses a soldier: how far the chest turns (radians, plus to the right) and leans for a cut, and how much of the stance is the cut's.
@@ -225,12 +225,10 @@ RunService:BindToRenderStep("SwordView", Enum.RenderPriority.Camera.Value + 4, f
 		end
 		local running = player:GetAttribute("Pace") == "run"
 		carried += ((if running then 1 else 0) - carried) * (1 - math.exp(-(if running then 9 else 15) * dt)) -- like a gun (GunClient)
-		local half = math.tan(math.rad(camera.FieldOfView / 2)) * camera.ViewportSize.X / camera.ViewportSize.Y * -VIEW.Z -- studs to the side of the picture, where the hilt is
-		local tuck = V(math.max(0, half * RUN - VIEW.X), -0.15, 0) * carried
 		local shoulders = camera.CFrame * CFrame.Angles(0, -0.5 * h.turn, 0)
-		local blade = draw(player, camera.CFrame, if s and s.cut == 3 then EYES * OVER else EYES, sway * (VIEW + tuck), camera, if s and s.cut == 3 then GLOW * CFrame.new(0, -0.5, -1.6) else GLOW)
-		place(fist(shoulders * ELBOWS.Right, blade, 0))
-		placeLeft(if player:GetAttribute("Throwing") then nil else fist(shoulders * ELBOWS.Left, blade * LOWER, 0))
+		local blade = draw(player, camera.CFrame, if s and s.cut == 3 then OVER else EYES, sway * VIEW:Lerp(RUN, carried), camera, true)
+		place(fist(shoulders * (SHOULDERS.Right + RUNNING.Right * carried), blade, 0))
+		placeLeft(if player:GetAttribute("Throwing") then nil else fist(shoulders * (SHOULDERS.Left + RUNNING.Left * carried), blade * LOWER, 0))
 	else
 		place(nil)
 		placeLeft(nil)

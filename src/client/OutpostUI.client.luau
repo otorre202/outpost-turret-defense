@@ -16,6 +16,7 @@ local Progression = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 local Marker = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("Marker"))
 local PadRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("PadRules"))
 local Holo = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Holo"))
+local Helmet = require(script.Parent.Outpost:WaitForChild("Helmet"))
 local ArmorRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("ArmorRules"))
 local hitRemote = remotes:WaitForChild("HitConfirmed")
 local enemyRemote = remotes:WaitForChild("EnemyDamaged")
@@ -102,9 +103,10 @@ buttonStyle(".Button", "$Secondary", "$Text")
 buttonStyle(".QuietButton", "$Secondary", "$Text")
 -- buttons that share the view with the fight
 local glass = buttonStyle(".GlassButton", "$SurfaceSunken", "$Text")
-H.rule(glass, "::UIStroke", {Color = "$Friendly", Transparency = 0.55}, 3)
+H.rule(glass, "::UIStroke", {Color = Holo.LINE, Transparency = 0.35, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, 3)
+H.rule(glass, "::UICorner", {CornerRadius = UDim.new(0, 10)}, 3)
 H.rule(glass, "::UIShadow", {Transparency = 1}, 3)
-H.rule(sheet, ".GlassButton", {BackgroundTransparency = 0.6}, 3)
+H.rule(sheet, ".GlassButton", {BackgroundTransparency = 0.25}, 3)
 H.rule(sheet, ".GlassButton:Hover", {BackgroundColor3 = "$Secondary", BackgroundTransparency = 0.3}, 4)
 local primary = buttonStyle(".PrimaryButton", "$Accent", "$OnAccent")
 H.rule(primary, "> .Hint", {TextColor3 = "$OnAccent", BackgroundColor3 = "$AccentStrong", BackgroundTransparency = 0}, 3)
@@ -116,7 +118,7 @@ H.rule(sheet, ".Scrim", {BackgroundColor3 = "$Shadow", BackgroundTransparency = 
 local scrollRule = H.rule(sheet, ".Scroll", {BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarImageColor3 = "$Edge", ScrollBarThickness = 4})
 H.pad(scrollRule, "$PadSm")
 
-local updateHud, showNotice, toggleUpgrades, toggleClass, toggleLooks, actionButton
+local updateHud, showNotice, toggleUpgrades, toggleClass, actionButton
 local hudRoot, salvageValue, threatValue, phaseLabel
 local resultDialog
 local function num(attribute, fallback)
@@ -142,7 +144,7 @@ local function compact(plate)
         local size = camera.ViewportSize
         local scaleFactor = Marker.scale(size)
         if plate.Name == "Mission" then
-            scaleFactor = math.min(scaleFactor, math.max(0.58, (size.X-312)/384))
+            scaleFactor = Helmet.scale(size)
         end
         scale.Scale = scaleFactor
     end
@@ -161,57 +163,58 @@ section("Battle HUD", function()
     local float = H.new("Frame", "Float", hudRoot, "Layout", {Size = UDim2.fromScale(1, 1)})
 
     -- ===== the soldier, aboard only: who you are, health, and the way to the next level =====
-    local me = H.new("Frame", "Soldier", float, "Layout", {Position = UDim2.fromOffset(16, 62), Size = UDim2.fromOffset(262, 70)})
+    local me = H.new("Frame", "Soldier", float, "Layout", {Position = UDim2.fromOffset(16, 62), Size = UDim2.fromOffset(270, 74)})
     compact(me)
     Holo.plate(me)
-    local face = H.new("ImageLabel", "Face", me, "Portrait", {Size = UDim2.fromOffset(54, 54), Position = UDim2.fromOffset(10, 8), Image = "rbxthumb://type=AvatarHeadShot&id=" .. math.max(1, player.UserId) .. "&w=150&h=150"})
+    local face = H.new("ImageLabel", "Face", me, "Portrait", {Size = UDim2.fromOffset(54, 54), Position = UDim2.fromOffset(10, 10), Image = "rbxthumb://type=AvatarHeadShot&id=" .. math.max(1, player.UserId) .. "&w=150&h=150"})
     face.ScaleType = Enum.ScaleType.Crop
     local name = H.label(me, "Name", player.DisplayName, {tag = "Strong"})
-    name.AutomaticSize, name.Size, name.Position, name.TextTruncate = Enum.AutomaticSize.None, UDim2.fromOffset(126, 20), UDim2.fromOffset(74, 7), Enum.TextTruncate.AtEnd
+    name.AutomaticSize, name.Size, name.Position, name.TextTruncate = Enum.AutomaticSize.None, UDim2.fromOffset(134, 20), UDim2.fromOffset(76, 12), Enum.TextTruncate.AtEnd
     local level = H.label(me, "Level", "LV 1", {tag = "Caption"})
-    level.AnchorPoint, level.Position = Vector2.new(1, 0), UDim2.new(1, -10, 0, 9)
-    local xpTrack = H.new("Frame", "XP", me, "Groove", {Position = UDim2.fromOffset(74, 40), Size = UDim2.fromOffset(178, 4)})
-    local xpFill = H.new("Frame", "Fill", xpTrack, "Lit", {Size = UDim2.fromScale(0, 1)})
+    level.AnchorPoint, level.Position = Vector2.new(1, 0), UDim2.new(1, -14, 0, 14)
+    local xpTrack = H.new("Frame", "XP", me, "Layout", {Position = UDim2.fromOffset(76, 45), Size = UDim2.fromOffset(180, 10)})
+    local xpFill = Holo.bar(xpTrack, 16, 180, 10)
 
-    -- The brow: two suit readings of leaning light. Only a soft shadow keeps them legible against sky and surf.
-    local mission = H.new("Frame", "Mission", float, "Layout", {AnchorPoint = Vector2.new(0.5,0), Position = UDim2.new(0.5,0,0,9), Size = UDim2.fromOffset(384,84)})
+    -- The brow of the visor holds the suit's two readings: a picture, a bar and a number each, armor left and health right, the numbers
+    -- together in the middle. The tray they stand in is Helmet's; over the shoulder there is no visor, so it brings its own.
+    local mission = H.new("Frame", "Mission", float, "Layout", {AnchorPoint = Vector2.new(0.5,0), Position = UDim2.fromScale(0.5,0), Size = UDim2.fromOffset(Helmet.BROW.X,88)})
     compact(mission)
-    local function glass(parent, id, x, y, w, h, color, transparency)
-        local f = Instance.new("Frame")
-        f.Name, f.Position, f.Size = id, UDim2.fromOffset(x,y), UDim2.fromOffset(w,h)
-        f.BorderSizePixel, f.BackgroundColor3, f.BackgroundTransparency = 0, color, transparency or 0
-        f.Parent = parent
-        return f
+    local tray = HudIcons.new("brow", mission, Color3.new(1,1,1), 0)
+    tray.Size, tray.ZIndex = UDim2.fromOffset(Helmet.BROW.X,Helmet.BROW.Y), -5
+    for _, side in {0,1} do -- its rim runs out to both sides
+        local rim, fade = HudIcons.new("strip", tray, Color3.new(1,1,1), 0), Instance.new("UIGradient")
+        rim.ScaleType, rim.AnchorPoint, rim.Position, rim.Size, rim.ZIndex = Enum.ScaleType.Stretch, Vector2.new(1-side,0), UDim2.fromScale(side,0), UDim2.fromOffset(180,48), -5
+        fade.Transparency, fade.Parent = NumberSequence.new(1-side,side), rim
     end
+    local function shoulder() tray.Visible = player:GetAttribute("Shoulder") ~= nil end
+    player:GetAttributeChangedSignal("Shoulder"):Connect(shoulder)
+    shoulder()
     local ice, mint = Color3.fromRGB(96,215,255), Color3.fromRGB(129,242,184)
-    local vitals = H.new("Frame", "Vitals", mission, "Layout", {Size = UDim2.fromOffset(384,54)})
-    Holo.haze(mission, 0.12)
-    for _,side in {-1,1} do
-        local wing = glass(vitals,"Wing",if side < 0 then -4 else 385,4,3,45,ice,0.16)
-        wing.Rotation = side * 12
-    end
-    local function gauge(id, y, tint, tall)
-        -- three columns: word, bar, number, all standing on the same line. y: its middle
-        local title = H.label(vitals,id.."Label",string.upper(id),{tag="Strong"})
-        title.TextColor3, title.TextSize = tint, 14
-        title.AnchorPoint, title.Position = Vector2.new(0,0.5), UDim2.fromOffset(24,y)
-        local number = H.label(vitals,id.."Value","–",{tag="Number"})
-        number.TextSize = 16
-        number.AnchorPoint, number.Position = Vector2.new(1,0.5), UDim2.fromOffset(360,y)
+    local ROW, MIDDLE = 27, Helmet.BROW.X/2 -- units: how low they stand, and the middle of the tray
+    local function gauge(id, icon, side, tint) -- side: -1 left, 1 right
+        local sign = HudIcons.new(icon, mission, tint, 0)
+        sign.Name, sign.AnchorPoint = id.."Sign", Vector2.new(0.5,0.5)
+        sign.Position, sign.Size = UDim2.fromOffset(MIDDLE+side*176,ROW), UDim2.fromOffset(24,24)
+        local number = H.label(mission,id.."Value","–",{tag="Number"})
+        number.TextSize, number.AnchorPoint, number.Position = 24, Vector2.new(0.5,0.5), UDim2.fromOffset(MIDDLE+side*28,ROW)
         local halo = Holo.glow(number, tint)
-        local track = glass(vitals,id.."Track",92,y-tall/2,208,tall,tint,1)
-        local bar = Holo.bar(track, 10, 208, tall)
+        local track = H.new("Frame", id.."Track", mission, "Layout", {AnchorPoint = Vector2.new(0.5,0.5), Position = UDim2.fromOffset(MIDDLE+side*107,ROW), Size = UDim2.fromOffset(104,13)})
+        local bar = Holo.bar(track, 8, 104, 13, side < 0) -- both empty towards the numbers
         return function(value, maximum)
             local fraction = math.clamp(value/math.max(1, maximum),0,1)
             local color = if id=="Health" and fraction<=0.35 then C.Danger elseif id=="Armor" and value<=0 then C.Heat else tint
             bar(fraction, color)
-            number.Text, number.TextColor3, title.TextColor3, halo.Color = tostring(math.min(999, math.ceil(value))), color, color, color
+            number.Text, number.TextColor3, sign.ImageColor3, halo.Color = tostring(math.min(999, math.ceil(value))), color, color, color
         end
     end
-    local armor = gauge("Armor",15,ice,9)
-    local health = gauge("Health",36,mint,12)
-    local line = H.new("Frame", "Line", mission, "Layout", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 55), AutomaticSize = Enum.AutomaticSize.XY})
+    local armor = gauge("Armor","shield-check",-1,ice)
+    local health = gauge("Health","heart-pulse",1,mint)
+    local split = Instance.new("Frame")
+    split.AnchorPoint, split.Position, split.Size = Vector2.new(0.5,0.5), UDim2.fromOffset(MIDDLE,ROW), UDim2.fromOffset(2,18)
+    split.BackgroundColor3, split.BackgroundTransparency, split.BorderSizePixel, split.Rotation, split.Parent = ice, 0.55, 0, 14, mission
+    local line = H.new("Frame", "Line", mission, "Layout", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 60), AutomaticSize = Enum.AutomaticSize.XY})
     H.list(line, true, 14)
+    Holo.haze(mission, 0.5)
     threatValue = H.label(line, "Threat", "THREAT 1", {tag = "Caption", order = 1})
     local time = H.label(line, "Clock", "0:00", {tag = "Strong", order = 2})
     phaseLabel = H.label(line, "Pickup", "", {tag = "Caption", order = 3})
@@ -219,7 +222,7 @@ section("Battle HUD", function()
     threatValue.TextColor3, phaseLabel.TextColor3 = C.Highlight, C.Text
     Holo.glow(time, nil, 0.5)
     local danger = Holo.glow(threatValue, C.Heat, 0.5)
-    local threatBar = H.new("Frame", "ThreatBar", mission, "Layout", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 78), Size = UDim2.fromOffset(200, 5)})
+    local threatBar = H.new("Frame", "ThreatBar", mission, "Layout", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 82), Size = UDim2.fromOffset(200, 5)})
     local threat = Holo.bar(threatBar, 10, 200, 5)
     -- what to do next, and what it pays; on a phone the clock's line also says what you would take home
     local objective = require(script.Parent:WaitForChild("Outpost"):WaitForChild("ObjectiveCard"))(float)
@@ -228,17 +231,17 @@ section("Battle HUD", function()
     bankLabel.TextSize, bankLabel.TextColor3 = 15, C.Heat
 
     -- ===== what you stand to lose (down there) or own (aboard), top right =====
-    local loot = H.new("Frame", "Haul", float, "Layout", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 62), Size = UDim2.fromOffset(206, 70)})
+    local loot = H.new("Frame", "Haul", float, "Layout", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 62), Size = UDim2.fromOffset(206, 74)})
     compact(loot)
     Holo.plate(loot, true)
     local lootTitle = H.label(loot, "Title", "HAUL AT RISK", {tag = "Caption"})
-    lootTitle.Position = UDim2.fromOffset(12, 8)
+    lootTitle.Position = UDim2.fromOffset(14, 10)
     local streak = H.label(loot, "Streak", "x1.0", {tag = "Caption"})
-    streak.AnchorPoint, streak.Position = Vector2.new(1, 0), UDim2.new(1, -14, 0, 8)
+    streak.AnchorPoint, streak.Position = Vector2.new(1, 0), UDim2.new(1, -14, 0, 10)
     salvageValue = H.label(loot, "Points", "0", {tag = "Big"})
-    salvageValue.Position = UDim2.fromOffset(12, 27)
+    salvageValue.Position = UDim2.fromOffset(14, 31)
     Holo.glow(salvageValue, C.Heat, 0.5)
-    local xenite = H.new("Frame", "Xenite", loot, "Layout", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 33), Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X})
+    local xenite = H.new("Frame", "Xenite", loot, "Layout", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 36), Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X})
     H.list(xenite, true, 6)
     local holder = H.new("Frame", "Holder", xenite, "Layout", {Size = UDim2.fromOffset(14, 14), LayoutOrder = 1})
     H.new("Frame", "Crystal", holder, "Crystal", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(10, 10), Rotation = 45})
@@ -246,12 +249,12 @@ section("Battle HUD", function()
 
     -- ===== buttons =====
     local strip = H.topBar(sheet, nil, {displayOrder = 6})
+    strip.row:FindFirstChildWhichIsA("UIPadding").PaddingRight = UDim.new(0, 40) -- clear of the visor's round corner
     local toggleSettings = require(script.Parent:WaitForChild("Outpost"):WaitForChild("PauseMenu")).build(sheet)
     local function mayGoHome() return not aboard() and state:GetAttribute("Phase") == "OnPlanet" and num("PickupWait", 0) == 0 and player:GetAttribute("Haul") ~= nil end
     local toggleMenu = require(script.Parent:WaitForChild("Outpost"):WaitForChild("WristMenu")).build(sheet, aboard, {
         upgrades = function() if toggleUpgrades then toggleUpgrades() end end,
         class = function() if toggleClass then toggleClass() end end,
-        looks = function() if toggleLooks then toggleLooks() end end,
         settings = toggleSettings,
         home = function() pickupRemote:FireServer() end,
         mayGoHome = mayGoHome,
@@ -263,8 +266,7 @@ section("Battle HUD", function()
     compact(upgradeButton)
     local classButton, _, classWord = H.button(hudRoot, "OpenClass", {text = "Class", icon = "person", tag = "GlassButton", height = 44, key = Enum.KeyCode.Q, gamepad = Enum.KeyCode.DPadLeft, onPress = function() if toggleClass then toggleClass() end end})
     compact(classButton)
-    local looksButton = H.button(hudRoot, "OpenLooks", {text = "Looks", icon = "eye", tag = "GlassButton", height = 44, key = Enum.KeyCode.O, gamepad = Enum.KeyCode.DPadRight, onPress = function() if toggleLooks then toggleLooks() end end})
-    compact(looksButton)
+    for _, b in {upgradeButton, classButton} do b.AutomaticSize, b.Size = Enum.AutomaticSize.None, UDim2.fromOffset(206,44) end -- as wide as the card under them
     -- Down there: call the ride home. Aboard, the way down is a drop pod.
     local button, _, actionWord = H.button(hudRoot, "Action", {text = "CALL PICKUP", icon = "play-large", tag = "PrimaryButton", height = 52, key = Enum.KeyCode.N, onPress = function() pickupRemote:FireServer() end})
     button:AddTag("HoloAction") -- in the fight it is light like the rest
@@ -305,23 +307,20 @@ section("Battle HUD", function()
         local wait = math.max(0, num("PickupWait", 0))
         local rank = pnum("Level", 1)
         level.Text = "LV " .. rank
-        xpFill.Size = UDim2.fromScale(math.clamp(pnum("XP", 0) / Progression.xpToNext(rank), 0, 1), 1)
+        xpFill(math.clamp(pnum("XP", 0) / Progression.xpToNext(rank), 0, 1), Holo.CYAN)
 
         -- One layout, aboard and down there: the calls and the gun above, you (or the tracker) and what you have below.
         -- With a thumbstick and buttons in the lower corners, both go up.
-        local touch, low = UserInputService.TouchEnabled, -54 * Marker.scale(workspace.CurrentCamera.ViewportSize)
+        local touch, inset = UserInputService.TouchEnabled, Helmet.INSET * Helmet.scale(workspace.CurrentCamera.ViewportSize)
         loot.AnchorPoint = Vector2.new(1,if touch then 0 else 1)
-        loot.Position = if touch then UDim2.new(1,-16,0,62) else UDim2.new(1,-26,1,low)
-        loot.Rotation = if touch then 0 else -2 -- the glass curves away
-        me.AnchorPoint, me.Rotation = Vector2.new(0,if touch then 0 else 1), if touch then 0 else 2
-        me.Position = if touch then UDim2.fromOffset(16,62) else UDim2.new(0,26,1,low)
-        local off = loot.AbsoluteSize.Y + 14
+        loot.Position = if touch then UDim2.new(1,-16,0,62) else UDim2.new(1,-inset.X,1,-inset.Y)
+        me.AnchorPoint = Vector2.new(0,if touch then 0 else 1)
+        me.Position = if touch then UDim2.fromOffset(16,62) else UDim2.new(0,inset.X,1,-inset.Y)
+        local off = loot.AbsoluteSize.Y + 8
         upgradeButton.AnchorPoint = loot.AnchorPoint
         upgradeButton.Position = loot.Position + UDim2.fromOffset(0, if touch then off else -off)
         classButton.AnchorPoint = loot.AnchorPoint
-        classButton.Position = upgradeButton.Position + UDim2.fromOffset(0, if touch then 50 else -52)
-        looksButton.AnchorPoint = loot.AnchorPoint
-        looksButton.Position = classButton.Position + UDim2.fromOffset(0, if touch then 50 else -52)
+        classButton.Position = upgradeButton.Position + UDim2.fromOffset(0, if touch then 50 else -upgradeButton.AbsoluteSize.Y - 8)
         classWord.Text = string.upper(player:GetAttribute("Class") or "Class")
         loot.Visible = up or not touch
         lootTitle.Text = if up then "BANKED" else "ON EXTRACT"
@@ -349,10 +348,10 @@ section("Battle HUD", function()
 
         actionWord.Text = if H.inputMode() == "Gamepad" then "GO HOME: HOLD " .. string.upper(H.padWord(PadRules.SWAP)) else "GO HOME  +" .. bank
         actionButton.Visible = not player:GetAttribute("Menu") and not dropping and not up and now == "OnPlanet" and wait == 0 and player:GetAttribute("Haul") ~= nil
-        local under = 20 + mission.AbsoluteSize.Y -- under the mission plate, out of the gun's way: the order, then the way home
+        local under = 8 + mission.AbsoluteSize.Y -- under the mission plate, out of the gun's way: the order, then the way home
         objective.frame.Position = UDim2.new(0.5, if touch then -30 else 0, 0, under)
         actionButton.AnchorPoint, actionButton.Position = Vector2.new(0.5, 0), UDim2.new(0.5, if touch then -30 else 0, 0, under + (if objective.frame.Visible then objective.frame.AbsoluteSize.Y + 6 else 0))
-        upgradeButton.Visible, classButton.Visible, looksButton.Visible = up and not dropping, up and not dropping, up and not dropping -- aboard the ship
+        upgradeButton.Visible, classButton.Visible = up and not dropping, up and not dropping -- aboard the ship
         pauseButton.Visible = not dropping
         pauseWord.Text = "Menu"
         HudIcons.show(pauseButton.Icon, if up then "person" else "pause-large")
@@ -377,10 +376,6 @@ end)
 
 section("Classes", function()
     toggleClass = require(script.Parent:WaitForChild("Outpost"):WaitForChild("ClassMenu")).build(sheet, aboard)
-end)
-
-section("Looks", function()
-    toggleLooks = require(script.Parent:WaitForChild("Outpost"):WaitForChild("LookMenu")).build(sheet, aboard)
 end)
 
 section("Turret Workshop", function()

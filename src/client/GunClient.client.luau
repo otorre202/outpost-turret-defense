@@ -28,8 +28,6 @@ local GunRig = require(RS:WaitForChild("GunRig"))
 local GunReload = require(RS:WaitForChild("GunReload"))
 local GunView = require(RS:WaitForChild("Shared"):WaitForChild("GunView"))
 local KitView = require(RS.Shared:WaitForChild("KitView"))
-local Looks = require(RS.Shared:WaitForChild("Looks"))
-local UnlockRules = require(RS.Shared:WaitForChild("Rules"):WaitForChild("UnlockRules"))
 local ArmorRules, SuitKit = require(RS.Shared.Rules:WaitForChild("ArmorRules")), require(RS.Shared:WaitForChild("SuitKit"))
 local MoveInput = require(script.Parent:WaitForChild("Outpost"):WaitForChild("MoveInput"))
 local Net = require(RS.Shared:WaitForChild("Net"))
@@ -695,12 +693,7 @@ local function buildView(): GunView.View
 	if gun.melee then return Blade.view() end
 	local assets = RS.GunneryAssets
 	local arms, base = SuitKit.arms(ArmorRules.shown(player)), assets:WaitForChild(TOOL_NAME)
-	local light = UnlockRules.worn(player, "Gun")
-	local view = if gun.kit then KitView.build(arms, (RS :: any).Assets:WaitForChild(gun.kit), gun, base:FindFirstChild("Muzzle", true) :: Attachment, light and light.color) else GunView.build(arms, base)
-	if not gun.kit then
-		Looks.gun(view.model, light)
-	end
-	return view
+	return if gun.kit then KitView.build(arms, (RS :: any).Assets:WaitForChild(gun.kit), gun, base:FindFirstChild("Muzzle", true) :: Attachment) else GunView.build(arms, base)
 end
 
 -- Dim only the first-person copy. Always restore the original tint on departure. (A kit's own lights change all the time: KitView dims those.)
@@ -724,7 +717,7 @@ local function useView(e: Equipped, view: GunView.View)
 	refreshCabinGlow()
 end
 
-for _, kind in { "WornGun", "SuitTier", "SuitShown" } do -- another look
+for _, kind in { "SuitTier", "SuitShown" } do -- another suit
 	player:GetAttributeChangedSignal(kind):Connect(function()
 		local e = equipped
 		if e then

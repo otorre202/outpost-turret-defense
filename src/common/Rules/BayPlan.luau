@@ -1,5 +1,6 @@
 --!strict
 -- Coordinates relative to the imported Long Watch deck. Keep display art and walkable space together.
+local HallPlan = require(script.Parent:WaitForChild("HallPlan"))
 local Bay = {
 	-- Each stand faces local -X. Keep the centre of the gallery open.
 	stations = {
@@ -408,6 +409,7 @@ function Bay.apply(ship: Model)
 	end
 	armory(ship, origin)
 	after(ship, origin)
+	HallPlan.solids(ship, origin, solids)
 	ship:SetAttribute("BayDressed",true)
 end
 return Bay

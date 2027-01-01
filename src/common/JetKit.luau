@@ -44,7 +44,7 @@ function JetKit.dress(robot: Model)
 		local nozzle = Instance.new("Attachment")
 		nozzle.Name, nozzle.CFrame, nozzle.Parent = "Nozzle", CFrame.new(V(0.82 * side, -1.1, 1.1) * size) * CFrame.Angles(math.pi, 0, 0), torso
 	end
-	SwordKit.hold(SwordKit.build(SwordKit.RED, size * 0.95), hand)
+	SwordKit.hold(SwordKit.build(SwordKit.RED, size * 1.3), hand)
 end
 
 return JetKit

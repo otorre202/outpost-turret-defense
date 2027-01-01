@@ -1,10 +1,10 @@
 --!strict
 -- Every picture of the HUD, the shops and the menus: white, tinted where they are used. The guns, turrets, aircraft, grenades and the knife are
--- drawn from their own models, solid with dark gaps, so that they read small (vault Assets/Visor v04/solid.py). shell: the helmet round the
--- glass. HOLO: the light round them (glow and the drawing's name) and the pieces Holo builds with (Visor v03/holo.py). GLYPHS: the small
+-- drawn from their own models, solid with dark gaps, so that they read small (vault Assets/Visor v04/solid.py). VISOR: the frame
+-- round the glass in pieces (Helmet) and the sword (Visor v05/visor.py). HOLO: the light round them (glow and the drawing's name) and the pieces Holo builds with (Visor v03/holo.py). GLYPHS: the small
 -- signs, by the name H.icon takes (Visor v04/glyphs.py).
 local HudIcons = {}
-HudIcons.SHEET, HudIcons.SHELL = "rbxassetid://122882069442134", "rbxassetid://112259935973301"
+HudIcons.SHEET, HudIcons.VISOR = "rbxassetid://122882069442134", "rbxassetid://108260066034209"
 HudIcons.HOLO, HudIcons.GLYPHS = "rbxassetid://94573594398635", "rbxassetid://113046349748368"
 
 local AT: { [string]: { number } } = { -- x, y, width, height
@@ -35,12 +35,16 @@ for i, name in {
 } do
 	SIGNS[name] = { (i - 1) % 8 * 128, (i - 1) // 8 * 128, 128, 128 }
 end
-SIGNS.SWORD, SIGNS.glowSWORD = SIGNS.Knife, SIGNS.glowKnife -- shortcut: the knife stands in, until the sword has a drawing of its own on the sheet
 HudIcons.SIGNS = SIGNS
+local FRAME: { [string]: { number } } = {
+	brow = { 0, 0, 1000, 150 }, strip = { 1010, 0, 4, 96 }, chin = { 0, 156, 720, 120 }, corner = { 0, 284, 520, 520 },
+	SWORD = { 524, 284, 500, 164 }, glowSWORD = { 524, 456, 160, 74 },
+}
+HudIcons.FRAME = FRAME
 
 function HudIcons.show(label: ImageLabel, name: string)
-	local r = AT[name] or LIGHT[name] or SIGNS[name]
-	label.Image, label.ImageRectOffset, label.ImageRectSize = if AT[name] then HudIcons.SHEET elseif LIGHT[name] then HudIcons.HOLO else HudIcons.GLYPHS, Vector2.new(r[1], r[2]), Vector2.new(r[3], r[4])
+	local r = AT[name] or LIGHT[name] or SIGNS[name] or FRAME[name]
+	label.Image, label.ImageRectOffset, label.ImageRectSize = if AT[name] then HudIcons.SHEET elseif LIGHT[name] then HudIcons.HOLO elseif SIGNS[name] then HudIcons.GLYPHS else HudIcons.VISOR, Vector2.new(r[1], r[2]), Vector2.new(r[3], r[4])
 	local glow = label:FindFirstChild("Glow")
 	if glow and glow:IsA("ImageLabel") then
 		HudIcons.show(glow, "glow" .. name)

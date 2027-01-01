@@ -21,12 +21,13 @@ local UiSound = require(script.Parent:WaitForChild("UiSound"))
 local Wrist = require(script.Parent:WaitForChild("Wrist"))
 
 local WristMenu = {}
+WristMenu.suit = nil :: ((tier: number) -> ())? -- opens it at one of the suits (HonorHall)
 local player = Players.LocalPlayer
 local PALE, MUTED, GOLD, GREEN, DEEP, CELL, INK = Color3.fromRGB(239, 245, 249), Color3.fromRGB(165, 192, 206), Color3.fromRGB(255, 190, 72), Color3.fromRGB(120, 230, 165), Color3.fromRGB(6, 18, 30), Color3.fromRGB(27, 56, 78), Color3.fromRGB(18, 24, 32)
 local WIDE, TALL, LEFT, RIGHT = 780, 476, 20, 226
 local LOOK = CFrame.Angles(0, math.rad(205), 0) -- a little from the side
 
-export type Places = { upgrades: () -> (), class: () -> (), looks: () -> (), settings: () -> (), home: () -> (), mayGoHome: () -> boolean }
+export type Places = { upgrades: () -> (), class: () -> (), settings: () -> (), home: () -> (), mayGoHome: () -> boolean }
 
 local function text(on: Instance, font: Font, size: number, color: Color3, x: number, y: number, w: number, words: string, side: Enum.TextXAlignment?): TextLabel
 	local t = Instance.new("TextLabel")
@@ -117,7 +118,6 @@ function WristMenu.build(sheet: StyleSheet, aboard: () -> boolean, places: Place
 	end
 	tile("Upgrades", "crosshairs", "ARMORY", nil, aboard, to(places.upgrades))
 	tile("Class", "person", "CLASS", nil, aboard, to(places.class))
-	tile("Looks", "eye", "LOOKS", nil, aboard, to(places.looks))
 	tile("Home", "chevron-large-right", "GO HOME", nil, places.mayGoHome, to(places.home))
 	tile("Settings", "gear", "SETTINGS", nil, always, places.settings)
 
@@ -282,6 +282,13 @@ function WristMenu.build(sheet: StyleSheet, aboard: () -> boolean, places: Place
 				end
 			end)
 		end)
+	end
+	WristMenu.suit = function(tier)
+		if not dialog.isOpen() then
+			dialog.open()
+		end
+		picked = tier
+		refresh()
 	end
 	return function()
 		dialog.toggle()

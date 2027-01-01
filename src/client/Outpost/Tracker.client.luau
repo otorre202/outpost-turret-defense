@@ -85,11 +85,10 @@ local function fit()
 	local s = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	scale.Scale = s * (if touch then 0.8 else 1)
-	panel.Rotation = if touch then 0 else 2 -- the glass curves away
 	if touch then
 		panel.AnchorPoint, panel.Position = Vector2.zero, UDim2.fromOffset(6, 182)
 	else
-		panel.AnchorPoint, panel.Position = Vector2.new(0, 1), UDim2.new(0, 20, 1, -54 * s)
+		panel.AnchorPoint, panel.Position = Vector2.new(0, 1), UDim2.new(0, 34 * s, 1, -44 * s)
 	end
 end
 (Workspace.CurrentCamera :: Camera):GetPropertyChangedSignal("ViewportSize"):Connect(fit)

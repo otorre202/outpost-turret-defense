@@ -329,10 +329,6 @@ local function onKilled(killer: Player?, elite: boolean, robot: Model)
 	creditSquad("Trooper")
 	showRun(killer)
 	Net.fireClient(killer, "PointsGained", worth, "Kill")
-	local fx = killer:GetAttribute("WornKill")
-	if fx and fx ~= "" then
-		Net.fireAll("KillFx", fx, at)
-	end
 	if robot:GetAttribute("Gold") then
 		notifyAll(`{killer.DisplayName} caught the golden trooper!`)
 		for player in runs do -- it is everybody's: nobody has to race a friend for it

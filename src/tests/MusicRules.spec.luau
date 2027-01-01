@@ -6,6 +6,8 @@ return function(Shared: any)
 		["the ship has its own piece, whatever the mission is doing"] = function(t)
 			t.eq(M.mood(true, false, "Ship", 1), "ship")
 			t.eq(M.mood(true, false, "Extracting", 9), "ship", "back aboard while a teammate still fights")
+			t.eq(M.mood(true, false, "Ship", 1, false, true), "hall")
+			t.eq(M.mood(false, false, "OnPlanet", 1, false, true), "quiet", "only aboard")
 		end,
 		["the drop film brings its own sound"] = function(t)
 			t.eq(M.mood(true, true, "Deploying", 1), nil)
@@ -24,7 +26,7 @@ return function(Shared: any)
 			t.eq(M.mood(false, true, "Extracting", 9, true), "home")
 		end,
 		["every mood has a track"] = function(t)
-			for _, mood in { "ship", "quiet", "tense", "fight", "pickup", "home" } do
+			for _, mood in { "ship", "quiet", "tense", "fight", "pickup", "home", "hall" } do
 				t.ok(M.TRACKS[mood].id > 0 and M.TRACKS[mood].volume > 0, mood)
 			end
 		end,

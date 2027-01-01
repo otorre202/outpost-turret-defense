@@ -8,8 +8,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
 local HeldGun = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HeldGun"))
-local Looks = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Looks"))
-local UnlockRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("UnlockRules"))
 local Arsenal = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local CameraRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("CameraRules"))
 local MoveRules = require(ReplicatedStorage.Shared.Rules:WaitForChild("MoveRules"))
@@ -27,7 +25,6 @@ local holds: { [Instance]: GunRig.Hold } = {}
 setmetatable(holds :: any, { __mode = "k" })
 
 local worn: { [Instance]: string } = {} -- which gun each tool is dressed as
-local lit = setmetatable({}, { __mode = "k" }) :: any -- the light each has on (UnlockRules)
 setmetatable(worn :: any, { __mode = "k" })
 
 local bodies: { [Instance]: Stride.Body } = {}
@@ -98,12 +95,7 @@ Posing.each(function(dt)
 				local tool = h.grip:FindFirstAncestorOfClass("Tool")
 				local id = (player:GetAttribute("Gun") :: string?) or Arsenal.START.Primary
 				if tool and Arsenal.GUNS[id] and worn[tool] ~= id and HeldGun.dress(tool, id) then
-					worn[tool], lit[tool] = id, nil
-				end
-				local light = player:GetAttribute("WornGun") or ""
-				if tool and worn[tool] and lit[tool] ~= light then
-					lit[tool] = light
-					Looks.gun(tool, UnlockRules.worn(player, "Gun"))
+					worn[tool] = id
 				end
 				local gun = Arsenal.GUNS[tool and worn[tool] or Arsenal.START.Primary]
 				local breath, elbow = GunRig.breathe(time())

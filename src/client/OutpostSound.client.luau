@@ -43,13 +43,13 @@ for mood, track in MusicRules.TRACKS do
 end
 local playing
 local function score()
-    local mood = MusicRules.mood(player:GetAttribute("Aboard") == true, player:GetAttribute("Dropping") == true, state:GetAttribute("Phase") or "Ship", state:GetAttribute("Threat") or 1, player:GetAttribute("Riding") == true)
+    local mood = MusicRules.mood(player:GetAttribute("Aboard") == true, player:GetAttribute("Dropping") == true, state:GetAttribute("Phase") or "Ship", state:GetAttribute("Threat") or 1, player:GetAttribute("Riding") == true, player:GetAttribute("InHall") == true)
     if mood ~= playing then
         playing = mood
         GameAudio.music(mood and tracks[mood], {fade = MusicRules.FADE})
     end
 end
-for _, key in {"Aboard", "Dropping", "Riding"} do player:GetAttributeChangedSignal(key):Connect(score) end
+for _, key in {"Aboard", "Dropping", "Riding", "InHall"} do player:GetAttributeChangedSignal(key):Connect(score) end
 for _, key in {"Phase", "Threat"} do state:GetAttributeChangedSignal(key):Connect(score) end
 score()
 local function musicOn() GameAudio.setEnabled("music", player:GetAttribute("LookMusic") ~= false) end

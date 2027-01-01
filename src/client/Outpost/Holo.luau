@@ -1,7 +1,6 @@
 --!strict
--- What the HUD is made of: light on the visor, not boxes. A plate is a soft shadow that keeps words readable, a thin tint that is thicker
--- at the rim, fine lines that drift down, and an edge along which a glint travels. A bar is a row of leaning pieces; what you lose
--- flashes and fades. Pictures: HudIcons (vault Assets/Visor v03). Everything else is Roblox's own gradients and shadows.
+-- What the HUD is made of: the visor's own glass and light. A plate is a dark pane with a lit line round it, along which a glint
+-- travels. A bar is a row of leaning pieces; what you lose flashes and fades. Pictures: HudIcons (vault Assets/Visor v03).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -9,16 +8,13 @@ local TweenService = game:GetService("TweenService")
 local HudIcons = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("HudIcons"))
 
 local Holo = {}
-Holo.CYAN, Holo.HEAT = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60)
-local PALE, DARK = Color3.fromRGB(235, 250, 255), Color3.fromRGB(4, 13, 24)
-local ROOM = 24 -- the light round a pane, in the picture's pixels
-local LINES = 4 -- HUD units from one fine line to the next
+Holo.CYAN, Holo.HEAT, Holo.LINE = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60), Color3.fromRGB(104, 200, 255) -- LINE: the visor's rim
+local PALE, DARK = Color3.fromRGB(235, 250, 255), Color3.fromRGB(5, 13, 23)
 
 local key = NumberSequenceKeypoint.new
-local SCAN = NumberSequence.new({ key(0, 0), key(0.4, 0), key(0.5, 1), key(1, 1) })
-local GLINT = NumberSequence.new({ key(0, 0.45), key(0.42, 0.4), key(0.5, 0), key(0.58, 0.4), key(1, 0.45) })
+local GLINT = NumberSequence.new({ key(0, 0.55), key(0.4, 0.5), key(0.5, 0), key(0.6, 0.5), key(1, 0.55) })
 
-type Live = { on: GuiObject, scan: UIGradient, glint: UIGradient, off: number }
+type Live = { on: GuiObject, glint: UIGradient, off: number }
 local plates: { Live } = {}
 
 -- The soft shadow behind light, so it reads against a bright sky. Stretched, not sliced: on a tilted plate the slices show their seams.
@@ -28,27 +24,21 @@ function Holo.haze(parent: GuiObject, clear: number): ImageLabel
 	return haze
 end
 
--- Lights a plate up behind what `parent` holds. right: for the right half of the screen, its cut corners are the other way round.
+-- The glass behind what `parent` holds: the visor's own dark lip and lit line (Helmet), as a card, so all of the HUD is one thing.
+-- right: for the right half of the screen, its light comes from the other corner.
 function Holo.plate(parent: GuiObject, right: boolean?, color: Color3?)
-	local tint = color or Holo.CYAN
-	local function slice(name: string, clear: number, c: Color3, z: number): ImageLabel
-		local l = HudIcons.new(name, parent, c, clear)
-		l.ScaleType, l.SliceCenter, l.SliceScale = Enum.ScaleType.Slice, Rect.new(72, 72, 88, 88), 0.5
-		l.Position, l.Size, l.ZIndex = UDim2.fromOffset(-ROOM / 2, -ROOM / 2), UDim2.new(1, ROOM, 1, ROOM), z
-		return l
-	end
-	Holo.haze(parent, 0.34)
-	slice(if right then "paneR" else "pane", 0.72, tint, -3)
-	local rim = slice(if right then "rimR" else "rim", 0.05, tint, -1)
-	local glint = Instance.new("UIGradient")
-	glint.Rotation, glint.Transparency, glint.Parent = 25, GLINT, rim
-
-	local lines = Instance.new("Frame")
-	lines.Name, lines.BorderSizePixel, lines.BackgroundColor3, lines.BackgroundTransparency, lines.ZIndex = "Lines", 0, tint, 0.9, -2
-	lines.Position, lines.Size, lines.Parent = UDim2.fromOffset(2, 13), UDim2.new(1, -4, 1, -26), parent -- between the cut corners
-	local scan = Instance.new("UIGradient")
-	scan.Rotation, scan.TileMode, scan.Transparency, scan.Parent = 90, Enum.GradientTileMode.Repeat, SCAN, lines
-	table.insert(plates, { on = parent, scan = scan, glint = glint, off = #plates * 0.9 })
+	local tint = color or Holo.LINE
+	local glass, round = Instance.new("Frame"), Instance.new("UICorner")
+	glass.Name, glass.BorderSizePixel, glass.BackgroundColor3, glass.BackgroundTransparency, glass.Size, glass.ZIndex = "Glass", 0, Color3.new(1, 1, 1), 0.2, UDim2.fromScale(1, 1), -3
+	round.CornerRadius, round.Parent = UDim.new(0, 10), glass
+	local depth = Instance.new("UIGradient") -- a little of its light in the glass, from the line above
+	depth.Rotation, depth.Color, depth.Parent = 90, ColorSequence.new(DARK:Lerp(tint, 0.2), DARK), glass
+	local line, glow, glint = Instance.new("UIStroke"), Instance.new("UIShadow"), Instance.new("UIGradient")
+	line.Thickness, line.Color, line.Parent = 1.6, tint, glass
+	glint.Rotation, glint.Transparency, glint.Parent = if right then 155 else 25, GLINT, line
+	glow.Color, glow.Transparency, glow.BlurRadius, glow.Offset, glow.Parent = tint, 0.72, UDim.new(0, 9), UDim2.new(), glass
+	glass.Parent = parent
+	table.insert(plates, { on = parent, glint = glint, off = #plates * 0.9 })
 end
 
 -- The light round words and numbers.
@@ -93,10 +83,7 @@ end
 RunService.Heartbeat:Connect(function()
 	local now = os.clock()
 	for _, p in plates do
-		local tall = p.on.AbsoluteSize.Y
-		if tall > 0 and p.on.Visible then
-			p.scan.Scale = LINES / tall
-			p.scan.Offset = Vector2.new(0, (now * 9 % LINES) / tall)
+		if p.on.Visible then
 			p.glint.Offset = Vector2.new(((now + p.off) % 7) / 1.6 * 2 - 1, 0) -- across in a second and a half, then five of rest
 		end
 	end

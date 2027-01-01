@@ -26,7 +26,7 @@ return function(Shared: any)
 			sword.Parent = workspace
 			local far = (sword.Blade.Position - sword.Grip.Position).Magnitude
 			sword:Destroy()
-			t.near(far, 1.96 * 0.95, 0.05)
+			t.near(far, 2.08 * 0.95, 0.05)
 		end,
 		["the arms you see yourself keep the places of the plain ones"] = function(t)
 			local plain = game:GetService("ReplicatedStorage").GunneryAssets.TidelineArms

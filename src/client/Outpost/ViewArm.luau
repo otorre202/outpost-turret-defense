@@ -9,6 +9,7 @@ local SuitKit = require(Shared:WaitForChild("SuitKit"))
 
 local ViewArm = {}
 local player = Players.LocalPlayer
+local STRETCH = 2.8 -- a whole arm's upper half is this much longer: it starts behind your eyes, so you never see where it ends
 local arms = ReplicatedStorage:WaitForChild("GunneryAssets"):WaitForChild("TidelineArms")
 
 -- place(nil) takes it away. The hand's y points back along the arm; the outside of the wrist is at -x (these arms are turned that way).
@@ -25,7 +26,15 @@ function ViewArm.new(name: string, whole: boolean?, side: string?): (place: CFra
 			if p.Name:find(`_{side or "Right"}$`) and (whole or not p.Name:find("UpperArm")) then
 				local copy = p:Clone()
 				copy.Parent = model
-				table.insert(parts, { part = copy, seat = hand * p.CFrame })
+				local seat = hand * p.CFrame
+				if whole and p.Name:find("UpperArm") then
+					local along = seat:VectorToObjectSpace(Vector3.yAxis):Abs()
+					local axis = if along.X > 0.7 then Vector3.xAxis elseif along.Y > 0.7 then Vector3.yAxis else Vector3.zAxis
+					local long = p.Size:Dot(axis)
+					copy.Size += axis * long * (STRETCH - 1)
+					seat += Vector3.yAxis * long * (STRETCH - 1) / 2
+				end
+				table.insert(parts, { part = copy, seat = seat })
 			end
 		end
 	end

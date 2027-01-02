@@ -4,12 +4,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local HudIcons = require(Shared.Config:WaitForChild("HudIcons"))
 local Marker = require(Shared:WaitForChild("Rules"):WaitForChild("Marker"))
 local RunRules = require(Shared.Rules:WaitForChild("RunRules"))
 local Holo = require(script.Parent:WaitForChild("Holo"))
 
-local AMBER, PALE, DARK = Color3.fromRGB(255, 185, 72), Color3.fromRGB(239, 245, 249), Color3.fromRGB(6, 14, 24)
+local AMBER, PALE, DARK = Look.AMBER, Look.IVORY, Look.INK
 local HURRY = 7 -- seconds left: the heart beats faster
 local METRES = 0.28 -- a stud
 

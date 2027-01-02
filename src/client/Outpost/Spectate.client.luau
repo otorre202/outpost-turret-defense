@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local Arsenal = require(Shared.Config:WaitForChild("Arsenal"))
 local ShopRules = require(Shared:WaitForChild("Rules"):WaitForChild("ShopRules"))
 local ArmorRules = require(Shared.Rules:WaitForChild("ArmorRules"))
@@ -29,7 +30,7 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local state = ReplicatedStorage:WaitForChild("GameState")
 local V = Vector3.new
-local CYAN, PALE, RED, GREEN, DARK, GOLD = Color3.fromRGB(70, 225, 255), Color3.fromRGB(239, 245, 249), Color3.fromRGB(255, 72, 56), Color3.fromRGB(120, 230, 165), Color3.fromRGB(6, 14, 24), Color3.fromRGB(255, 190, 72)
+local CYAN, PALE, RED, GREEN, DARK, GOLD = Look.CYAN, Look.IVORY, Look.RED, Look.GREEN, Look.INK, Look.AMBER
 local WIDE, TALL = 45.1, 14.6 -- studs
 local PIXELS = 32 -- to a stud
 local EACH = 14 -- seconds with one of them before it is the next one's turn

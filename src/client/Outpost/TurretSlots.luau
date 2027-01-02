@@ -1,8 +1,8 @@
 --!strict
--- What you can call down, on one card in the visor's upper left: a slot for each turret with its drawing and key. Bright: ready. Filling from
--- below with a number: seconds until you can call it again. Standing: a bar with its health, the pane sinking with
--- its power, the last seconds as a number, and for the SAM its missiles. Very faint:
--- the only one of this run is gone, or it is not yours yet. Aboard the ship: none lit. Placing.client decides what a press does.
+-- What you can call down, on one pane of glass in the visor's upper left: a drawing and a key for each, and a line under it that says the
+-- rest (owner, 2027-01-01: no boxes). Bright with a cyan line: ready. Faint with an amber line that grows: on its way back, with the
+-- seconds in the corner. Cyan: standing, the line is its health, the last seconds count down in the corner, and the SAM shows its missiles.
+-- Very faint: the only one of this run is gone, or it is not yours yet. Aboard the ship none is lit. Placing.client decides what a press does.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local HudIcons = require(Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
 local TurretRules = require(Shared:WaitForChild("Rules"):WaitForChild("TurretRules"))
 local ClassRules = require(Shared.Rules:WaitForChild("ClassRules"))
@@ -28,11 +29,11 @@ local Helmet = require(script.Parent:WaitForChild("Helmet"))
 
 local TurretSlots = {}
 local player = Players.LocalPlayer
-local SIZE, GAP, EDGE = 70, 6, 8 -- EDGE: from the card's line to the slots
+local SIZE, GAP, EDGE = 70, 4, 8 -- EDGE: from the card's line to the slots
 local BETWEEN = 12 -- more room between the turrets and the aircraft
 local NAMES = 8 -- seconds their names stay once you are down there
-local CYAN, AMBER, RED = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60), Color3.fromRGB(255, 90, 70)
-local DARK, PALE, MUTED = Color3.fromRGB(8, 17, 29), Color3.fromRGB(239, 245, 249), Color3.fromRGB(172, 195, 210)
+local CYAN, AMBER, RED = Look.CYAN, Look.AMBER, Look.RED
+local DARK, PALE, MUTED = Look.INK, Look.IVORY, Look.MUTED
 local DISPLAY = Fonts.display()
 local BODY = Fonts.body(Enum.FontWeight.Bold)
 local ORDER = {
@@ -80,7 +81,7 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 	row.Parent = float
 	local card = Instance.new("Frame")
 	card.Name, card.BackgroundTransparency, card.Position, card.ZIndex, card.Parent = "Card", 1, UDim2.fromOffset(-EDGE, -EDGE), -5, row
-	Holo.plate(card)
+	local pane = Holo.plate(card)
 	local scale = Instance.new("UIScale")
 	scale.Parent = row
 	local stowed, landed = false, 0
@@ -94,8 +95,8 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 	local function fit()
 		local screen = (Workspace.CurrentCamera :: Camera).ViewportSize
 		local small = screen.Y < 500 -- a phone: pictures only, under the health
-		scale.Scale = if small then 0.6 else Marker.scale(screen)
-		local x, y = 0, 0
+		scale.Scale = if small then 0.63 else Marker.scale(screen)
+		local x, y, most = 0, 0, 0
 		for _, it in ORDER do -- on a phone the aircraft get a row of their own
 			local button = (row :: any)[it.kind]
 			if it.kind == "Air" then
@@ -108,13 +109,15 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 			button.Word.Visible = not small
 			if button.Visible then
 				x += SIZE + GAP
+				most = math.max(most, x)
 			end
 		end
-		row.Size = UDim2.fromOffset(if small then 4 * (SIZE + GAP) else math.max(SIZE, x - GAP), if small then 2 * SIZE + GAP else SIZE)
-		card.Visible, card.Size = not small and x > 0, row.Size + UDim2.fromOffset(2 * EDGE, 2 * EDGE) -- on a phone the slots alone
+		row.Size = UDim2.fromOffset(math.max(SIZE, most - GAP), if small then 2 * SIZE + GAP else SIZE)
+		card.Visible, card.Size = most > 0, row.Size + UDim2.fromOffset(2 * EDGE, 2 * EDGE)
+		pane.BackgroundTransparency = if small then 0.64 else 0.5
 		-- under the helmet's lit edge; a phone's player may have put them somewhere else, and bigger (TouchLayout)
 		local size, k = Vector2.new(row.Size.X.Offset, row.Size.Y.Offset), scale.Scale
-		local home = if small then Vector2.new(10, 80) else Vector2.new(Helmet.INSET.X * Helmet.scale(screen) + EDGE * k, math.max(66, screen.Y * 0.08) + EDGE * k)
+		local home = if small then Vector2.new(18, 78) else Vector2.new(Helmet.INSET.X * Helmet.scale(screen) + EDGE * k, math.max(66, screen.Y * 0.08) + EDGE * k)
 		row:SetAttribute("HomeScale", k)
 		row:SetAttribute("HomeSize", size * k)
 		row:SetAttribute("HomeAt", home + size * k / 2)
@@ -140,18 +143,10 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 		local button = Instance.new("TextButton")
 		button.Name, button.Text, button.AutoButtonColor, button.BackgroundTransparency = it.kind, "", false, 1
 		button.Size, button.Position, button.Parent = UDim2.fromOffset(SIZE, SIZE), UDim2.new(), row -- fit() puts it in its place
-		local ground, back, charge = Instance.new("Frame"), Instance.new("Frame"), Instance.new("Frame") -- charge: rises as it gets ready
-		for z, f in { ground, back, charge } do
-			local round = Instance.new("UICorner")
-			round.CornerRadius, round.Parent = UDim.new(0, 7), f
-			f.BorderSizePixel, f.BackgroundColor3, f.Size, f.ZIndex, f.Parent = 0, if z == 1 then DARK else CYAN, full, z - 1, button
-		end
-		ground.BackgroundTransparency = 0.45
-		local line = Instance.new("UIStroke")
-		line.Thickness, line.Parent = 1.5, back
-		local rise = Instance.new("UIGradient")
-		rise.Rotation, rise.Parent = 90, charge
-		local word = text(button, "Word", BODY, 12, UDim2.new(0.5, 0, 1, -4), Vector2.new(0.5, 1))
+		local flash, round = Instance.new("Frame"), Instance.new("UICorner") -- a wink when it is ready
+		round.CornerRadius, round.Parent = UDim.new(0, 7), flash
+		flash.BorderSizePixel, flash.BackgroundColor3, flash.BackgroundTransparency, flash.Size, flash.Parent = 0, CYAN, 1, full, button
+		local word = text(button, "Word", BODY, 12, UDim2.new(0.5, 0, 1, -9), Vector2.new(0.5, 1))
 		word.Text = it.word
 		local picture: GuiObject
 		local ink: (color: Color3, clear: number) -> ()
@@ -171,23 +166,23 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 		else
 			local drawing = HudIcons.new(it.kind, button, PALE, 0)
 			picture, drawing.Size = drawing, UDim2.fromScale(0.8, 0.68)
-			HudIcons.light(drawing, it.kind, 0.3)
+			HudIcons.light(drawing, it.kind, 0.15)
 			ink = function(color, clear)
 				drawing.ImageColor3, drawing.ImageTransparency = color, clear
 			end
 		end
 		picture.AnchorPoint, picture.Position, picture.ZIndex = Vector2.one / 2, UDim2.fromScale(0.5, 0.43), 4
-		local number = text(button, "Wait", DISPLAY, 28, UDim2.fromScale(0.5, 0.45), Vector2.one / 2)
-		Holo.glow(number, AMBER, 0.4)
+		local number = text(button, "Wait", DISPLAY, 15, UDim2.new(1, -4, 0, 3), Vector2.new(1, 0))
+		number.TextColor3 = AMBER
 		local hint = text(button, "Key", BODY, 13, UDim2.new(1, -3, 0, 3), Vector2.new(1, 0))
-		hint.TextColor3, hint.BackgroundColor3, hint.BackgroundTransparency = PALE, CYAN, 0.75
+		hint.TextColor3, hint.BackgroundColor3 = PALE, MUTED
 		local cap, room = Instance.new("UICorner"), Instance.new("UIPadding")
 		cap.CornerRadius, cap.Parent = UDim.new(0, 3), hint
 		room.PaddingLeft, room.PaddingRight, room.Parent = UDim.new(0, 4), UDim.new(0, 4), hint
-		local bar, health = Instance.new("Frame"), Instance.new("Frame")
-		bar.Name, bar.BorderSizePixel, bar.BackgroundColor3, bar.BackgroundTransparency, bar.ZIndex = "Health", 0, DARK, 0.3, 5
-		bar.Position, bar.Size, bar.Parent = UDim2.new(0, 7, 1, -6), UDim2.new(1, -14, 0, 3), button
-		health.BorderSizePixel, health.ZIndex, health.Size, health.Parent = 0, 6, full, bar
+		local track, line = Instance.new("Frame"), Instance.new("Frame")
+		track.Name, track.BorderSizePixel, track.BackgroundColor3, track.BackgroundTransparency, track.ZIndex = "Line", 0, PALE, 0.8, 5
+		track.Position, track.Size, track.Parent = UDim2.new(0, 12, 1, -5), UDim2.new(1, -24, 0, 3), button
+		line.BorderSizePixel, line.ZIndex, line.Parent = 0, 6, track
 		local rounds: { Frame } = {}
 		for n = 1, if it.kind == "Sam" then SamRules.TUBES else 0 do
 			local r = Instance.new("Frame")
@@ -234,33 +229,29 @@ function TurretSlots.new(gui: ScreenGui, press: (kind: string) -> ()): (visible:
 			was = left
 			local ready, cooling = left == 0, left ~= nil and left > 0
 			local flare = if ready then math.max(0, 1 - (os.clock() - came) * 1.6) else 0 -- a wink when it is back
-			local color = if ready then CYAN elseif cooling then AMBER elseif standing then CYAN else MUTED
-			line.Color, line.Transparency = color:Lerp(PALE, flare), if ready then 0 elseif gone then 0.85 elseif standing then 0.35 else 0.6
-			ink(if standing then CYAN else PALE, if ready then 0 elseif standing then 0.15 elseif gone then 0.8 elseif stowed then 0.35 else 0.72)
-			back.BackgroundColor3, back.BackgroundTransparency = color, if ready then 0.8 - 0.7 * flare elseif standing then 0.86 else 0.94
+			flash.BackgroundTransparency = 1 - 0.6 * flare
+			ink(if standing then CYAN else PALE, if ready then 0 elseif standing then 0.1 elseif gone then 0.82 elseif stowed then 0.4 else 0.65)
 			word.TextColor3 = if gone then MUTED else PALE
 			local held = it.hold and H.inputMode() == "Gamepad" and not stowed -- shares its button, so that has to stay readable
 			word.Text = if held then "HOLD" elseif it.hold then it.word else word.Text
 			local faded = if stowed or held then 0 else math.clamp(os.clock() - landed - NAMES, 0, 1) -- by then you know them: the drawing and its key are enough
 			word.TextTransparency = math.max(faded, if gone then 0.45 else 0)
 			word.TextStrokeTransparency = math.max(faded, 0.5)
-			hint.TextTransparency, hint.BackgroundTransparency = if ready then 0 else 0.5, if ready then 0.7 else 0.9
 			local power = if standing then standing:GetAttribute("Left") else nil -- seconds; a Guardian has none
 			local last = typeof(power) == "number" and power <= 10
-			charge.Visible, number.Visible = cooling or typeof(power) == "number", cooling or last
-			if charge.Visible then
-				local empty = if left then left / most else 1 - (power :: number) / (standing :: Instance):GetAttribute("Life") :: number
-				local at = math.clamp(empty, 0.002, 0.997)
-				charge.BackgroundColor3, charge.BackgroundTransparency = if cooling or last then AMBER else CYAN, if cooling then 0.55 else 0.75
-				rise.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(at, 1), NumberSequenceKeypoint.new(at + 0.002, 0), NumberSequenceKeypoint.new(1, 0) })
+			number.Visible = cooling or last
+			if number.Visible then
 				number.Text = tostring(math.ceil(left or power :: number))
 			end
-			bar.Visible = standing ~= nil
+			hint.TextTransparency, hint.BackgroundTransparency = if number.Visible then 1 elseif ready then 0.1 else 0.5, if number.Visible then 1 elseif ready then 0.8 else 0.92
+			local share, color = 1, CYAN -- what its line says
 			if standing then
-				local share = math.clamp(((standing:GetAttribute("Health") or 0) :: number) / math.max(1, (standing:GetAttribute("MaxHealth") or 1) :: number), 0, 1)
-				health.Size = UDim2.fromScale(share, 1)
-				health.BackgroundColor3 = if share < 0.35 then RED elseif share < 0.65 then AMBER else CYAN
+				share = math.clamp(((standing:GetAttribute("Health") or 0) :: number) / math.max(1, (standing:GetAttribute("MaxHealth") or 1) :: number), 0, 1)
+				color = if share < 0.35 then RED elseif share < 0.65 then AMBER else CYAN
+			elseif left and cooling then
+				share, color = 1 - left / most, AMBER
 			end
+			track.Visible, line.Size, line.BackgroundColor3 = ready or cooling or standing ~= nil, UDim2.fromScale(share, 1), color
 			for n, r in rounds do
 				local has = if standing then (standing:GetAttribute("Rounds") or SamRules.TUBES) :: number else 0
 				r.Visible, r.BackgroundColor3, r.BackgroundTransparency = standing ~= nil, if n <= has then CYAN else MUTED, if n <= has then 0 else 0.7

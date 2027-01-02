@@ -4,13 +4,14 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local HudIcons = require(Shared.Config:WaitForChild("HudIcons"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 local Holo = require(script.Parent:WaitForChild("Holo"))
 
 export type KeyTag = { frame: TextButton, say: (word: string, line: string, key: Enum.KeyCode, pad: Enum.KeyCode) -> (), fill: (share: number) -> () }
 
-local PALE, MUTED, DARK = Color3.fromRGB(239, 245, 249), Color3.fromRGB(172, 205, 220), Color3.fromRGB(6, 14, 24)
+local PALE, MUTED, DARK = Look.IVORY, Look.MUTED, Look.INK
 local CAP, GAP, SIDE, TALL = 40, 12, 12, 58
 
 return function(parent: Instance, color: Color3): KeyTag

@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local HudIcons = require(Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local Net = require(Shared:WaitForChild("Net"))
 local PadRules = require(Shared:WaitForChild("Rules"):WaitForChild("PadRules"))
 local RunRules = require(Shared:WaitForChild("Rules"):WaitForChild("RunRules"))
@@ -19,7 +20,7 @@ local UiSound = require(script.Parent:WaitForChild("UiSound"))
 local PauseMenu = {}
 local player = Players.LocalPlayer
 local WIDE, EDGE, ROW, GAP = 720, 20, 58, 8 -- two rows side by side
-local OFF, AMBER = Color3.fromRGB(60, 78, 94), Color3.fromRGB(255, 175, 80)
+local OFF, AMBER = Look.OFF, Look.AMBER
 
 -- Builds it. Returns what opens and closes it.
 function PauseMenu.build(sheet: StyleSheet): () -> ()
@@ -44,14 +45,14 @@ function PauseMenu.build(sheet: StyleSheet): () -> ()
 	resume.Position = UDim2.fromOffset(EDGE, 88)
 	local cap = Chunky.text(resume, "Key", "", 16, Chunky.INK)
 	cap.AnchorPoint, cap.Position, cap.Size = Vector2.new(1, 0.5), UDim2.new(1, -14, 0.5, -2), UDim2.fromOffset(30, 30)
-	cap.TextXAlignment, cap.BackgroundColor3, cap.BackgroundTransparency = Enum.TextXAlignment.Center, Color3.fromRGB(214, 146, 40), 0
+	cap.TextXAlignment, cap.BackgroundColor3, cap.BackgroundTransparency = Enum.TextXAlignment.Center, Look.AMBER_DEEP, 0
 	Chunky.round(cap, 8)
 	H.shortcut(resume, { key = Enum.KeyCode.P, gamepad = PadRules.MENU, hint = cap }, close)
 
 	-- ===== the rows =====
 	local top, count, half = 88 + 70 + 14, 0, (WIDE - 2 * EDGE - GAP) / 2
 	local function row(name: string, icon: string, words: string, onPress: () -> ()): Frame
-		local b, face = Chunky.button(panel, name, { size = UDim2.fromOffset(half, ROW), color = Color3.fromRGB(27, 46, 66), onPress = onPress })
+		local b, face = Chunky.button(panel, name, { size = UDim2.fromOffset(half, ROW), color = Look.RAISED, onPress = onPress })
 		b.Position = UDim2.fromOffset(EDGE + count % 2 * (half + GAP), top + count // 2 * (ROW + GAP))
 		count += 1
 		local sign = H.icon(icon, 32, face)

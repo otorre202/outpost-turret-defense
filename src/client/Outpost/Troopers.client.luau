@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local GunRig = require(ReplicatedStorage:WaitForChild("GunRig"))
 local Posing = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Posing"))
 local TrooperRules = require(ReplicatedStorage.Shared:WaitForChild("Rules"):WaitForChild("TrooperRules"))
+local Footfall = require(ReplicatedStorage.Shared.Rules:WaitForChild("Footfall"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local Muzzle = require(script.Parent:WaitForChild("Muzzle"))
 local Legs = require(script.Parent:WaitForChild("Legs"))
@@ -171,13 +172,15 @@ local function comeApart(t: Trooper)
 	end
 end
 
--- What a foot leaves when it comes down: a clunk, and a little dust.
+-- What a foot leaves when it comes down: a clunk, up close what it stands on too, and a little dust.
 local dust = Instance.new("Attachment")
 dust.Name, dust.Parent = "TrooperDust", Workspace.Terrain
 local puff = burst(dust, "rbxasset://textures/particles/smoke_main.dds", {
 	Size = NumberSequence.new(0.35, 1.5), Lifetime = NumberRange.new(0.35, 0.7), Speed = NumberRange.new(1, 3), SpreadAngle = Vector2.new(75, 75), Drag = 3, Rotation = NumberRange.new(0, 360),
 	Color = ColorSequence.new(Color3.fromRGB(150, 128, 108)), LightInfluence = 1, Transparency = NumberSequence.new(0.72, 1),
 })
+local soles = RaycastParams.new()
+soles.FilterType, soles.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { Workspace.Terrain }
 local function step(t: Trooper, eye: Vector3, at: Vector3, hard: number)
 	local away = (at - eye).Magnitude
 	t.step = not t.step
@@ -185,6 +188,13 @@ local function step(t: Trooper, eye: Vector3, at: Vector3, hard: number)
 		return
 	end
 	SoundRecipes.play("TrooperStep", at, t.size ^ 1.5 * (0.55 + 0.45 * hard))
+	if away < CLOSE then
+		local ground = Workspace:Raycast(at + Vector3.yAxis * 2, Vector3.yAxis * -5, soles)
+		local floor = ground and Footfall.surface(ground.Material)
+		if floor then
+			SoundRecipes.play("Toe" .. floor, at, 1.6 * (0.4 + 0.6 * hard))
+		end
+	end
 	if away < CLOSE and hard > 0.3 then
 		dust.WorldPosition = at
 		puff:Emit(3)

@@ -9,11 +9,12 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local HudIcons = require(Shared.Config:WaitForChild("HudIcons"))
 local Marker = require(Shared:WaitForChild("Rules"):WaitForChild("Marker"))
 
 local player = Players.LocalPlayer
-local AMBER = Color3.fromRGB(255, 190, 72)
+local AMBER = Look.AMBER
 local SIGN = { Core = "lightning-bolt", Gunship = "rocket", Armor = "rocket", Boss = "crosshairs" }
 local METRES = 0.28 -- a stud
 local NEAR = 22 -- studs
@@ -25,7 +26,7 @@ local spot = Instance.new("Frame")
 spot.Size, spot.BackgroundTransparency, spot.AnchorPoint, spot.Parent = UDim2.fromOffset(80, 58), 1, Vector2.new(0.5, 1), gui
 local scale = Instance.new("UIScale")
 scale.Parent = spot
-local back = HudIcons.new("haze", spot, Color3.fromRGB(4, 13, 24), 0.35)
+local back = HudIcons.new("haze", spot, Look.INK, 0.35)
 back.AnchorPoint, back.Position, back.Size, back.ZIndex = Vector2.one / 2, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1.5, 1.6), 0
 local sign = HudIcons.new("rocket", spot, AMBER, 0)
 sign.AnchorPoint, sign.Position, sign.Size = Vector2.new(0.5, 0), UDim2.fromScale(0.5, 0), UDim2.fromOffset(34, 34)

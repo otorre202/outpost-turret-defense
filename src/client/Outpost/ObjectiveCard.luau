@@ -1,12 +1,14 @@
 --!strict
--- What to do next, under the mission clock: a picture, a few words, what it pays, and for a timed event the seconds and a bar that runs
--- out. Amber for the timed ones, cyan for the small orders. OutpostUI places it and tells it when to look again.
+-- What to do next, under the mission clock, on one line: a picture, a few words, how far along, and what it pays; a timed event has its
+-- seconds and a bar that runs out. Amber for the timed ones. A small order you have read folds up to its picture and its count.
+-- OutpostUI places it and tells it when to look again.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local HudIcons = require(Shared.Config:WaitForChild("HudIcons"))
 local RunRules = require(Shared:WaitForChild("Rules"):WaitForChild("RunRules"))
 local Holo = require(script.Parent:WaitForChild("Holo"))
@@ -14,7 +16,7 @@ local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local player = Players.LocalPlayer
 local state = ReplicatedStorage:WaitForChild("GameState")
-local GOLD, PALE, MUTED, RED, GREEN = Color3.fromRGB(255, 190, 72), Color3.fromRGB(239, 245, 249), Color3.fromRGB(172, 205, 220), Color3.fromRGB(255, 72, 56), Color3.fromRGB(120, 230, 165)
+local GOLD, PALE, RED = Look.AMBER, Look.IVORY, Look.RED
 local EVENTS: { [string]: { string } } = {
 	Core = { "lightning-bolt", "GET THE PLASMA CORE" }, Gunship = { "rocket", "SHOOT DOWN THE GUNSHIP" },
 	Armor = { "rocket", "DESTROY THE TANK" }, Assault = { "shield-check", "STAY ALIVE" }, Boss = { "crosshairs", "DESTROY THE CRAWLER" },
@@ -24,55 +26,47 @@ local ORDERS: { [string]: { any } } = {
 	Tank = { "rocket", "DESTROY A TANK", RunRules.TANK, 1 }, 
 	MoreTrooper = { "crosshairs", "TAKE OUT 10 MORE", RunRules.TASKS[1].points, 0 }, MoreDropship = { "rocket", "SHOOT DOWN ANOTHER SHIP", RunRules.TASKS[2].points, 0 },
 }
-local WIDE, TALL = 290, 54
+local TALL, READ = 32, 6 -- READ: seconds before an order folds up
 
 type Card = { frame: Frame, refresh: () -> () }
 return function(parent: Instance): Card
 	local holder = Instance.new("Frame")
-	holder.Name, holder.Size, holder.BackgroundTransparency, holder.AnchorPoint, holder.Visible, holder.Parent = "Objective", UDim2.fromOffset(WIDE, TALL), 1, Vector2.new(0.5, 0), false, parent
+	holder.Name, holder.Size, holder.BackgroundTransparency, holder.AnchorPoint, holder.Visible, holder.Parent = "Objective", UDim2.fromOffset(0, TALL), 1, Vector2.new(0.5, 0), false, parent
+	holder.AutomaticSize = Enum.AutomaticSize.X
 	local function build(color: Color3)
-		local card = Instance.new("Frame")
-		card.Size, card.BackgroundTransparency, card.AnchorPoint, card.Position, card.Parent = UDim2.fromScale(1, 1), 1, Vector2.one / 2, UDim2.fromScale(0.5, 0.5), holder
-		Holo.plate(card, false, color)
+		local card, line = Instance.new("Frame"), Instance.new("Frame")
+		card.Size, card.AutomaticSize, card.BackgroundTransparency, card.Parent = UDim2.fromScale(0, 1), Enum.AutomaticSize.X, 1, holder
+		Holo.plate(card, false, if color == GOLD then GOLD else nil).BackgroundTransparency = 0.62
 		local pop = Instance.new("UIScale")
 		pop.Parent = card
-		local sign = HudIcons.new("rocket", card, color, 0)
-		sign.AnchorPoint, sign.Position, sign.Size = Vector2.new(0, 0.5), UDim2.new(0, 10, 0.5, 0), UDim2.fromOffset(36, 36)
-		local function text(font: Font, size: number, tint: Color3, x: number, y: number, right: boolean?): TextLabel
+		line.Name, line.Size, line.AutomaticSize, line.BackgroundTransparency, line.Parent = "Words", UDim2.fromScale(0, 1), Enum.AutomaticSize.X, 1, card
+		local row, pad = Instance.new("UIListLayout"), Instance.new("UIPadding")
+		row.FillDirection, row.VerticalAlignment, row.SortOrder, row.Padding, row.Parent = Enum.FillDirection.Horizontal, Enum.VerticalAlignment.Center, Enum.SortOrder.LayoutOrder, UDim.new(0, 8), line
+		pad.PaddingLeft, pad.PaddingRight, pad.Parent = UDim.new(0, 12), UDim.new(0, 14), line
+		local sign = HudIcons.new("rocket", line, color, 0)
+		sign.Size, sign.LayoutOrder = UDim2.fromOffset(20, 20), 1
+		local function text(font: Font, size: number, tint: Color3, order: number): TextLabel
 			local t = Instance.new("TextLabel")
-			t.FontFace, t.TextSize, t.TextColor3, t.BackgroundTransparency, t.TextStrokeColor3, t.TextStrokeTransparency = font, size, tint, 1, Color3.fromRGB(6, 14, 24), 0.45
-			t.TextXAlignment, t.AnchorPoint = if right then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left, Vector2.new(if right then 1 else 0, 0)
-			t.Position, t.Size, t.Parent = UDim2.new(if right then 1 else 0, x, 0, y), UDim2.fromOffset(200, 20), card
+			t.FontFace, t.TextSize, t.TextColor3, t.BackgroundTransparency, t.TextStrokeColor3, t.TextStrokeTransparency = font, size, tint, 1, Look.INK, 0.6
+			t.AutomaticSize, t.Size, t.LayoutOrder, t.Parent = Enum.AutomaticSize.XY, UDim2.new(), order, line
 			return t
 		end
-		local word = text(Fonts.display(), 15, PALE, 56, 7)
-		local pays = text(Fonts.body(), 17, GOLD, 74, 28)
-		local coin, crystal = Instance.new("Frame"), Instance.new("Frame")
-		for _, f in { coin, crystal } do
-			f.AnchorPoint, f.Size, f.BorderSizePixel, f.Parent = Vector2.one / 2, UDim2.fromOffset(11, 11), 0, card
-		end
-		local round = Instance.new("UICorner")
-		round.CornerRadius, round.Parent = UDim.new(1, 0), coin
-		coin.BackgroundColor3, coin.Position = GOLD, UDim2.fromOffset(63, 38)
-		crystal.BackgroundColor3, crystal.Rotation = Holo.CYAN, 45
-		local gems = text(Fonts.body(), 17, Holo.CYAN, 0, 28)
-		local side = text(Fonts.display(), 17, PALE, -14, 27, true)
+		local word, side, pays, gems = text(Fonts.display(), 14, PALE, 2), text(Fonts.display(), 15, color, 3), text(Fonts.body(), 16, GOLD, 4), text(Fonts.body(), 16, Look.CYAN, 5)
 		local bar = Instance.new("Frame")
-		bar.BorderSizePixel, bar.BackgroundColor3, bar.AnchorPoint, bar.Position, bar.Parent = 0, color, Vector2.new(0, 1), UDim2.new(0, 14, 1, -2), card
+		bar.BorderSizePixel, bar.BackgroundColor3, bar.AnchorPoint, bar.Position, bar.Parent = 0, color, Vector2.new(0, 1), UDim2.new(0, 12, 1, 0), card
 		return {
-			card = card, pop = pop,
+			card = card, pop = pop, word = word, pays = pays,
 			show = function(icon: string, words: string, points: number, xenite: number, note: string, noteColor: Color3, share: number)
 				HudIcons.show(sign, icon)
 				word.Text, pays.Text, side.Text, side.TextColor3 = words, "+" .. points, note, noteColor
-				crystal.Visible, gems.Visible, gems.Text = xenite > 0, xenite > 0, "+" .. xenite
-				local x = 74 + 9 * #pays.Text + 16
-				crystal.Position, gems.Position = UDim2.fromOffset(x, 38), UDim2.fromOffset(x + 11, 28)
-				bar.Size = UDim2.new(share, -28 * share, 0, 3)
+				side.Visible, gems.Visible, gems.Text = note ~= "", xenite > 0, `+{xenite} XENITE`
+				bar.Size = UDim2.new(share, -24 * share, 0, 2)
 			end,
 		}
 	end
-	local hot, cool = build(GOLD), build(Holo.CYAN)
+	local hot, cool = build(GOLD), build(PALE)
 	local was: string? = nil -- the event or order it shows
+	local since = 0
 
 	local function refresh()
 		local kind = player:GetAttribute("Intercept") :: string?
@@ -90,7 +84,7 @@ return function(parent: Instance): Card
 			local it = if order then ORDERS[order] else nil
 			if order and it then
 				id = order
-				cool.show(it[1], it[2], it[3], it[4], if order == "Trooper" then `{player:GetAttribute("FieldCount") or 0}/3` elseif order == "MoreTrooper" then `{player:GetAttribute("FieldCount") or 0}/{RunRules.TASKS[1].need}` else "", MUTED, 0)
+				cool.show(it[1], it[2], it[3], it[4], if order == "Trooper" then `{player:GetAttribute("FieldCount") or 0}/3` elseif order == "MoreTrooper" then `{player:GetAttribute("FieldCount") or 0}/{RunRules.TASKS[1].need}` else "", PALE, 0)
 			end
 		end
 		holder.Visible = id ~= nil
@@ -98,6 +92,16 @@ return function(parent: Instance): Card
 		hot.card.Visible, cool.card.Visible = big, not big
 		if id ~= was then
 			was = id
+			local now = os.clock()
+			since = now
+			cool.word.Visible, cool.pays.Visible = true, true
+			if id and ORDERS[id] and id:find("Trooper") then -- the ones with a count
+				task.delay(READ, function()
+					if since == now then
+						cool.word.Visible, cool.pays.Visible = false, false
+					end
+				end)
+			end
 			if id then
 				local it = if big then hot else cool
 				it.pop.Scale = if big then 1.35 else 1.12

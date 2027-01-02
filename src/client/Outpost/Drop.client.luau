@@ -892,12 +892,12 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			local board = DropActor.BOARD
 			for i = 1, 4 do
 				timeline.at(board.start + i / 3.6, function()
-					sfx(if i % 2 == 0 then "DeckR" else "DeckL", nil, 0.9)
+					sfx("StepDeck", nil, 0.5)
 					if i % 2 == 1 then sfx("Webbing", nil, 0.65) end
 				end)
 			end
 			timeline.at(board.plant, function()
-				sfx("DeckL", nil, 1.25)
+				sfx("StepDeck", nil, 0.7)
 				sfx("Pack")
 			end)
 			timeline.at(board.sat, function()
@@ -1019,7 +1019,7 @@ local function play(kind: string, spot: CFrame, startTime: number, own: boolean)
 			sfx("Brace")
 		end)
 		timeline.at(T.jump, function()
-			sfx("DeckL", nil, 1.35)
+			sfx("StepDeck", nil, 0.75)
 			sfx("Webbing")
 		end)
 		timeline.at(T.rise, function()

@@ -148,6 +148,13 @@ return function(): string
 			to:Destroy()
 		end
 	end
+	for _, end_ in { CFrame.identity, AFT } do
+		for _, l in D.LEDGES do
+			local p = Instance.new("Part")
+			p.Name, p.Size, p.CFrame, p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = l[1], l[2], O * end_ * l[3], true, false, false, false
+			p.Material, p.MaterialVariant, p.Color, p.Parent = D.LOOK.Dark[1], D.LOOK.Dark[2], D.LOOK.Dark[3], shell.Berths
+		end
+	end
 	local moving = group(ship, "Moving")
 	local bridges = { ["Bridge_0_-1"] = "Bridge1", ["Bridge_0_1"] = "Bridge2", ["Bridge_1_-1"] = "Bridge3", ["Bridge_1_1"] = "Bridge4" }
 	for _, m in D.MOVING do

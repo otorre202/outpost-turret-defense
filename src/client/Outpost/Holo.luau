@@ -6,13 +6,14 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local HudIcons = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("HudIcons"))
+local Look = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Look"))
 
 local Holo = {}
-Holo.CYAN, Holo.HEAT, Holo.LINE = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60), Color3.fromRGB(104, 200, 255) -- LINE: the visor's rim
-local PALE, DARK = Color3.fromRGB(235, 250, 255), Color3.fromRGB(5, 13, 23)
+Holo.CYAN, Holo.HEAT, Holo.LINE = Look.CYAN, Look.AMBER, Look.LINE -- LINE: the visor's rim
+local PALE, DARK = Look.IVORY, Look.INK
 
 local key = NumberSequenceKeypoint.new
-local GLINT = NumberSequence.new({ key(0, 0.55), key(0.4, 0.5), key(0.5, 0), key(0.6, 0.5), key(1, 0.55) })
+local GLINT = NumberSequence.new({ key(0, 0.74), key(0.42, 0.7), key(0.5, 0.25), key(0.58, 0.7), key(1, 0.74) })
 
 type Live = { on: GuiObject, glint: UIGradient, off: number }
 local plates: { Live } = {}
@@ -26,25 +27,25 @@ end
 
 -- The glass behind what `parent` holds: the visor's own dark lip and lit line (Helmet), as a card, so all of the HUD is one thing.
 -- right: for the right half of the screen, its light comes from the other corner.
-function Holo.plate(parent: GuiObject, right: boolean?, color: Color3?)
+function Holo.plate(parent: GuiObject, right: boolean?, color: Color3?): Frame
 	local tint = color or Holo.LINE
 	local glass, round = Instance.new("Frame"), Instance.new("UICorner")
-	glass.Name, glass.BorderSizePixel, glass.BackgroundColor3, glass.BackgroundTransparency, glass.Size, glass.ZIndex = "Glass", 0, Color3.new(1, 1, 1), 0.2, UDim2.fromScale(1, 1), -3
+	glass.Name, glass.BorderSizePixel, glass.BackgroundColor3, glass.BackgroundTransparency, glass.Size, glass.ZIndex = "Glass", 0, Color3.new(1, 1, 1), 0.48, UDim2.fromScale(1, 1), -3
 	round.CornerRadius, round.Parent = UDim.new(0, 10), glass
 	local depth = Instance.new("UIGradient") -- a little of its light in the glass, from the line above
-	depth.Rotation, depth.Color, depth.Parent = 90, ColorSequence.new(DARK:Lerp(tint, 0.2), DARK), glass
-	local line, glow, glint = Instance.new("UIStroke"), Instance.new("UIShadow"), Instance.new("UIGradient")
-	line.Thickness, line.Color, line.Parent = 1.6, tint, glass
+	depth.Rotation, depth.Color, depth.Parent = 90, ColorSequence.new(DARK:Lerp(tint, 0.1), DARK), glass
+	local line, glint = Instance.new("UIStroke"), Instance.new("UIGradient")
+	line.Thickness, line.Color, line.Parent = 1, tint, glass
 	glint.Rotation, glint.Transparency, glint.Parent = if right then 155 else 25, GLINT, line
-	glow.Color, glow.Transparency, glow.BlurRadius, glow.Offset, glow.Parent = tint, 0.72, UDim.new(0, 9), UDim2.new(), glass
 	glass.Parent = parent
 	table.insert(plates, { on = parent, glint = glint, off = #plates * 0.9 })
+	return glass
 end
 
 -- The light round words and numbers.
 function Holo.glow(text: TextLabel, color: Color3?, clear: number?): UIShadow
 	local s = Instance.new("UIShadow")
-	s.Mode, s.Color, s.Transparency = Enum.ApplyShadowMode.Text, color or Holo.CYAN, clear or 0.45
+	s.Mode, s.Color, s.Transparency = Enum.ApplyShadowMode.Text, color or Look.INK, clear or 0.35
 	s.BlurRadius, s.Offset, s.Parent = UDim.new(0, 9), UDim2.new(), text
 	return s
 end

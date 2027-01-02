@@ -6,6 +6,7 @@ local UserInputService = game:GetService("UserInputService")
 local player = game:GetService("Players").LocalPlayer
 local PadRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("PadRules"))
 local Fonts = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("Look"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 
 local EARLY = 0.7 -- seconds in which a space bar was still meant as a jump
@@ -24,12 +25,12 @@ return function(skip: () -> ()): ScreenGui
 	look()
 	local switched = UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(look)
 	local born = os.clock()
-	b.TextColor3, b.BackgroundColor3, b.BackgroundTransparency, b.AutoButtonColor = Color3.new(1, 1, 1), Color3.fromRGB(15, 20, 28), 0.2, true
+	b.TextColor3, b.BackgroundColor3, b.BackgroundTransparency, b.AutoButtonColor = Color3.new(1, 1, 1), Look.PANEL, 0.2, true
 	b.AnchorPoint, b.Position, b.Size = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -12), UDim2.fromOffset(132, 48) -- >= 44 px tap target
 	b.AutomaticSize = Enum.AutomaticSize.X
 	local corner, stroke, padding = Instance.new("UICorner"), Instance.new("UIStroke"), Instance.new("UIPadding")
 	corner.CornerRadius, corner.Parent = UDim.new(0, 8), b
-	stroke.Color, stroke.Thickness, stroke.ApplyStrokeMode, stroke.Parent = Color3.fromRGB(70, 225, 255), 1.5, Enum.ApplyStrokeMode.Border, b
+	stroke.Color, stroke.Thickness, stroke.ApplyStrokeMode, stroke.Parent = Look.CYAN, 1.5, Enum.ApplyStrokeMode.Border, b
 	padding.PaddingLeft, padding.PaddingRight, padding.Parent = UDim.new(0, 18), UDim.new(0, 18), b
 	b.Activated:Connect(skip)
 	b.Parent = gui

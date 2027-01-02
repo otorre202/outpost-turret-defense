@@ -22,7 +22,6 @@ local RS = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local GuiService = game:GetService("GuiService")
 
-local TweenService = game:GetService("TweenService")
 local player = Players.LocalPlayer
 local GunRig = require(RS:WaitForChild("GunRig"))
 local GunReload = require(RS:WaitForChild("GunReload"))
@@ -31,7 +30,6 @@ local KitView = require(RS.Shared:WaitForChild("KitView"))
 local ArmorRules, SuitKit = require(RS.Shared.Rules:WaitForChild("ArmorRules")), require(RS.Shared:WaitForChild("SuitKit"))
 local MoveInput = require(script.Parent:WaitForChild("Outpost"):WaitForChild("MoveInput"))
 local Net = require(RS.Shared:WaitForChild("Net"))
-local Fonts = require(RS.Shared:WaitForChild("Config"):WaitForChild("Fonts"))
 local Arsenal = require(RS.Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local SpreadRules = require(RS.Shared:WaitForChild("Rules"):WaitForChild("SpreadRules"))
 local GunRules = require(RS.Shared.Rules:WaitForChild("GunRules"))
@@ -45,7 +43,9 @@ local GunSound = require(script.Parent.Outpost:WaitForChild("GunSound"))
 local Muzzle = require(script.Parent:WaitForChild("Outpost"):WaitForChild("Muzzle"))
 local Blade = require(script.Parent.Outpost:WaitForChild("Blade"))
 local AmmoPanel = require(script.Parent:WaitForChild("Outpost"):WaitForChild("AmmoPanel"))
-local UIHelpers = require(RS:WaitForChild("UIHelpers"))
+local ThumbButton = require(script.Parent.Outpost:WaitForChild("ThumbButton"))
+local HudIcons = require(RS.Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
+local Look = require(RS.Shared.Config:WaitForChild("Look"))
 local Remotes = RS:WaitForChild("Remotes")
 local FireGun = Remotes:WaitForChild("FireGun") :: RemoteEvent
 local ReloadGun = Remotes:WaitForChild("ReloadGun") :: RemoteEvent
@@ -123,7 +123,7 @@ lensRound.CornerRadius, lensRound.Parent = UDim.new(1, 0), lens
 lens.BackgroundColor3 = Color3.fromRGB(190, 250, 255)
 lensRing.Color, lensRing.Thickness, lensRing.Transparency, lensRing.Parent = Color3.fromRGB(0, 120, 160), 1, 1, lens
 lensGlow.Color, lensGlow.Transparency, lensGlow.BlurRadius, lensGlow.Offset, lensGlow.Spread, lensGlow.Parent = Color3.fromRGB(70, 225, 255), 1, UDim.new(0, 8), UDim2.new(), UDim2.fromOffset(3, 3), lens
-local CLEAR, STOPPED = Color3.new(1, 1, 1), Color3.fromRGB(255, 175, 80)
+local CLEAR, STOPPED = Color3.new(1, 1, 1), Look.AMBER
 -- body: over the shoulder there are no sights to look through. blocked: something is in the way of the gun.
 local function openCrosshair(cone: number, camera: Camera, body: boolean, blocked: boolean)
 	local color = if blocked then STOPPED else CLEAR
@@ -143,7 +143,6 @@ local function openCrosshair(cone: number, camera: Camera, body: boolean, blocke
 	hairs[Vector2.zero].BackgroundTransparency = lit
 end
 
-local FRIENDLY, HEAT, DARK = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60), Color3.fromRGB(8, 17, 29)
 local float = Instance.new("Frame") -- drifts behind your head like the rest of the HUD (Outpost/Visor)
 float.Name, float.Size, float.BackgroundTransparency, float.Parent = "Float", UDim2.fromScale(1, 1), 1, gunGui
 local panel = AmmoPanel.new(float)
@@ -195,6 +194,7 @@ local function ammo(): number return (player:GetAttribute("CurrentAmmo") :: numb
 local function maxAmmo(): number return (player:GetAttribute("MaxAmmo") :: number?) or 0 end
 local function reloading(): boolean return player:GetAttribute("Reloading") == true end
 
+local thumbAmmo: ThumbButton.Ammo? = nil
 local filling = false
 local updateAmmoLabel: () -> ()
 function updateAmmoLabel()
@@ -203,15 +203,19 @@ function updateAmmoLabel()
 		if spare then -- all the rockets you have; the pack is making the next one
 			local all = ammo() + spare
 			panel.count(all, GunRules.of(player, gunId, "Carry"), all == 0, "NEXT ONE SOON")
+			if thumbAmmo then thumbAmmo.count(all, GunRules.of(player, gunId, "Carry"), all == 0) end
 		else
 			panel.count(ammo(), maxAmmo(), ammo() <= maxAmmo() * 0.2)
+			if thumbAmmo then thumbAmmo.count(ammo(), maxAmmo(), ammo() <= maxAmmo() * 0.2) end
 		end
 	elseif not filling then
 		filling = true
 		task.spawn(function()
 			local from, long = os.clock(), GunRules.of(player, gunId, "Reload")
 			while reloading() do
-				panel.loading(math.min(1, (os.clock() - from) / long))
+				local share = math.min(1, (os.clock() - from) / long)
+				panel.loading(share)
+				if thumbAmmo then thumbAmmo.loading(share) end
 				task.wait()
 			end
 			filling = false
@@ -250,22 +254,7 @@ local function takeNext()
 end
 
 if UserInputService.TouchEnabled then
-	local function thumbButton(name: string, icon: string, color: Color3): TextButton
-		local b = Instance.new("TextButton")
-		b.Name, b.Text, b.AutoButtonColor, b.BackgroundColor3, b.BackgroundTransparency = name, "", true, DARK, 0.35
-		local round = Instance.new("UICorner")
-		round.CornerRadius, round.Parent = UDim.new(1, 0), b
-		local rim = Instance.new("UIStroke")
-		rim.Color, rim.Thickness, rim.Transparency, rim.ApplyStrokeMode, rim.Parent = color, 2, 0.15, Enum.ApplyStrokeMode.Border, b
-		local glyph = UIHelpers.icon(icon, 34, b)
-		glyph.ImageColor3, glyph.AnchorPoint, glyph.Position = color, Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
-		b.Parent = gunGui
-		return b
-	end
-	local function glyphOf(b: TextButton): ImageLabel
-		return b:FindFirstChildWhichIsA("ImageLabel") :: ImageLabel
-	end
-	local fb = thumbButton("FireButton", "crosshairs", HEAT)
+	local fb = ThumbButton.new("FireButton", "crosshairs", gunGui, true)
 	local ThumbTurn = require(script.Parent.Outpost:WaitForChild("ThumbTurn"))
 	local finger: InputObject? = nil -- the one on the trigger; it aims too
 	fb.InputBegan:Connect(function(input)
@@ -275,44 +264,46 @@ if UserInputService.TouchEnabled then
 		if finger == input then finger, firing = nil, false end
 	end)
 	fireButton = fb
-	local rb = thumbButton("ReloadButton", "arrow-rotate-right", FRIENDLY)
-	rb.Size = UDim2.fromOffset(56, 56)
+	local rb = ThumbButton.new("ReloadButton", "arrow-rotate-right", gunGui) -- and the count: the plate is for a bigger screen
+	thumbAmmo = ThumbButton.ammo(rb)
+	updateAmmoLabel()
 	rb.Activated:Connect(doReload)
 	reloadButton = rb
-	local lb = thumbButton("LowButton", "person-crouching", FRIENDLY) -- a dash while you move, a crouch while you don't: it says which
-	local word = Instance.new("TextLabel")
-	word.Name, word.BackgroundTransparency, word.FontFace, word.TextColor3 = "Word", 1, Fonts.display(), FRIENDLY
-	word.AnchorPoint, word.Position, word.Size, word.TextScaled, word.Parent = Vector2.new(0.5, 1), UDim2.fromScale(0.5, 0.9), UDim2.fromScale(0.8, 0.22), true, lb
-	local function say() word.Text = if player:GetAttribute("Dashes") then "DASH" else "CROUCH" end
+	local lb = ThumbButton.new("LowButton", "person-crouching", gunGui) -- a dash while you move, a crouch while you don't: its picture says which
+	local function say() HudIcons.show(lb:FindFirstChildOfClass("ImageLabel") :: ImageLabel, if player:GetAttribute("Dashes") then "chevron-large-right" else "person-crouching") end
 	player:GetAttributeChangedSignal("Dashes"):Connect(say)
-	say()
-	player:GetAttributeChangedSignal("Pace"):Connect(function() -- dim until you can dash again
+	player:GetAttributeChangedSignal("Pace"):Connect(function() -- lit while you crouch, dim until you can dash again
+		lb:SetAttribute("On", player:GetAttribute("Pace") == "crouch")
+		ThumbButton.paint(lb)
 		if player:GetAttribute("Pace") == "dash" then
-			glyphOf(lb).ImageTransparency = 0.75
-			TweenService:Create(glyphOf(lb), TweenInfo.new(MoveRules.DASH_REST, Enum.EasingStyle.Linear), { ImageTransparency = 0 }):Play()
+			ThumbButton.paint(lb, nil, true)
+			task.delay(MoveRules.DASH_REST, ThumbButton.paint, lb, nil, false)
 		end
 	end)
-	lb.Size = UDim2.fromOffset(56, 56)
 	lb.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch then player:SetAttribute("LowAsked", os.clock()) end
 	end)
 	lowButton = lb
-	local ab = thumbButton("AimButton", "eye", FRIENDLY) -- a tap puts it to your eye, another takes it down
+	local ab = ThumbButton.new("AimButton", "eye", gunGui) -- a tap puts it to your eye, another takes it down
 	ab.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch then sighting = not sighting end
 	end)
+	player:GetAttributeChangedSignal("Aiming"):Connect(function()
+		ab:SetAttribute("On", player:GetAttribute("Aiming") == true)
+		ThumbButton.paint(ab)
+	end)
 	aimButton = ab
-	local sb = thumbButton("SwapButton", "two-arrows-left-right", FRIENDLY)
+	local sb = ThumbButton.new("SwapButton", "two-arrows-left-right", gunGui)
 	sb.Activated:Connect(takeNext)
 	swapButton = sb
-	for _, it in { { "PlasmaButton", "Plasma", FRIENDLY }, { "EmpButton", "Emp", Color3.fromRGB(165, 135, 255) }, { "KnifeButton", "Knife", HEAT } } :: { any } do -- Outpost/Grenades and Outpost/Takedown listen to them
-		local b = thumbButton(it[1], it[2], it[3])
-		b.Size, b.Visible = UDim2.fromOffset(56, 56), false
-		if it[1] ~= "KnifeButton" then
+	for _, name in { "Plasma", "Emp", "Knife" } do -- Outpost/Grenades and Outpost/Takedown listen to them
+		local b = ThumbButton.new(name .. "Button", name, gunGui, name == "Knife")
+		b.Visible = false
+		if name ~= "Knife" then
 			table.insert(throwButtons, b)
 		end
 	end
-	-- TouchLayout.client puts them, and the ammo plate, in their places
+	-- TouchLayout.client puts them in their places
 end
 
 local function applyInputMode()
@@ -323,7 +314,7 @@ local function applyInputMode()
 	unlockButton.Visible = not aiming and (player:GetAttribute("Aboard") == false or player:GetAttribute("Dropping") == true)
 	crosshair.Visible = aiming
 	panel.frame.Visible = not player:GetAttribute("Dropping") and not player:GetAttribute("Placing") and not player:GetAttribute("Mortar")
-		and not (UserInputService.TouchEnabled and player:GetAttribute("Aboard") == true) -- your points have that corner of a phone on the ship
+		and not UserInputService.TouchEnabled -- there the reload button counts
 	if fireButton then fireButton.Visible = armed end
 	if reloadButton then reloadButton.Visible = armed and not gun.melee end
 	if lowButton then lowButton.Visible = armed and up end

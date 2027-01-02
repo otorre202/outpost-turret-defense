@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Rules = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules")
 local Fonts = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Look"))
 local RunRules = require(Rules:WaitForChild("RunRules"))
 local Marker = require(Rules:WaitForChild("Marker"))
 local Crew = require(Rules:WaitForChild("Crew"))
@@ -19,7 +20,7 @@ local reviveSign = require(script.Parent:WaitForChild("ReviveSign"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local player = Players.LocalPlayer
-local AMBER, CYAN, BLOOD = Color3.fromRGB(255, 185, 72), Color3.fromRGB(70, 225, 255), Color3.fromRGB(150, 14, 10)
+local AMBER, CYAN, BLOOD = Look.AMBER, Look.CYAN, Color3.fromRGB(150, 14, 10)
 local DISPLAY = Fonts.display()
 local BODY = Fonts.body()
 
@@ -48,11 +49,11 @@ local box = Instance.new("Frame")
 box.BackgroundTransparency, box.AnchorPoint, box.Position, box.Size, box.Visible, box.Parent = 1, Vector2.new(0.5, 0), UDim2.fromScale(0.5, 0.6), UDim2.fromOffset(400, 120), false, gui
 local scale = Instance.new("UIScale")
 scale.Parent = box
-local title, clock, line = label(DISPLAY, 26, Color3.fromRGB(239, 245, 249), box), label(DISPLAY, 44, AMBER, box), label(BODY, 17, Color3.fromRGB(200, 215, 226), box)
+local title, clock, line = label(DISPLAY, 26, Look.IVORY, box), label(DISPLAY, 44, AMBER, box), label(BODY, 17, Look.MUTED, box)
 title.Text = "YOU'RE DOWN"
 title.Position, clock.Position, line.Position = UDim2.new(0.5, 0, 0, 0), UDim2.new(0.5, 0, 0, 28), UDim2.new(0.5, 0, 0, 80)
 local track, fill = Instance.new("Frame"), Instance.new("Frame")
-track.AnchorPoint, track.Position, track.Size, track.BackgroundColor3, track.BackgroundTransparency, track.BorderSizePixel, track.Parent = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 108), UDim2.fromOffset(240, 5), Color3.fromRGB(60, 78, 94), 0.4, 0, box
+track.AnchorPoint, track.Position, track.Size, track.BackgroundColor3, track.BackgroundTransparency, track.BorderSizePixel, track.Parent = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 108), UDim2.fromOffset(240, 5), Look.OFF, 0.4, 0, box
 fill.Size, fill.BackgroundColor3, fill.BorderSizePixel, fill.Parent = UDim2.fromScale(0, 1), CYAN, 0, track
 
 local grade = Instance.new("ColorCorrectionEffect")

@@ -4,6 +4,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local player = Players.LocalPlayer
 local Fonts = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Look"))
 local HudIcons = require(ReplicatedStorage.Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers"))
 local state = ReplicatedStorage:WaitForChild("GameState")
@@ -28,14 +29,14 @@ end
 -- The Tideline look: light on the visor (Outpost/Holo) in the fight, plates of dark glass for the menus.
 -- Cyan is ours, amber is something to press or watch out for, red is only damage and the enemy.
 local C = {
-    Surface = Color3.fromRGB(15, 27, 43), SurfaceRaised = Color3.fromRGB(27, 43, 61),
-    SurfaceSunken = Color3.fromRGB(8, 17, 29), Text = Color3.fromRGB(239, 245, 249),
-    TextMuted = Color3.fromRGB(172, 195, 210), Accent = Color3.fromRGB(255, 185, 72),
-    AccentStrong = Color3.fromRGB(224, 144, 45), OnAccent = Color3.fromRGB(30, 21, 12),
-    Secondary = Color3.fromRGB(43, 61, 80), Positive = Color3.fromRGB(154, 222, 191),
-    Danger = Color3.fromRGB(255, 103, 91), Highlight = Color3.fromRGB(255, 211, 105),
-    Friendly = Color3.fromRGB(70, 225, 255), Heat = Color3.fromRGB(255, 160, 60), Off = Color3.fromRGB(60, 78, 94),
-    Edge = Color3.fromRGB(102, 146, 174), Shadow = Color3.fromRGB(4, 10, 18),
+    Surface = Look.PANEL, SurfaceRaised = Look.RAISED,
+    SurfaceSunken = Look.INK, Text = Look.IVORY,
+    TextMuted = Look.MUTED, Accent = Look.AMBER,
+    AccentStrong = Look.AMBER_DEEP, OnAccent = Color3.fromRGB(30, 21, 12),
+    Secondary = Look.KEY, Positive = Look.GREEN,
+    Danger = Look.RED, Highlight = Look.AMBER,
+    Friendly = Look.CYAN, Heat = Look.AMBER, Off = Look.OFF,
+    Edge = Look.EDGE, Shadow = Look.DEEP,
 }
 C.FontDisplay = Fonts.display()
 C.FontBody = Fonts.body(Enum.FontWeight.Medium)
@@ -103,10 +104,10 @@ buttonStyle(".Button", "$Secondary", "$Text")
 buttonStyle(".QuietButton", "$Secondary", "$Text")
 -- buttons that share the view with the fight
 local glass = buttonStyle(".GlassButton", "$SurfaceSunken", "$Text")
-H.rule(glass, "::UIStroke", {Color = Holo.LINE, Transparency = 0.35, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, 3)
+H.rule(glass, "::UIStroke", {Color = Holo.LINE, Transparency = 0.6, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, 3)
 H.rule(glass, "::UICorner", {CornerRadius = UDim.new(0, 10)}, 3)
 H.rule(glass, "::UIShadow", {Transparency = 1}, 3)
-H.rule(sheet, ".GlassButton", {BackgroundTransparency = 0.25}, 3)
+H.rule(sheet, ".GlassButton", {BackgroundTransparency = 0.5}, 3)
 H.rule(sheet, ".GlassButton:Hover", {BackgroundColor3 = "$Secondary", BackgroundTransparency = 0.3}, 4)
 local primary = buttonStyle(".PrimaryButton", "$Accent", "$OnAccent")
 H.rule(primary, "> .Hint", {TextColor3 = "$OnAccent", BackgroundColor3 = "$AccentStrong", BackgroundTransparency = 0}, 3)
@@ -189,7 +190,7 @@ section("Battle HUD", function()
     local function shoulder() tray.Visible = player:GetAttribute("Shoulder") ~= nil end
     player:GetAttributeChangedSignal("Shoulder"):Connect(shoulder)
     shoulder()
-    local ice, mint = Color3.fromRGB(96,215,255), Color3.fromRGB(129,242,184)
+    local ice, mint = Look.CYAN, Look.IVORY
     local ROW, MIDDLE = 27, Helmet.BROW.X/2 -- units: how low they stand, and the middle of the tray
     local function gauge(id, icon, side, tint) -- side: -1 left, 1 right
         local sign = HudIcons.new(icon, mission, tint, 0)
@@ -197,14 +198,14 @@ section("Battle HUD", function()
         sign.Position, sign.Size = UDim2.fromOffset(MIDDLE+side*176,ROW), UDim2.fromOffset(24,24)
         local number = H.label(mission,id.."Value","–",{tag="Number"})
         number.TextSize, number.AnchorPoint, number.Position = 24, Vector2.new(0.5,0.5), UDim2.fromOffset(MIDDLE+side*28,ROW)
-        local halo = Holo.glow(number, tint)
+        Holo.glow(number)
         local track = H.new("Frame", id.."Track", mission, "Layout", {AnchorPoint = Vector2.new(0.5,0.5), Position = UDim2.fromOffset(MIDDLE+side*107,ROW), Size = UDim2.fromOffset(104,13)})
         local bar = Holo.bar(track, 8, 104, 13, side < 0) -- both empty towards the numbers
         return function(value, maximum)
             local fraction = math.clamp(value/math.max(1, maximum),0,1)
-            local color = if id=="Health" and fraction<=0.35 then C.Danger elseif id=="Armor" and value<=0 then C.Heat else tint
+            local color = if id=="Health" and fraction<=0.35 then C.Danger elseif id=="Armor" and value<=0 then C.Off:Lerp(C.TextMuted,0.5) else tint -- none: it steps back
             bar(fraction, color)
-            number.Text, number.TextColor3, sign.ImageColor3, halo.Color = tostring(math.min(999, math.ceil(value))), color, color, color
+            number.Text, number.TextColor3, sign.ImageColor3 = tostring(math.min(999, math.ceil(value))), color, color
         end
     end
     local armor = gauge("Armor","shield-check",-1,ice)
@@ -221,7 +222,7 @@ section("Battle HUD", function()
     threatValue.TextSize, phaseLabel.TextSize = 15,15
     threatValue.TextColor3, phaseLabel.TextColor3 = C.Highlight, C.Text
     Holo.glow(time, nil, 0.5)
-    local danger = Holo.glow(threatValue, C.Heat, 0.5)
+    local danger = Holo.glow(threatValue, C.Heat, 0.7)
     local threatBar = H.new("Frame", "ThreatBar", mission, "Layout", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 82), Size = UDim2.fromOffset(200, 5)})
     local threat = Holo.bar(threatBar, 10, 200, 5)
     -- what to do next, and what it pays; on a phone the clock's line also says what you would take home
@@ -333,7 +334,7 @@ section("Battle HUD", function()
 
         local alone = up and now == "Ship" -- nobody is down there
         mission.Visible, me.Visible = not dropping, up
-        threatValue.Visible, time.Visible, threatBar.Visible = not alone, not alone, not alone
+        threatValue.Visible, time.Visible, threatBar.Visible = not alone, not alone and not touch, not alone and not touch -- a phone: the threat and your ride home
         local reached = num("Threat", 1)
         threatValue.Text = "THREAT " .. reached
         danger.Color = C.Heat:Lerp(C.Danger, reached / 10)
@@ -353,7 +354,7 @@ section("Battle HUD", function()
         actionButton.AnchorPoint, actionButton.Position = Vector2.new(0.5, 0), UDim2.new(0.5, if touch then -30 else 0, 0, under + (if objective.frame.Visible then objective.frame.AbsoluteSize.Y + 6 else 0))
         upgradeButton.Visible, classButton.Visible = up and not dropping, up and not dropping -- aboard the ship
         pauseButton.Visible = not dropping
-        pauseWord.Text = "Menu"
+        pauseWord.Text, pauseWord.Visible = "Menu", not touch
         HudIcons.show(pauseButton.Icon, if up then "person" else "pause-large")
     end
     updateHud()
@@ -516,7 +517,7 @@ section("Comms", function()
             plate.Size = UDim2.fromOffset(204, 0)
             label:FindFirstChildOfClass("UISizeConstraint").MaxSize = Vector2.new(178, math.huge)
             label.TextSize = 15
-            plate.AnchorPoint, plate.Position = Vector2.new(0.5, 1), UDim2.new(0.5, -44, 1, if aboard() then -24 else -106)
+            plate.AnchorPoint, plate.Position = Vector2.new(0.5, 1), UDim2.new(0.5, -44, 1, -24)
         else
             label.TextSize = defaultSize
             plate.Size = UDim2.fromOffset(330, 0)

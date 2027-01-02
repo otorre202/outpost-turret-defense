@@ -5,12 +5,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Fonts = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Look"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 
 local Chunky = {}
 local RGB = Color3.fromRGB
-Chunky.PLATE, Chunky.KEY, Chunky.DEEP = RGB(13, 24, 38), RGB(36, 58, 80), RGB(7, 15, 25)
-Chunky.CYAN, Chunky.GOLD, Chunky.PALE, Chunky.MUTED, Chunky.INK = RGB(70, 225, 255), RGB(255, 190, 72), RGB(239, 245, 249), RGB(172, 195, 210), RGB(30, 21, 12)
+Chunky.PLATE, Chunky.KEY, Chunky.DEEP = Look.PANEL, Look.KEY, Look.DEEP
+Chunky.CYAN, Chunky.GOLD, Chunky.PALE, Chunky.MUTED, Chunky.INK = Look.CYAN, Look.AMBER, Look.IVORY, Look.MUTED, RGB(30, 21, 12)
 local LIP = 5 -- pixels of the thick edge
 
 export type Look = { size: UDim2, color: Color3?, ink: Color3?, icon: string?, text: string?, textSize: number?, order: number?, onPress: () -> () }
@@ -34,9 +35,9 @@ function Chunky.plate(parent: Instance, name: string): Frame
 	f.Name, f.BorderSizePixel, f.BackgroundColor3, f.BackgroundTransparency = name, 0, Chunky.PALE, 0.03
 	Chunky.round(f, 16)
 	local shade = Instance.new("UIGradient") -- lighter at the top, as if the light came from there
-	shade.Rotation, shade.Color, shade.Parent = 90, ColorSequence.new(RGB(24, 44, 64), Chunky.PLATE), f
+	shade.Rotation, shade.Color, shade.Parent = 90, ColorSequence.new(Look.RAISED, Chunky.PLATE), f
 	local rim = Instance.new("UIStroke")
-	rim.Color, rim.Thickness, rim.Transparency, rim.Parent = Chunky.CYAN, 2, 0.45, f
+	rim.Color, rim.Thickness, rim.Transparency, rim.Parent = Look.EDGE, 1.5, 0.3, f
 	f.Parent = parent
 	return f
 end

@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ArmorRules = require(Shared:WaitForChild("Rules"):WaitForChild("ArmorRules"))
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local Net = require(Shared:WaitForChild("Net"))
 local PadRules = require(Shared.Rules:WaitForChild("PadRules"))
 local RunRules = require(Shared.Rules:WaitForChild("RunRules"))
@@ -23,7 +24,7 @@ local Wrist = require(script.Parent:WaitForChild("Wrist"))
 local WristMenu = {}
 WristMenu.suit = nil :: ((tier: number) -> ())? -- opens it at one of the suits (HonorHall)
 local player = Players.LocalPlayer
-local PALE, MUTED, GOLD, GREEN, DEEP, CELL, INK = Color3.fromRGB(239, 245, 249), Color3.fromRGB(165, 192, 206), Color3.fromRGB(255, 190, 72), Color3.fromRGB(120, 230, 165), Color3.fromRGB(6, 18, 30), Color3.fromRGB(27, 56, 78), Color3.fromRGB(18, 24, 32)
+local PALE, MUTED, GOLD, GREEN, DEEP, CELL, INK = Look.IVORY, Look.MUTED, Look.AMBER, Look.GREEN, Look.DEEP, Look.RAISED, Color3.fromRGB(18, 24, 32)
 local WIDE, TALL, LEFT, RIGHT = 780, 476, 20, 226
 local LOOK = CFrame.Angles(0, math.rad(205), 0) -- a little from the side
 

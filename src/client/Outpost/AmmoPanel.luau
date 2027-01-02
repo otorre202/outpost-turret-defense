@@ -1,6 +1,7 @@
 --!strict
 -- The gun on your visor: a line drawing of the one in your hands that drains with the drum, the count, a row of rounds, and the three
--- you carry with their keys, which in a fight only come up while you swap. GunClient tells it what to show; phones get it smaller, without the keys (TouchLayout places it).
+-- you carry with their keys, which in a fight only come up while you swap. GunClient tells it what to show. Not on a phone: there the
+-- reload button counts (ThumbButton).
 local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local Arsenal = require(Shared:WaitForChild("Config"):WaitForChild("Arsenal"))
 local HudIcons = require(Shared.Config:WaitForChild("HudIcons"))
 local Marker = require(Shared:WaitForChild("Rules"):WaitForChild("Marker"))
@@ -22,8 +24,8 @@ local Helmet = require(script.Parent:WaitForChild("Helmet"))
 local AmmoPanel = {}
 local DISPLAY = Fonts.display()
 local BODY = Fonts.body()
-local FRIENDLY, HEAT = Color3.fromRGB(70, 225, 255), Color3.fromRGB(255, 160, 60)
-local DARK, PALE, MUTED = Color3.fromRGB(8, 17, 29), Color3.fromRGB(239, 245, 249), Color3.fromRGB(172, 195, 210)
+local HEAT = Look.AMBER
+local DARK, PALE, MUTED = Look.INK, Look.IVORY, Look.MUTED
 local WIDE, TALL, SHORT = 276, 164, 110 -- SHORT: without what you carry
 local SWAP = 3 -- seconds that shows after a swap
 local TICKS = 30
@@ -63,8 +65,8 @@ function AmmoPanel.new(parent: Instance): Panel
 
 	local drawing = Instance.new("Frame")
 	drawing.Name, drawing.BackgroundTransparency, drawing.Position, drawing.Size, drawing.Parent = "Gun", 1, GUN.at, GUN.size, frame
-	local dim, bright = HudIcons.new("TC16", drawing, FRIENDLY, 0.68), HudIcons.new("TC16", drawing, FRIENDLY, 0)
-	HudIcons.light(dim, "TC16", 1.3)
+	local dim, bright = HudIcons.new("TC16", drawing, PALE, 0.72), HudIcons.new("TC16", drawing, PALE, 0)
+	HudIcons.light(dim, "TC16", 0.7)
 	dim.Size, bright.Size = UDim2.fromScale(1, 1), UDim2.fromScale(1, 1)
 	local left = Instance.new("UIGradient")
 	left.Parent = bright
@@ -72,7 +74,7 @@ function AmmoPanel.new(parent: Instance): Panel
 	local label = text(frame, "Label", DISPLAY, 13, PALE, UDim2.fromOffset(20, 57), Vector2.zero)
 	local name = text(frame, "Name", BODY, 13, MUTED, UDim2.fromOffset(20, 75), Vector2.zero)
 	local number = text(frame, "Ammo", DISPLAY, 40, PALE, UDim2.fromOffset(WIDE - 18, 22), Vector2.new(1, 0))
-	local halo = Holo.glow(number)
+	Holo.glow(number)
 	Holo.glow(label, nil, 0.6)
 	local most = text(frame, "Max", BODY, 16, MUTED, UDim2.fromOffset(WIDE - 19, 70), Vector2.new(1, 0))
 
@@ -90,10 +92,10 @@ function AmmoPanel.new(parent: Instance): Panel
 		box.Name, box.BackgroundColor3, box.BorderSizePixel, box.Size, box.Position, box.Parent = slot, DARK, 0, UDim2.new(0, 76, 1, 0), UDim2.fromOffset((i - 1) * 82, 0), belt
 		local round, edge = Instance.new("UICorner"), Instance.new("UIStroke")
 		round.CornerRadius, round.Parent = UDim.new(0, 5), box
-		edge.Color, edge.Thickness, edge.Parent = FRIENDLY, 1.5, box
+		edge.Color, edge.Thickness, edge.Parent = PALE, 1, box
 		local key = text(box, "Key", BODY, 12, MUTED, UDim2.fromOffset(5, 1), Vector2.zero)
 		key.Text = tostring(i)
-		local picture = HudIcons.new("TC16", box, FRIENDLY, 0.5)
+		local picture = HudIcons.new("TC16", box, PALE, 0.5)
 		HudIcons.light(picture, "TC16", 0.8)
 		picture.AnchorPoint, picture.Position, picture.Size = Vector2.one / 2, UDim2.new(0.5, 0, 0.5, 3), UDim2.fromOffset(66, 23)
 		minis[slot] = { box = box, picture = picture, key = key, edge = edge }
@@ -105,7 +107,7 @@ function AmmoPanel.new(parent: Instance): Panel
 	Holo.plate(throws, true)
 	local pips: { () -> () } = {}
 	for i, kind in { "Plasma", "Emp" } do
-		local info, tint = GrenadeRules.KINDS[kind], if kind == "Emp" then Color3.fromRGB(165, 135, 255) else FRIENDLY
+		local info, tint = GrenadeRules.KINDS[kind], PALE
 		local box = Instance.new("Frame")
 		box.Name, box.BackgroundTransparency, box.Size, box.Position, box.Parent = kind, 1, UDim2.new(0.5, -20, 1, 0), UDim2.new((i - 1) / 2, 14 - (i - 1) * 6, 0, 0), throws
 		local picture = HudIcons.new(kind, box, tint, 0)
@@ -157,20 +159,17 @@ function AmmoPanel.new(parent: Instance): Panel
 	local function unfold()
 		local want = player:GetAttribute("Aboard") ~= false or os.clock() - swapped < SWAP
 		if want ~= open then
-			open, belt.Visible, name.Visible = want, want, want and H.inputMode() ~= "Touch"
+			open, belt.Visible, name.Visible = want, want, want
 			TweenService:Create(frame, TweenInfo.new(0.22, Enum.EasingStyle.Quad), { Size = UDim2.fromOffset(WIDE, if want then TALL else SHORT) }):Play()
 		end
 	end
 	player:GetAttributeChangedSignal("Aboard"):Connect(unfold)
 
 	local function fit()
-		local touch = UserInputService.TouchEnabled
-		scale.Scale = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize) * (if touch then 0.62 else 1)
-		if not touch then -- upper right, across from the turrets
-			local screen = (Workspace.CurrentCamera :: Camera).ViewportSize
-			frame.AnchorPoint, frame.Position = Vector2.new(1, 0), UDim2.new(1, -Helmet.INSET.X * Helmet.scale(screen), 0, math.max(66, screen.Y * 0.08))
-		end
-		name.Visible = open and not touch
+		scale.Scale = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize)
+		local screen = (Workspace.CurrentCamera :: Camera).ViewportSize -- upper right, across from the turrets
+		frame.AnchorPoint, frame.Position = Vector2.new(1, 0), UDim2.new(1, -Helmet.INSET.X * Helmet.scale(screen), 0, math.max(66, screen.Y * 0.08))
+		name.Visible = open
 		for _, it in minis do
 			it.key.Visible = H.inputMode() == "KeyboardMouse"
 		end
@@ -193,7 +192,7 @@ function AmmoPanel.new(parent: Instance): Panel
 			name.AnchorPoint = Vector2.new(if counts then 0 else 1, 0)
 			name.Position = if counts then UDim2.fromOffset(20, 75) else UDim2.fromOffset(WIDE - 20, at.words)
 			if not counts then
-				dim.ImageColor3, bright.ImageColor3, left.Transparency = FRIENDLY, FRIENDLY, NumberSequence.new(0)
+				dim.ImageColor3, bright.ImageColor3, left.Transparency = PALE, PALE, NumberSequence.new(0)
 			end
 		end,
 		carry = function(slots, held)
@@ -208,15 +207,15 @@ function AmmoPanel.new(parent: Instance): Panel
 				end
 				local mine = id == held
 				HudIcons.show(it.picture, id)
-				it.picture.ImageTransparency, it.picture.ImageColor3 = if mine then 0 else 0.35, if mine then FRIENDLY else MUTED
-				it.key.TextColor3, it.edge.Transparency = if mine then PALE else MUTED, if mine then 0 else 0.75
-				it.box.BackgroundColor3, it.box.BackgroundTransparency = if mine then FRIENDLY else DARK, if mine then 0.78 else 0.6
+				it.picture.ImageTransparency, it.picture.ImageColor3 = if mine then 0 else 0.45, if mine then PALE else MUTED
+				it.key.TextColor3, it.edge.Transparency = if mine then PALE else MUTED, if mine then 0.35 else 0.85
+				it.box.BackgroundColor3, it.box.BackgroundTransparency = if mine then PALE else DARK, if mine then 0.88 else 0.75
 			end
 		end,
 		count = function(rounds, all, low, note)
-			local share, color = math.clamp(rounds / math.max(1, all), 0, 1), if low then HEAT else FRIENDLY
-			number.Text, number.TextColor3, halo.Color = tostring(rounds), if low then HEAT else PALE, color
-			most.Text = if low then note or (if H.inputMode() == "KeyboardMouse" then "RELOAD  R" elseif H.inputMode() == "Gamepad" then `RELOAD  {string.upper(H.padWord(PadRules.RELOAD))}` else "RELOAD") else "/ " .. all
+			local share, color = math.clamp(rounds / math.max(1, all), 0, 1), if low then HEAT else PALE
+			number.Text, number.TextColor3 = tostring(rounds), color
+			most.Text = if low then note or (if H.inputMode() == "Gamepad" then `RELOAD  {string.upper(H.padWord(PadRules.RELOAD))}` else "RELOAD  R") else "/ " .. all
 			most.TextColor3 = if low then HEAT else MUTED
 			dim.ImageColor3, bright.ImageColor3, left.Transparency = color, color, drain(share)
 			fill(share, color)

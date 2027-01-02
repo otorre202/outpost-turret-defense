@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local HudIcons = require(Shared.Config:WaitForChild("HudIcons"))
 local Net = require(Shared:WaitForChild("Net"))
 local Rules = require(Shared:WaitForChild("Rules"):WaitForChild("PerkRules"))
@@ -18,7 +19,7 @@ local UiSound = require(script.Parent:WaitForChild("UiSound"))
 
 local player = Players.LocalPlayer
 local state = ReplicatedStorage:WaitForChild("GameState")
-local GOLD, PALE = Color3.fromRGB(255, 200, 80), Color3.fromRGB(239, 245, 249)
+local GOLD, PALE = Look.AMBER, Look.IVORY
 local KEYS = { { Enum.KeyCode.Four, Enum.KeyCode.DPadLeft }, { Enum.KeyCode.Five, Enum.KeyCode.DPadUp }, { Enum.KeyCode.Six, Enum.KeyCode.DPadRight } }
 local WIDE, TALL, GAP = 216, 76, 14
 
@@ -32,7 +33,7 @@ offer.Size, offer.BackgroundTransparency, offer.Visible, offer.Parent = UDim2.ne
 
 local function text(parent: Instance, font: Font, size: number, color: Color3, x: number, y: number, w: number, h: number): TextLabel
 	local t = Instance.new("TextLabel")
-	t.FontFace, t.TextSize, t.TextColor3, t.BackgroundTransparency, t.TextStrokeColor3, t.TextStrokeTransparency = font, size, color, 1, Color3.fromRGB(6, 14, 24), 0.5
+	t.FontFace, t.TextSize, t.TextColor3, t.BackgroundTransparency, t.TextStrokeColor3, t.TextStrokeTransparency = font, size, color, 1, Look.INK, 0.5
 	t.TextXAlignment, t.TextYAlignment, t.TextWrapped, t.Text = Enum.TextXAlignment.Left, Enum.TextYAlignment.Top, true, ""
 	t.Position, t.Size, t.Parent = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h), parent
 	return t

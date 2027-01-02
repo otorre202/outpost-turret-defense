@@ -22,15 +22,20 @@ local RECIPES: { [string]: { Layer } } = {
 		{ id = 9113080188, volume = 0.78, pitch = 1.32, offset = 0.48 },
 		{ id = 9116888694, volume = 0.16, pitch = 0.79, offset = 0.11, length = 0.28, delay = 0.12 },
 	},
-	-- Both feet draw on the same takes, so no step is the one before it.
-	DeckL = { { id = "Deck", volume = 0.2, pitch = 1.08 } },
-	DeckR = { { id = "Deck", volume = 0.2, pitch = 1.14 } },
-	SandL = { { id = "Sand", volume = 0.35, pitch = 1.02 } },
-	SandR = { { id = "Sand", volume = 0.35, pitch = 1.07 } },
-	HardL = { { id = "Hard", volume = 0.68, pitch = 0.89 } },
-	HardR = { { id = "Hard", volume = 0.68, pitch = 0.94 } },
-	WetL = { { id = "Wet", volume = 0.86, pitch = 1.1 } },
-	WetR = { { id = "Wet", volume = 0.86, pitch = 1.05 } },
+	-- A boot, by what it comes down on (Boots): Step is the heel with the soldier's weight on it, Toe what rolls off after it. Boot is the
+	-- weight, the rest is the ground.
+	StepDeck = { { id = "Boot", volume = 2, pitch = 0.74, most = 8 }, { id = "Plate", volume = 0.17, pitch = 1.05, most = 8 }, { id = "Deck", volume = 0.1, pitch = 1.05, most = 8 } },
+	ToeDeck = { { id = "Boot", volume = 0.7, pitch = 1.05, most = 8 }, { id = "Deck", volume = 0.05, pitch = 1.5, most = 8 } },
+	StepSand = { { id = "Boot", volume = 1.7, pitch = 0.6, most = 8 }, { id = "Sand", volume = 0.3, pitch = 0.85, most = 8 }, { id = "Grit", volume = 0.5, pitch = 0.9, delay = 0.015, most = 8 } },
+	ToeSand = { { id = "Sand", volume = 0.17, pitch = 1.05, most = 8 }, { id = "Grit", volume = 0.45, pitch = 1.1, most = 8 } },
+	StepDirt = { { id = "Boot", volume = 1.9, pitch = 0.64, most = 8 }, { id = "Soil", volume = 1, pitch = 0.72, most = 8 }, { id = "Grit", volume = 0.75, pitch = 0.92, delay = 0.02, most = 8 } },
+	ToeDirt = { { id = "Grit", volume = 0.9, pitch = 1.05, most = 8 }, { id = "Soil", volume = 0.4, pitch = 1.05, most = 8 } },
+	StepGrass = { { id = "Boot", volume = 1.6, pitch = 0.6, most = 8 }, { id = "Soil", volume = 0.6, pitch = 0.7, most = 8 }, { id = "Leaf", volume = 0.13, pitch = 0.95, most = 8 } },
+	ToeGrass = { { id = "Leaf", volume = 0.1, pitch = 1.1, most = 8 }, { id = "Soil", volume = 0.3, pitch = 1.05, most = 8 } },
+	StepRock = { { id = "Boot", volume = 2.2, pitch = 0.8, most = 8 }, { id = "Soil", volume = 0.8, pitch = 1, most = 8 }, { id = "Grit", volume = 0.5, pitch = 1.15, delay = 0.02, most = 8 } },
+	ToeRock = { { id = "Grit", volume = 0.7, pitch = 1.25, most = 8 }, { id = "Soil", volume = 0.35, pitch = 1.25, most = 8 }, { id = "Boot", volume = 0.4, pitch = 1.1, most = 8 } },
+	StepWet = { { id = "Splash", volume = 0.45, pitch = 0.9, most = 8 }, { id = "Boot", volume = 1.5, pitch = 0.6, most = 8 } },
+	ToeWet = { { id = "Splash", volume = 0.17, pitch = 1.2, most = 8 } },
 	Webbing = { { id = "Webbing", volume = 0.34, pitch = 1.08 } },
 	Pack = { { id = "Pack", volume = 0.3, pitch = 0.95 } },
 	Brace = { { id = "Cloth", volume = 0.64, pitch = 0.84 } },
@@ -284,7 +289,7 @@ local RECIPES: { [string]: { Layer } } = {
 	KnifeDraw = { { id = "Sheath", volume = 3, pitch = 1 }, { id = "Shing", volume = 0.09, pitch = 1.25, delay = 0.09 }, { id = "Cloth", volume = 1.2, pitch = 1 } }, -- out of its sheath
 	KnifeOut = { { id = "Shing", volume = 0.16, pitch = 1 }, { id = "Zap", volume = 0.14, pitch = 1.3 }, { id = "Cloth", volume = 1.4, pitch = 0.9 } }, -- and out of him
 	KnifeTwirl = { { id = "Flip", volume = 1.3, pitch = 1 }, { id = "Edge", volume = 0.35, pitch = 1.2, delay = 0.05 }, { id = "Flip", volume = 1, pitch = 1.15, delay = 0.17 } }, -- over in his fingers
-	KnifeFoot = { { id = "Hard", volume = 0.6, pitch = 0.8 }, { id = "Cloth", volume = 0.8, pitch = 0.9 } },
+	KnifeFoot = { { id = "Boot", volume = 0.6, pitch = 0.8 }, { id = "Cloth", volume = 0.8, pitch = 0.9 } },
 	KnifeFall = { { id = "Arm", volume = 0.5, pitch = 0.72 }, { id = "Cloth", volume = 1, pitch = 0.7 } }, -- all of him on his way down
 	KnifeTime = { { id = "Drop", volume = 0.55, pitch = 0.95 }, { id = 9043365842, volume = 0.75, pitch = 0.85, offset = 0.08, length = 0.42, delay = 0.02 } }, -- time runs out of the picture: Descending Synth Burst, and one heartbeat
 	KnifeSuck = { { id = "Suck", volume = 0.7, pitch = 1 } },
@@ -402,26 +407,40 @@ local TAKES: { [number | string]: Takes.Set } = {
 		{ id = 9114034583, loud = 0.097 }, { id = 9114034463, from = 0.62, loud = 0.159 }, { id = 9114034406, from = 0.45, loud = 0.07 },
 	}),
 	Deck = Takes.new({ -- Metal Tank Impact 3
-		{ id = 9116888694, from = 0.48, length = 0.27, loud = 0.313 }, { id = 9116888694, from = 0.12, length = 0.29, loud = 0.202 },
-		{ id = 9116888694, from = 2.55, length = 0.27, loud = 0.26 }, { id = 9116888694, from = 3.09, length = 0.3, loud = 0.668 },
-		{ id = 9116888694, from = 3.77, length = 0.3, loud = 0.428 }, { id = 9116888694, from = 4.32, length = 0.27, loud = 0.225 },
-		{ id = 9116888694, from = 4.96, length = 0.27, loud = 0.441 }, { id = 9116888694, from = 5.81, length = 0.3, loud = 0.362 },
+		{ id = 9116888694, from = 0.48, length = 0.27, loud = 0.368 }, { id = 9116888694, from = 0.12, length = 0.29, loud = 0.222 },
+		{ id = 9116888694, from = 2.55, length = 0.27, loud = 0.377 }, { id = 9116888694, from = 3.09, length = 0.3, loud = 0.691 },
+		{ id = 9116888694, from = 3.77, length = 0.3, loud = 0.489 }, { id = 9116888694, from = 4.32, length = 0.27, loud = 0.28 },
+		{ id = 9116888694, from = 4.96, length = 0.27, loud = 0.545 }, { id = 9116888694, from = 5.81, length = 0.3, loud = 0.414 },
 	}),
 	Sand = Takes.new({ -- Sand Impacts 6, 7, 1, 3, 9 and 2
-		{ id = 9118768199, from = 0.3, length = 0.32, loud = 0.164 }, { id = 9118768545, from = 0.15, length = 0.3, loud = 0.084 },
-		{ id = 9118767938, from = 0.05, length = 0.3, loud = 0.101 }, { id = 9118767938, from = 0.5, length = 0.3, loud = 0.095 },
-		{ id = 9118767938, from = 0.86, length = 0.3, loud = 0.131 }, { id = 9118767938, from = 1.83, length = 0.25, loud = 0.117 },
-		{ id = 9118767941, from = 0.52, length = 0.3, loud = 0.242 }, { id = 9118768537, from = 0.57, length = 0.3, loud = 0.098 },
-		{ id = 9118767967, from = 0.64, length = 0.3, loud = 0.206 },
+		{ id = 9118768199, from = 0.3, length = 0.32, loud = 0.249 }, { id = 9118768545, from = 0.15, length = 0.3, loud = 0.193 },
+		{ id = 9118767938, from = 0.05, length = 0.3, loud = 0.228 }, { id = 9118767938, from = 0.5, length = 0.3, loud = 0.196 },
+		{ id = 9118767938, from = 0.86, length = 0.3, loud = 0.152 }, { id = 9118767938, from = 1.83, length = 0.25, loud = 0.125 },
+		{ id = 9118767941, from = 0.52, length = 0.3, loud = 0.248 }, { id = 9118768537, from = 0.57, length = 0.3, loud = 0.098 },
+		{ id = 9118767967, from = 0.64, length = 0.3, loud = 0.23 },
 	}),
-	Hard = Takes.new({ -- Foot Stomp 7, 1, 3, 4, 5 and 6
-		{ id = 9114523629, loud = 0.026 }, { id = 9114523161, loud = 0.018 }, { id = 9114523345, loud = 0.022 },
-		{ id = 9114523358, loud = 0.033 }, { id = 9114523636, loud = 0.019 }, { id = 9114523612, loud = 0.029 },
+	Boot = Takes.new({ -- Foot Stomp 7, 1, 3, 4, 5 and 6
+		{ id = 9114523629, loud = 0.052 }, { id = 9114523161, loud = 0.072 }, { id = 9114523345, loud = 0.041 },
+		{ id = 9114523358, loud = 0.05 }, { id = 9114523636, loud = 0.083 }, { id = 9114523612, loud = 0.077 },
 	}),
-	Wet = Takes.new({ -- the old splash, twice, Puddle Stomps 2, 6, 20 and 3
-		{ id = 9125703162, length = 0.39, loud = 0.015 }, { id = 9125703162, from = 0.18, length = 0.38, loud = 0.013 },
-		{ id = 9117946658, from = 0.03, length = 0.39, loud = 0.01 }, { id = 9117946863, from = 0.02, length = 0.36, loud = 0.008 },
-		{ id = 9117948326, from = 0.11, length = 0.39, loud = 0.023 }, { id = 9117946641, from = 0.02, length = 0.35, loud = 0.008 },
+	Splash = Takes.new({ -- Puddle Impact Big Puddle Splash Footsteps 21, 13 twice, 20, 7, 3 and 4
+		{ id = 9117942767, from = 0.28, length = 0.38, loud = 0.114 }, { id = 9117941626, length = 0.33, loud = 0.037 }, { id = 9117941626, from = 0.35, length = 0.33, loud = 0.047 }, { id = 9117942473, from = 0.08, length = 0.35, loud = 0.032 },
+		{ id = 9117940939, from = 0.1, length = 0.42, loud = 0.04 }, { id = 9117940312, from = 0.28, length = 0.4, loud = 0.043 }, { id = 9117940443, from = 0.12, length = 0.38, loud = 0.061 },
+	}),
+	Soil = Takes.new({ -- Rocks Dirt Impacts In Ground 7, 26, 34, 44, 33, 1, 13 and 47
+		{ id = 9118684997, from = 0.04, length = 0.2, loud = 0.043 }, { id = 9118686408, length = 0.3, loud = 0.056 }, { id = 9118683158, from = 0.01, length = 0.3, loud = 0.086 }, { id = 9118687679, from = 0.02, length = 0.25, loud = 0.046 },
+		{ id = 9118683165, from = 0.01, length = 0.3, loud = 0.109 }, { id = 9118684499, from = 0.02, length = 0.24, loud = 0.035 }, { id = 9118685574, from = 0.01, length = 0.3, loud = 0.03 }, { id = 9118688006, from = 0.01, length = 0.28, loud = 0.019 },
+	}),
+	Grit = Takes.new({ -- the same recordings, the ones that scatter: 22, 33, 30, 45, 23, 40 and 18
+		{ id = 9118686212, length = 0.4, loud = 0.018 }, { id = 9118687065, length = 0.4, loud = 0.02 }, { id = 9118686853, from = 0.02, length = 0.38, loud = 0.017 }, { id = 9118688024, length = 0.4, loud = 0.015 },
+		{ id = 9118686201, from = 0.03, length = 0.36, loud = 0.019 }, { id = 9118687440, length = 0.4, loud = 0.018 }, { id = 9118685996, length = 0.32, loud = 0.021 },
+	}),
+	Leaf = Takes.new({ -- Foliage Crunchy Leaf Rustle 2, three
+		{ id = 9114514958, from = 1.15, length = 0.22, loud = 0.104 }, { id = 9114514958, from = 0.85, length = 0.24, loud = 0.018 }, { id = 9114514958, from = 1.36, length = 0.25, loud = 0.015 },
+	}),
+	Plate = Takes.new({ -- under the deck: Metal Tank Impact 1 twice, 4 twice and 4
+		{ id = 9116886367, from = 0.05, length = 0.2, loud = 0.199 }, { id = 9116886367, from = 0.69, length = 0.22, loud = 0.133 }, { id = 9116886983, from = 0.18, length = 0.24, loud = 0.168 }, { id = 9116886757, from = 3.85, length = 0.22, loud = 0.189 },
+		{ id = 9116886983, from = 1.61, length = 0.24, loud = 0.13 },
 	}),
 	Webbing = Takes.new({ -- Soldier Gear Rattle 2
 		{ id = 9119380970, from = 0.49, length = 0.33, loud = 0.068 }, { id = 9119380970, from = 0.04, length = 0.33, loud = 0.088 },

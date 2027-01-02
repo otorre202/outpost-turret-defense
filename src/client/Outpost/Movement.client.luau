@@ -20,6 +20,7 @@ local Footfall = require(Shared.Rules:WaitForChild("Footfall"))
 local MoveInput = require(script.Parent:WaitForChild("MoveInput"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local Blink = require(script.Parent:WaitForChild("Blink"))
+local Boots = require(script.Parent:WaitForChild("Boots"))
 
 local player = Players.LocalPlayer
 
@@ -39,24 +40,27 @@ local fov, lean = FOV.stand, 0
 
 local lastPosition: Vector3? = nil
 local phase, left = 0.7, false
-local function boots(h: Humanoid, root: BasePart, blocked: boolean)
+local off: string? = nil -- the floor you last stood on: in the air there is none
+local ran = 0 -- seconds of this run: a stop out of a real one digs in
+local function boots(h: Humanoid, root: BasePart, blocked: boolean, dt: number)
 	local position = root.Position * FLAT
-	local last = lastPosition
-	if blocked or move.stance == "dash" or MoveInput.floor(h) == Enum.Material.Air or MoveInput.get(h).Magnitude < 0.05 then
-		lastPosition, phase = nil, 0.7
+	local last, floor = lastPosition, Footfall.surface(MoveInput.floor(h))
+	off = floor or off
+	local still = MoveInput.get(h).Magnitude < 0.05
+	if blocked or move.stance == "dash" or not floor or still then
+		if still and floor and not blocked and ran > 0.5 then
+			Boots.stop(floor, nil, 1)
+		end
+		lastPosition, phase, ran = nil, 0.7, 0
 		return
 	end
-	lastPosition = position
+	lastPosition, ran = position, if move.stance == "run" then ran + dt else math.max(0, ran - 4 * dt)
 	if not last then return end
-	local hit
-	phase, hit = Footfall.advance(phase, (position - last).Magnitude, move.stance)
+	local gone, hit = (position - last).Magnitude, false
+	phase, hit = Footfall.advance(phase, gone, move.stance)
 	if hit then
 		left = not left
-		local cue = Footfall.cue(MoveInput.floor(h), left)
-		local run = move.stance == "run"
-		local gain = if run then 1.17 elseif move.stance == "crouch" then 0.42 else 0.82
-		if cue then SoundRecipes.play(cue, nil, gain) end
-		if left or run then SoundRecipes.play(if left then "Webbing" else "Pack", nil, 0.63 * gain) end
+		Boots.step(floor, move.stance, left, nil, math.clamp(gone / math.max(dt, 1e-3) / move.speed, 0.6, 1)) -- a stick pushed a little way: softer
 	end
 end
 
@@ -83,12 +87,14 @@ local function onCharacter(character: Model)
 	h.StateChanged:Connect(function(_, state)
 		if state == Enum.HumanoidStateType.Jumping then
 			jumped = true
-			if not player:GetAttribute("Dropping") then SoundRecipes.play("Pack") end
+			if not player:GetAttribute("Dropping") then
+				SoundRecipes.play("Pack")
+				if off then SoundRecipes.play("Toe" .. off, nil, 0.7) end -- he pushes off
+			end
 		elseif state == Enum.HumanoidStateType.Landed then
 			if fall > 12 and not player:GetAttribute("Dropping") and h.Health > 0 then
-				local contact = Footfall.cue(MoveInput.floor(h), true)
-				if contact then SoundRecipes.play(contact, nil, math.clamp(fall / 30, 0.8, 1.5)) end
-				SoundRecipes.play("Brace")
+				local floor = Footfall.surface(MoveInput.floor(h))
+				if floor then Boots.land(floor, nil, math.clamp(fall / 30, 0.7, 1.4)) end
 			end
 			dipping += math.clamp(fall, 0, 60) * 0.12
 			fall = 0
@@ -200,7 +206,7 @@ RunService:BindToRenderStep("OutpostMovement", Enum.RenderPriority.Input.Value +
 	end
 	jumped = false
 	stance(move.stance)
-	boots(h, root, down or still or player:GetAttribute("Riding") == true)
+	boots(h, root, down or still or player:GetAttribute("Riding") == true, dt)
 	local want = MoveRules.DROP[move.stance] or 0
 	if math.abs(want - drop) > 0.005 then
 		drop += (want - drop) * (1 - math.exp(-16 * dt))

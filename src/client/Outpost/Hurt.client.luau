@@ -24,7 +24,7 @@ local edges: { Frame } = {}
 for i = 0, 3 do
 	local f, g = Instance.new("Frame"), Instance.new("UIGradient")
 	local side = i % 2 == 0
-	f.Size = if side then UDim2.fromScale(0.16, 1) else UDim2.fromScale(1, 0.2)
+	f.Size = if side then UDim2.fromScale(0.13, 1) else UDim2.fromScale(1, 0.16)
 	f.AnchorPoint = Vector2.new(if i == 2 then 1 else 0, if i == 3 then 1 else 0)
 	f.Position = UDim2.fromScale(f.AnchorPoint.X, f.AnchorPoint.Y)
 	f.BackgroundColor3, f.BorderSizePixel, f.Visible, f.Parent = RED, 0, false, gui
@@ -97,7 +97,7 @@ RunService.RenderStepped:Connect(function(dt)
 	hurt = math.max(0, hurt - dt * 2.5)
 	local red = math.max(hurt, pulse())
 	for _, f in edges do
-		f.Visible, f.BackgroundTransparency = red > 0, 1 - 0.5 * red
+		f.Visible, f.BackgroundTransparency = red > 0, 1 - 0.34 * red -- you still have to see who it was
 	end
 	local camera = Workspace.CurrentCamera
 	for _, m in marks do

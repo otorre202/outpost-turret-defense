@@ -190,6 +190,12 @@ D.SOLID = {
 	{ "Stand_S6", Vector3.new(5.1, 8.0, 5.1), CFrame.new(98.822, 4.0, 27.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0) },
 } :: { { any } }
 
+-- the steel the posts of the landings' rails stand on: the model has them just past the edge. Forward end; the after one is the same, turned
+D.LEDGES = {
+	{ "Ledge_far", Vector3.new(14.5, 0.5, 0.74), CFrame.new(0, 2.95, -19.37) },
+	{ "Ledge_left", Vector3.new(0.34, 0.5, 2.9), CFrame.new(-7.17, 2.95, -12.45) }, { "Ledge_right", Vector3.new(0.34, 0.5, 2.9), CFrame.new(7.17, 2.95, -12.45) },
+} :: { { any } }
+
 -- lights: room, CFrame (looks at its target), range, angle, brightness, color, shadow. Brightness is a first guess to tune by eye
 D.LIGHTS = {
 	{ "Sky_Viewport", "deck", CFrame.lookAt(Vector3.new(0.00, 14.00, -31.00), Vector3.new(0.00, 8.00, 0.001)), 60, 140, 1.20, Color3.fromRGB(179, 212, 255), false }, -- planet and sky through the viewport

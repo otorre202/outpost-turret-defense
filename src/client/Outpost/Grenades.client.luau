@@ -151,17 +151,15 @@ end)
 if UserInputService.TouchEnabled then
 	local hud = player:WaitForChild("PlayerGui"):WaitForChild("GunnerHUD")
 	local ThumbTurn = require(script.Parent:WaitForChild("ThumbTurn"))
+	local ThumbButton = require(script.Parent:WaitForChild("ThumbButton"))
 	for kind in Rules.KINDS do
 		local button = hud:WaitForChild(kind .. "Button") :: TextButton
-		local word = Instance.new("TextLabel")
-		word.Name, word.BackgroundTransparency, word.FontFace, word.TextColor3 = "Word", 1, (hud:WaitForChild("LowButton"):WaitForChild("Word") :: TextLabel).FontFace, COLOR[kind]
-		word.AnchorPoint, word.Position, word.Size, word.TextScaled, word.Parent = Vector2.new(0.5, 1), UDim2.fromScale(0.5, 0.9), UDim2.fromScale(0.8, 0.24), true, button
+		local word = ThumbButton.count(button)
 		local function count()
 			local left, wait = player:GetAttribute(Rules.attribute(kind)), player:GetAttribute(Rules.attribute(kind) .. "Next")
-			word.Text = if left == 0 and typeof(wait) == "number" then `{math.ceil(wait)}s` else `x{left or 0}`
+			word.Text = if left == 0 and typeof(wait) == "number" then `{math.ceil(wait)}` else tostring(left or 0)
 			button.Interactable = typeof(left) == "number" and left > 0
-			local color = if button.Interactable then COLOR[kind] else Color3.fromRGB(120, 135, 150)
-			word.TextColor3, (button:FindFirstChild("Icon") :: ImageLabel).ImageColor3 = color, color
+			ThumbButton.paint(button, nil, not button.Interactable)
 		end
 		player:GetAttributeChangedSignal(Rules.attribute(kind)):Connect(count)
 		player:GetAttributeChangedSignal(Rules.attribute(kind) .. "Next"):Connect(count)

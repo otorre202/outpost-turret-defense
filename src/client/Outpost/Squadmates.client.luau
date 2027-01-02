@@ -12,11 +12,12 @@ local Footfall = require(Shared:WaitForChild("Rules"):WaitForChild("Footfall"))
 local GunRules = require(Shared.Rules:WaitForChild("GunRules"))
 local MoveRules = require(Shared.Rules:WaitForChild("MoveRules"))
 local ReloadTakes = require(Shared.Rules:WaitForChild("ReloadTakes"))
+local Boots = require(script.Parent:WaitForChild("Boots"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 
 local FLAT = Vector3.new(1, 0, 1)
 local NEAR = 70 -- studs you hear a soldier's boots and hands from
-local LOUD = 2.5 -- over your own: these fall off with distance
+local LOUD, BOOTS = 2.5, 1.5 -- over your own: these fall off with distance
 local STOCK = { Running = true, Jumping = true, Landing = true }
 
 type Mate = { last: Vector3?, phase: number, left: boolean, air: boolean, stance: string?, load: thread? }
@@ -64,14 +65,12 @@ local function step(player: Player, m: Mate)
 	local ray = RaycastParams.new()
 	ray.FilterDescendantsInstances = { player.Character :: Instance }
 	local ground = Workspace:Raycast(at, Vector3.new(0, -8, 0), ray)
-	local cue = ground and Footfall.cue(ground.Material, m.left)
-	local gain = LOUD * (if landed then 1.3 elseif pace == "run" then 1.17 elseif pace == "crouch" then 0.42 else 0.82)
+	local floor = ground and Footfall.surface(ground.Material)
 	m.left = not m.left
-	if cue then
-		SoundRecipes.play(cue, root, gain)
-	end
-	if m.left or landed then
-		SoundRecipes.play("Webbing", root, 0.63 * gain)
+	if floor and landed then
+		Boots.land(floor, root, BOOTS)
+	elseif floor then
+		Boots.step(floor, pace, m.left, root, BOOTS)
 	end
 end
 

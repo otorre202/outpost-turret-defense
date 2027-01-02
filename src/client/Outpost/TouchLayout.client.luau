@@ -13,16 +13,16 @@ if not UserInputService.TouchEnabled then
 end
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local HudIcons = require(Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local Net = require(Shared:WaitForChild("Net"))
 local TouchRules = require(Shared:WaitForChild("Rules"):WaitForChild("TouchRules"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
 local Chunky = require(script.Parent:WaitForChild("Chunky"))
+local ThumbButton = require(script.Parent:WaitForChild("ThumbButton"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local hud = playerGui:WaitForChild("GunnerHUD") :: ScreenGui
-local plate = hud:WaitForChild("Float"):WaitForChild("Weapon") :: GuiObject
 local real = { Fire = hud:WaitForChild("FireButton"), Reload = hud:WaitForChild("ReloadButton"), Low = hud:WaitForChild("LowButton"), Aim = hud:WaitForChild("AimButton"), Swap = hud:WaitForChild("SwapButton"), Plasma = hud:WaitForChild("PlasmaButton"), Emp = hud:WaitForChild("EmpButton"), Knife = hud:WaitForChild("KnifeButton") } :: { [string]: GuiObject }
 local jump = playerGui:WaitForChild("TouchGui"):WaitForChild("TouchControlFrame"):WaitForChild("JumpButton") :: ImageButton
 local callsGui = playerGui:WaitForChild("TurretHUD") :: ScreenGui
@@ -98,15 +98,16 @@ local function fade(): number
 	return if typeof(f) == "number" then f else 0
 end
 
--- Dresses one of GunClient's round buttons.
-local function dress(button: GuiObject, times: number, clear: number)
-	local glyph, rim = button:FindFirstChild("Icon") :: ImageLabel, button:FindFirstChildOfClass("UIStroke") :: UIStroke
-	glyph.Size, glyph.ImageTransparency = UDim2.fromOffset(34 * times, 34 * times), clear
-	local word = button:FindFirstChild("Word")
-	if word and word:IsA("TextLabel") then -- the picture makes room for it
-		glyph.Position, word.TextTransparency = UDim2.fromScale(0.5, 0.4), clear
+-- Roblox's jump button keeps its place and its press, and wears our face.
+local function wear(button: ImageButton)
+	button.ImageTransparency = 1
+	if not button:FindFirstChild("Face") then
+		local face = Instance.new("Frame")
+		face.Name, face.Size = "Face", UDim2.fromScale(1, 1)
+		ThumbButton.skin(face, "arrow-large-up")
+		ThumbButton.feel(button, face)
+		face.Parent = button
 	end
-	button.BackgroundTransparency, rim.Transparency = 0.35 + 0.65 * clear, 0.15 + 0.85 * clear
 end
 
 local function layout()
@@ -121,27 +122,13 @@ local function layout()
 		local place = all[name]
 		local size = place.size * place.times
 		button.AnchorPoint, button.Size, button.Position = Vector2.one / 2, UDim2.fromOffset(size.X, size.Y), UDim2.fromOffset(place.center.X, place.center.Y)
-		dress(button, place.times, clear)
+		ThumbButton.paint(button, clear)
 	end
-	-- the ammo count stays left of Fire's usual place, and out of the way of whatever stands there now
-	local size = plate.AbsoluteSize
-	local right = home.Fire.center.X - home.Fire.size.X / 2 - 12
-	local bottom = math.min(home.Fire.center.Y + home.Fire.size.Y / 2, hud.AbsoluteSize.Y - 44)
-	for _ = 1, 6 do
-		for name, place in all do
-			local half = place.size * place.times / 2
-			if name ~= "Calls" and place.center.X - half.X < right and place.center.X + half.X > right - size.X and place.center.Y - half.Y < bottom and place.center.Y + half.Y > bottom - size.Y then
-				right = place.center.X - half.X - 12
-			end
-		end
-	end
-	plate.AnchorPoint, plate.Position = Vector2.one, UDim2.fromOffset(math.max(size.X + 8, right), bottom)
-
 	local by, times = all.Jump.center - home.Jump.center, all.Jump.times
 	local grown = (times - 1) * usualSize.Y.Offset / 2 -- it is placed by its corner
 	ourSize = UDim2.fromOffset(math.round(usualSize.X.Offset * times), math.round(usualSize.Y.Offset * times))
 	ourAt = usualAt + UDim2.fromOffset(math.round(by.X - grown), math.round(by.Y - grown))
-	jump.ImageTransparency = clear
+	ThumbButton.paint(jump:FindFirstChild("Face") :: GuiObject, clear)
 	jump.Size, jump.Position = ourSize :: UDim2, ourAt :: UDim2
 
 	local block = all.Calls
@@ -151,6 +138,7 @@ local function layout()
 end
 local function follow(button: ImageButton)
 	jump, usualAt, usualSize, ourAt, ourSize = button, button.Position, button.Size, nil, nil
+	wear(button)
 	for name, ours in { Position = function() return ourAt end, Size = function() return ourSize end } :: { [string]: () -> UDim2? } do
 		button:GetPropertyChangedSignal(name :: any):Connect(function()
 			if button == jump and (button :: any)[name] ~= ours() then
@@ -171,7 +159,6 @@ playerGui.DescendantAdded:Connect(function(thing)
 	end
 end)
 hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
-plate:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 calls:GetAttributeChangedSignal("HomeAt"):Connect(layout)
 calls:GetAttributeChangedSignal("HomeSize"):Connect(layout)
 for _, name in { "Fade", table.unpack(TouchRules.NAMES) } do
@@ -181,7 +168,8 @@ layout()
 
 -- ===== the editor =====
 local LABELS = { Fire = "FIRE", Reload = "RELOAD", Low = "DASH / CROUCH", Aim = "AIM", Swap = "NEXT GUN", Jump = "JUMP", Calls = "TURRETS", Plasma = "GRENADE", Emp = "EMP", Knife = "KNIFE" }
-local AMBER = Color3.fromRGB(255, 175, 80)
+local SIGNS = { Fire = "crosshairs", Reload = "arrow-rotate-right", Low = "person-crouching", Aim = "eye", Swap = "two-arrows-left-right", Jump = "arrow-large-up", Plasma = "Plasma", Emp = "Emp", Knife = "Knife" }
+local AMBER = Look.AMBER
 local WIDE, TALL = 290, 172
 local editor: ScreenGui? = nil
 
@@ -214,7 +202,8 @@ local function drag(gui: Instance, grab: GuiObject, down: () -> (), moved: (by: 
 end
 
 local function edit()
-	local gui = H.screen("TouchEditor", 60, Enum.ScreenInsets.None)
+	local gui = H.screen("TouchEditor", 60, Enum.ScreenInsets.DeviceSafeInsets) -- measured from where the HUD is: beside a phone's notch
+	gui.ClipToDeviceSafeArea = false
 	editor = gui
 	local all, home, clear = chosen(), usual(), fade()
 	local picked: string? = nil -- nil: all of them
@@ -222,8 +211,9 @@ local function edit()
 	local show: () -> ()
 
 	local shade = Instance.new("TextButton")
-	shade.Name, shade.Size, shade.Text, shade.AutoButtonColor, shade.Selectable = "Shade", UDim2.fromScale(1, 1), "", false, false
-	shade.BackgroundColor3, shade.BackgroundTransparency, shade.BorderSizePixel, shade.Parent = Color3.fromRGB(4, 10, 18), 0.06, 0, gui
+	shade.Name, shade.Size, shade.Text, shade.AutoButtonColor, shade.Selectable = "Shade", UDim2.new(1, 400, 1, 400), "", false, false
+	shade.Position = UDim2.fromOffset(-200, -200) -- over the notch too
+	shade.BackgroundColor3, shade.BackgroundTransparency, shade.BorderSizePixel, shade.Parent = Look.DEEP, 0.06, 0, gui
 	shade.Activated:Connect(function()
 		picked = nil
 		show()
@@ -234,7 +224,7 @@ local function edit()
 		local draw: (times: number) -> ()
 		if name == "Calls" then
 			local block = Instance.new("Frame")
-			block.BackgroundColor3 = Color3.fromRGB(8, 17, 29)
+			block.BackgroundColor3 = Look.INK
 			Chunky.round(block, 10)
 			local picture = calls:Clone()
 			picture.AnchorPoint, picture.Position, picture.Visible, picture.Parent = Vector2.one / 2, UDim2.fromScale(0.5, 0.5), true, block
@@ -244,14 +234,11 @@ local function edit()
 				scale.Scale = base * times
 			end
 		else
-			local round = (real[name] or real.Low):Clone() -- jump is Roblox's own picture: ours stands in for it
-			if not real[name] then
-				HudIcons.show(round:FindFirstChild("Icon") :: ImageLabel, "arrow-large-up");
-				(round:FindFirstChild("Word") :: TextLabel):Destroy()
-			end
-			frame, draw = round, function(times)
-				dress(round, times, 0)
-				round.BackgroundTransparency = 0.35 + 0.65 * clear
+			local round = Instance.new("Frame")
+			ThumbButton.skin(round, SIGNS[name])
+			round:SetAttribute("Main", name == "Fire")
+			frame, draw = round, function()
+				ThumbButton.paint(round, clear)
 			end
 		end
 		for _, d in frame:GetDescendants() do
@@ -283,7 +270,7 @@ local function edit()
 	local panel = Chunky.plate(gui, "Panel")
 	panel.Active, panel.ZIndex, panel.Size = true, 30, UDim2.fromOffset(WIDE, TALL)
 	local scale = Instance.new("UIScale")
-	scale.Scale, scale.Parent = math.clamp(math.min(hud.AbsoluteSize.X / 667, hud.AbsoluteSize.Y / 375), 1, 1.5), panel
+	scale.Scale, scale.Parent = math.clamp(math.min(hud.AbsoluteSize.X / 667, hud.AbsoluteSize.Y / 375, (home.Emp.center.Y - home.Emp.size.Y / 2 - 12) / TALL), 0.9, 1.5), panel -- above the grenades
 	local stands = Vector2.new(hud.AbsoluteSize.X * 0.293, 6)
 	panel.Position = UDim2.fromOffset(stands.X, stands.Y)
 	local stood = stands
@@ -374,8 +361,9 @@ local function edit()
 		for name, handle in handles do
 			local a, touching = all[name], false
 			for other, b in all do
-				local apart = (a.center - b.center):Abs() - (a.size * a.times + b.size * b.times) / 2
-				touching = touching or (other ~= name and apart.X < -2 and apart.Y < -2)
+				local off, reach = a.center - b.center, (a.size * a.times + b.size * b.times) / 2
+				local over = if name == "Calls" or other == "Calls" then math.abs(off.X) < reach.X - 2 and math.abs(off.Y) < reach.Y - 2 else off.Magnitude < reach.X - 2 -- the buttons are round
+				touching = touching or (other ~= name and over)
 			end
 			crowded = crowded or touching
 			local on = picked == name

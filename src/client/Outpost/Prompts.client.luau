@@ -12,7 +12,7 @@ local Marker = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared
 
 local gui = Instance.new("ScreenGui")
 gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset, gui.DisplayOrder, gui.Parent = "Prompts", false, true, 7, Players.LocalPlayer:WaitForChild("PlayerGui")
-local CYAN = Color3.fromRGB(70, 225, 255)
+local AMBER = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Config"):WaitForChild("Look")).AMBER -- something to press
 
 local function ours(d: Instance)
 	if d:IsA("ProximityPrompt") then
@@ -32,7 +32,7 @@ local function free(): Shown
 			return s
 		end
 	end
-	local tag = KeyTag(gui, CYAN)
+	local tag = KeyTag(gui, AMBER)
 	local scale = Instance.new("UIScale")
 	scale.Parent = tag.frame
 	local s: Shown = { scale = scale, tag = tag, on = nil, held = nil }

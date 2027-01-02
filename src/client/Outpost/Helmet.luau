@@ -3,12 +3,13 @@
 -- and health (OutpostUI puts them in), a low chin. All pieces share one cross-section, so nothing shows where they meet; the straight
 -- parts between them are one narrow strip pulled long. Visor.client moves it, together with the instruments. Pictures: vault Assets/Visor v05/visor.py.
 local HudIcons = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("HudIcons"))
+local Look = require(game:GetService("ReplicatedStorage").Shared.Config:WaitForChild("Look"))
 local Marker = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Rules"):WaitForChild("Marker"))
 
 local Helmet = {}
 Helmet.BROW = Vector2.new(500, 75) -- HUD units: the tray's picture, which stands in the middle at the very top
 Helmet.INSET = Vector2.new(40, 44) -- units from the edge of the screen to a card: clear of the lit line, and of the marks in its corners
-local INK, ICE = Color3.fromRGB(5, 13, 23), Color3.new(1, 1, 1)
+local INK, ICE = Look.INK, Color3.fromRGB(255, 222, 190)
 local CORNER, CHIN, STRIP = Vector2.new(260, 260), Vector2.new(360, 60), 48
 local OUT = 24 -- pixels of the lip that lie outside the screen, for when it moves
 
@@ -63,6 +64,7 @@ function Helmet.mount(gui: ScreenGui): Frame
 			return
 		end
 		local k = Helmet.scale(screen)
+		local clear = if screen.Y < 500 then 0.45 else 0.15 -- on a phone it is a hint of a frame: the buttons need the room
 		for _, p in set do
 			local half, wide = math.round(p.size.X * k / 2), math.round(CORNER.X * k)
 			p.middle.Size = UDim2.fromOffset(half * 2, math.round(p.size.Y * k))
@@ -71,6 +73,7 @@ function Helmet.mount(gui: ScreenGui): Frame
 			p.strip.Position = UDim2.new(if p.right then 1 else 0, if p.right then -wide else wide, if p.bottom then 1 else 0, 0)
 			p.strip.Size = UDim2.new(0.5, -half - wide + 1, 0, math.round(STRIP * k))
 			p.strip.Visible = screen.X / 2 > half + wide
+			p.middle.ImageTransparency, p.corner.ImageTransparency, p.strip.ImageTransparency = if p.bottom then clear else clear * 0.5, clear, clear
 		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)

@@ -7,12 +7,13 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local TurretRules = require(Shared:WaitForChild("Rules"):WaitForChild("TurretRules"))
 local Marker = require(Shared.Rules:WaitForChild("Marker"))
 local Holo = require(script.Parent:WaitForChild("Holo"))
 
-local PALE, DARK = Color3.fromRGB(239, 245, 249), Color3.fromRGB(6, 14, 24)
-local COLORS = { good = Holo.CYAN, worn = Holo.HEAT, bad = Color3.fromRGB(255, 82, 64) }
+local PALE, DARK = Look.IVORY, Look.INK
+local COLORS = { good = Holo.CYAN, worn = Holo.HEAT, bad = Look.RED }
 local FAR, CLOSE = 120, 50 -- studs: it shows, and its words do
 local WIDE = 170
 

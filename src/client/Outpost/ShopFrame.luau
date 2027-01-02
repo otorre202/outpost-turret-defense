@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local HudIcons = require(Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
 local ShopRules = require(Shared:WaitForChild("Rules"):WaitForChild("ShopRules"))
 local H = require(ReplicatedStorage:WaitForChild("UIHelpers")) :: any
@@ -21,8 +22,8 @@ local ShopFrame = {}
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local RGB = Color3.fromRGB
-ShopFrame.PANEL, ShopFrame.RAISED, ShopFrame.DEEP, ShopFrame.EDGE = RGB(13, 24, 38), RGB(27, 46, 66), RGB(7, 15, 25), RGB(70, 225, 255)
-ShopFrame.PALE, ShopFrame.MUTED, ShopFrame.GOLD, ShopFrame.INK, ShopFrame.GREEN, ShopFrame.OFF = RGB(239, 245, 249), RGB(172, 195, 210), RGB(255, 190, 72), RGB(30, 21, 12), RGB(120, 230, 165), RGB(60, 78, 94)
+ShopFrame.PANEL, ShopFrame.RAISED, ShopFrame.DEEP, ShopFrame.EDGE = Look.PANEL, Look.RAISED, Look.DEEP, Look.CYAN
+ShopFrame.PALE, ShopFrame.MUTED, ShopFrame.GOLD, ShopFrame.INK, ShopFrame.GREEN, ShopFrame.OFF = Look.IVORY, Look.MUTED, Look.AMBER, RGB(30, 21, 12), Look.GREEN, Look.OFF
 ShopFrame.DISPLAY = Fonts.display()
 ShopFrame.BODY = Fonts.body(Enum.FontWeight.Bold)
 local PANEL, RAISED, DEEP, EDGE = ShopFrame.PANEL, ShopFrame.RAISED, ShopFrame.DEEP, ShopFrame.EDGE
@@ -102,7 +103,7 @@ function ShopFrame.new(o: Options)
 		local k = if crystal then 1.15 else 0.86
 		at(sign, { 0, 0, big * k, big * k }, { 0, 0, small * k, small * k })
 		if not crystal then
-			local ring = box(sign, "Ring", RGB(226, 148, 40), 99)
+			local ring = box(sign, "Ring", Look.AMBER_DEEP, 99)
 			ring.AnchorPoint, ring.Position, ring.Size = Vector2.one / 2, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.56, 0.56)
 		end
 		local n = text(f, "Number", DISPLAY, GOLD, "0")
@@ -193,7 +194,7 @@ function ShopFrame.new(o: Options)
 	end
 
 	-- ===== the frame round it =====
-	local panel = box(gui, "Panel", PANEL, 14, EDGE)
+	local panel = box(gui, "Panel", PANEL, 14, Look.EDGE)
 	panel.AnchorPoint, panel.Position, panel.BackgroundTransparency, panel.Visible = Vector2.one / 2, UDim2.fromScale(0.5, 0.5), 0.04, false
 	local scale = Instance.new("UIScale")
 	scale.Parent = panel
@@ -243,10 +244,10 @@ function ShopFrame.new(o: Options)
 	end
 
 	-- ===== the one you picked =====
-	local stage = box(panel, "Stage", RGB(24, 46, 66), 12, EDGE)
+	local stage = box(panel, "Stage", Look.RAISED, 12, Look.EDGE)
 	at(stage, { 24, 256, 520, 440 }, { 12, 134, 246, 200 })
 	local shine = Instance.new("UIGradient")
-	shine.Rotation, shine.Color, shine.Parent = 90, ColorSequence.new(RGB(120, 190, 230), PALE), stage
+	shine.Rotation, shine.Color, shine.Parent = 90, ColorSequence.new(Look.MUTED, PALE), stage
 	shop.stage = stage
 	local side = box(panel, "About")
 	at(side, { 572, 256, 584, 440 }, { 270, 134, 418, 200 })
@@ -355,7 +356,7 @@ function ShopFrame.new(o: Options)
 		for _, item in o.items do
 			local tile, on = shop.tiles[item.id], item == shop.chosen
 			tile.stroke.Thickness, tile.stroke.Transparency = if on then 4 else 1, if on then 0 else 0.6
-			tile.button.BackgroundColor3 = if on then RGB(38, 74, 100) else RAISED
+			tile.button.BackgroundColor3 = if on then Look.KEY else RAISED
 		end
 		name.Text, line.Text = shop.chosen.title, shop.chosen.line
 		shop.refresh()

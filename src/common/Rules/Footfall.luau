@@ -1,15 +1,16 @@
 --!strict
+-- When a boot comes down, and on what. Pure; how it sounds: client/Outpost/Boots.
 local Footfall = {}
 local M = Enum.Material
-local floors = {
+local FLOORS: { [Enum.Material]: string } = { -- anything else is hard: Rock
 	[M.Metal] = "Deck", [M.DiamondPlate] = "Deck", [M.CorrodedMetal] = "Deck", [M.Foil] = "Deck",
-	[M.Sand] = "Sand", [M.Ground] = "Sand", [M.Grass] = "Sand", [M.LeafyGrass] = "Sand", [M.Sandstone] = "Sand",
+	[M.Sand] = "Sand", [M.Ground] = "Dirt", [M.Grass] = "Grass", [M.LeafyGrass] = "Grass",
 	[M.Mud] = "Wet", [M.Water] = "Wet",
 }
+Footfall.SURFACES = { "Deck", "Sand", "Dirt", "Grass", "Rock", "Wet" }
 
-function Footfall.cue(material: Enum.Material, left: boolean): string?
-	if material == M.Air then return nil end
-	return (floors[material] or "Hard") .. (if left then "L" else "R")
+function Footfall.surface(material: Enum.Material): string?
+	return if material == M.Air then nil else FLOORS[material] or "Rock"
 end
 
 function Footfall.advance(phase: number, distance: number, stance: string): (number, boolean)

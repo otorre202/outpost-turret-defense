@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local Marker = require(Shared:WaitForChild("Rules"):WaitForChild("Marker"))
 local DropshipRules = require(Shared.Rules:WaitForChild("DropshipRules"))
 local HudIcons = require(Shared:WaitForChild("Config"):WaitForChild("HudIcons"))
@@ -22,7 +23,7 @@ local state = ReplicatedStorage:WaitForChild("GameState")
 local RANGE = 90 -- studs: they open fire at 60
 local RADIUS = 58 -- HUD units
 local PULSE, RUN = 2.2, 0.9 -- seconds from one to the next, and how long it takes to the rim
-local RED, CYAN, WHITE, DARK, MUTED = Color3.fromRGB(255, 70, 52), Color3.fromRGB(70, 225, 255), Color3.fromRGB(239, 245, 249), Color3.fromRGB(8, 17, 29), Color3.fromRGB(172, 195, 210)
+local RED, CYAN, WHITE, DARK, MUTED = Look.RED, Look.CYAN, Look.IVORY, Look.INK, Look.MUTED
 local DISPLAY = Fonts.display()
 local BODY = Fonts.body()
 
@@ -43,19 +44,19 @@ local function circle(parent: Instance, size: UDim2, thick: number, clear: numbe
 end
 local dial = Instance.new("Frame")
 dial.Name, dial.AnchorPoint, dial.Position, dial.Size, dial.BackgroundTransparency, dial.Parent = "Dial", middle, UDim2.fromOffset(78, 72), UDim2.fromOffset(RADIUS * 2, RADIUS * 2), 1, panel
-for name, it in { haze = { DARK, 0.3, 2.1, -3 }, dial = { CYAN, 0.12, 74 / 58, -2 } } :: { [string]: { any } } do -- the picture is 74 out where its rim is 58; its rings stand at 60 studs, inside which they shoot, and at 30
+for name, it in { haze = { DARK, 0.5, 2.1, -3 }, dial = { Look.IVORY, 0.55, 74 / 58, -2 } } :: { [string]: { any } } do -- the picture is 74 out where its rim is 58; its rings stand at 60 studs, inside which they shoot, and at 30
 	local l = HudIcons.new(name, dial, it[1], it[2])
 	l.AnchorPoint, l.Position, l.Size, l.ZIndex = middle, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(it[3], it[3]), it[4]
 end
-local cone = HudIcons.new("cone", dial, CYAN, 0.45)
+local cone = HudIcons.new("cone", dial, Look.IVORY, 0.72)
 cone.Size = UDim2.fromScale(1, 1)
-local pulse, pulseLine = circle(dial, UDim2.new(), 2, 1)
+local pulse, pulseLine = circle(dial, UDim2.new(), 1.5, 1)
 local rose = Instance.new("Frame") -- turns with your heading
 rose.AnchorPoint, rose.Position, rose.Size, rose.BackgroundTransparency, rose.Parent = middle, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), 1, dial
-for i = 0, 35 do
+for i = 0, 35, 3 do -- every 30 degrees
 	local tick, a, long = Instance.new("Frame"), math.rad(i * 10), i % 9 == 0
-	tick.AnchorPoint, tick.BorderSizePixel, tick.BackgroundColor3 = middle, 0, if i == 0 then WHITE else CYAN
-	tick.Size, tick.BackgroundTransparency, tick.Rotation = UDim2.fromOffset(if long then 2 else 1, if long then 7 elseif i % 3 == 0 then 5 else 3), if long then 0 else 0.45, i * 10
+	tick.AnchorPoint, tick.BorderSizePixel, tick.BackgroundColor3 = middle, 0, WHITE
+	tick.Size, tick.BackgroundTransparency, tick.Rotation = UDim2.fromOffset(if i == 0 then 2 else 1, if long then 7 else 4), if long then 0.2 else 0.6, i * 10
 	tick.Position, tick.Parent = UDim2.fromOffset(RADIUS + math.sin(a) * (RADIUS + 3.5), RADIUS - math.cos(a) * (RADIUS + 3.5)), rose
 end
 local north = Instance.new("TextLabel")
@@ -84,9 +85,9 @@ local contacts, nearest = reading(32, "CONTACTS"), reading(76, "NEAREST")
 local function fit()
 	local s = Marker.scale((Workspace.CurrentCamera :: Camera).ViewportSize)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	scale.Scale = s * (if touch then 0.8 else 1)
+	scale.Scale = s * (if touch then 0.72 else 1)
 	if touch then
-		panel.AnchorPoint, panel.Position = Vector2.zero, UDim2.fromOffset(6, 182)
+		panel.AnchorPoint, panel.Position = Vector2.zero, UDim2.fromOffset(14, 188)
 	else
 		panel.AnchorPoint, panel.Position = Vector2.new(0, 1), UDim2.new(0, 34 * s, 1, -44 * s)
 	end
@@ -124,7 +125,7 @@ RunService.RenderStepped:Connect(function()
 	local look, here = camera.CFrame.LookVector, root.Position
 	beat = os.clock() % PULSE
 	local out = math.clamp(beat / RUN, 0, 1)
-	pulse.Size, pulseLine.Transparency = UDim2.fromScale(out, out), 0.3 + 0.7 * out ^ 2
+	pulse.Size, pulseLine.Transparency = UDim2.fromScale(out, out), 0.5 + 0.5 * out ^ 2
 	local north = math.deg(math.atan2(look.X, -look.Z)) % 360 -- -Z is north
 	rose.Rotation = -north
 

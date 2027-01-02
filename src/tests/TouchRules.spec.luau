@@ -4,12 +4,15 @@ return function(Shared: any)
 	local PHONE = Vector2.new(667, 375)
 	return {
 		["the usual buttons fit a small phone without touching"] = function(t)
-			local usual = Rules.usual(Vector2.new(607, 320), 70)
-			for name, a in usual do
-				t.eq(Rules.inside(a.center, a.size, PHONE), a.center, name .. " is on the screen")
-				for other, b in usual do
-					local d = a.center - b.center
-					t.ok(name == other or math.max(math.abs(d.X), math.abs(d.Y)) >= (a.size + b.size) / 2, `{name} and {other} overlap`)
+			for _, size in { 70, 120 } do -- Roblox's jump button on a phone and on a tablet
+				local screen = if size == 70 then PHONE else Vector2.new(1024, 768)
+				local usual = Rules.usual(screen - Vector2.new(60, 55) - Vector2.one * (size - 70) / 2, size)
+				for name, a in usual do
+					t.eq(Rules.inside(a.center, a.size, screen), a.center, name .. " is on the screen")
+					t.ok(a.size >= 44, name .. " is big enough for a thumb")
+					for other, b in usual do
+						t.ok(name == other or (a.center - b.center).Magnitude >= (a.size + b.size) / 2 + 6, `{name} and {other} are too close`)
+					end
 				end
 			end
 		end,

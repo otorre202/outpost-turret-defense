@@ -2,12 +2,21 @@
 return function(Shared: any)
 	local F = require(Shared.Rules.Footfall)
 	return {
-		["boots match the floor and alternate"] = function(t)
-			t.eq(F.cue(Enum.Material.DiamondPlate, true), "DeckL")
-			t.eq(F.cue(Enum.Material.Metal, false), "DeckR")
-			t.eq(F.cue(Enum.Material.Sand, true), "SandL")
-			t.eq(F.cue(Enum.Material.Concrete, false), "HardR")
-			t.eq(F.cue(Enum.Material.Air, true), nil)
+		["boots match the floor"] = function(t)
+			local M = Enum.Material
+			for material, surface in { [M.DiamondPlate] = "Deck", [M.Sand] = "Sand", [M.Ground] = "Dirt", [M.Grass] = "Grass", [M.Sandstone] = "Rock", [M.Basalt] = "Rock", [M.Mud] = "Wet" } do
+				t.eq(F.surface(material), surface)
+				t.ok(table.find(F.SURFACES, surface), surface)
+			end
+			t.eq(F.surface(M.Air), nil)
+		end,
+		["every floor has a heel and a toe"] = function(t)
+			local recipes = game:GetService("StarterPlayer").StarterPlayerScripts:FindFirstChild("SoundRecipes", true)
+			for _, surface in F.SURFACES do
+				for _, part in { "Step", "Toe" } do
+					t.ok(recipes.Source:find(`{part}{surface} = `, 1, true), part .. surface)
+				end
+			end
 		end,
 		["stride counts follow distance across phone and desktop frame rates"] = function(t)
 			for _, hz in { 30, 60, 120 } do

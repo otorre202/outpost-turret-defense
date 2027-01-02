@@ -10,24 +10,31 @@ export type Saved = { [string]: { number } } -- name -> { x, y, times the usual 
 TouchRules.NAMES = { "Fire", "Aim", "Reload", "Low", "Swap", "Jump", "Calls", "Plasma", "Emp", "Knife" }
 TouchRules.LEAST, TouchRules.MOST, TouchRules.STEP = 0.7, 2, 0.1 -- times the usual size, and one press of + or -
 TouchRules.FADE, TouchRules.FADE_STEP = 0.8, 0.1 -- how see-through the buttons can get
-local SMALL, GAP = 56, 12
+local SMALL, OFTEN, GAP = 48, 54, 11 -- OFTEN: aim and dash, which you press all the time
 
--- jump: the middle and size of Roblox's own jump button. Fire sits beside it with Aim and Reload above; over jump, crouch and the next gun;
--- the grenades left of Aim and Reload, and the knife over them all: that one only comes up next to an enemy.
+-- jump: the middle and size of Roblox's own jump button. The trigger sits beside it, and round the trigger, where a thumb swings: reload, the
+-- plasma grenade and aim. Over jump: dash, then the next gun. Above the grenade the other one; above aim the knife, which only comes up
+-- next to an enemy.
 function TouchRules.usual(jump: Vector2, size: number): { [string]: Spot }
 	local fire = math.clamp(math.floor(size * 1.15), 72, 110)
-	local bottom = jump.Y + size / 2
-	local fireAt = Vector2.new(jump.X - size / 2 - GAP - fire / 2, bottom - fire / 2)
+	local fireAt = Vector2.new(jump.X - size / 2 - GAP - fire / 2, jump.Y + size / 2 - fire / 2)
+	local function round(degrees: number, across: number): Vector2
+		local a = math.rad(degrees)
+		return fireAt + Vector2.new(-math.cos(a), -math.sin(a)) * (fire / 2 + GAP + across / 2)
+	end
+	local aim, plasma = round(90, OFTEN), round(45, SMALL)
+	local low = Vector2.new(jump.X, math.min(aim.Y, jump.Y - size / 2 - GAP - OFTEN / 2)) -- in line with aim
+	local above = low.Y - OFTEN / 2 - GAP - SMALL / 2
 	return {
 		Jump = { center = jump, size = size },
 		Fire = { center = fireAt, size = fire },
-		Aim = { center = Vector2.new(fireAt.X, bottom - fire - 10 - SMALL / 2), size = SMALL },
-		Reload = { center = Vector2.new(fireAt.X, bottom - fire - 10 - SMALL * 1.5 - GAP), size = SMALL },
-		Low = { center = Vector2.new(jump.X, jump.Y - size / 2 - GAP - SMALL / 2), size = SMALL },
-		Swap = { center = Vector2.new(jump.X, jump.Y - size / 2 - GAP * 2 - SMALL * 1.5), size = SMALL },
-		Plasma = { center = Vector2.new(fireAt.X - SMALL - GAP, bottom - fire - 10 - SMALL / 2), size = SMALL },
-		Emp = { center = Vector2.new(fireAt.X - SMALL - GAP, bottom - fire - 10 - SMALL * 1.5 - GAP), size = SMALL },
-		Knife = { center = Vector2.new(fireAt.X, bottom - fire - 10 - SMALL * 2.5 - GAP * 2), size = SMALL },
+		Reload = { center = round(0, SMALL), size = SMALL },
+		Plasma = { center = plasma, size = SMALL },
+		Aim = { center = aim, size = OFTEN },
+		Low = { center = low, size = OFTEN },
+		Swap = { center = Vector2.new(jump.X, above), size = SMALL },
+		Emp = { center = Vector2.new(plasma.X, plasma.Y - SMALL - GAP), size = SMALL },
+		Knife = { center = Vector2.new(aim.X, above), size = SMALL },
 	}
 end
 

@@ -8,6 +8,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
+local Look = require(Shared:WaitForChild("Config"):WaitForChild("Look"))
 local HudIcons = require(Shared.Config:WaitForChild("HudIcons"))
 local Progression = require(Shared.Config:WaitForChild("Progression"))
 local ArmorRules = require(Shared:WaitForChild("Rules"):WaitForChild("ArmorRules"))
@@ -17,7 +18,7 @@ local Holo = require(script.Parent:WaitForChild("Holo"))
 local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local UiSound = require(script.Parent:WaitForChild("UiSound"))
 
-local GOLD, PALE, MUTED = Color3.fromRGB(255, 190, 72), Color3.fromRGB(239, 245, 249), Color3.fromRGB(150, 178, 194)
+local GOLD, PALE, MUTED = Look.AMBER, Look.IVORY, Look.MUTED
 local BIG = { { "Core", "lightning-bolt", "CORE" }, { "Gunship", "rocket", "GUNSHIP" }, { "Armor", "rocket", "TANK" }, { "Boss", "crosshairs", "CRAWLER" }, { "Assault", "shield-check", "ASSAULT" } }
 local WIDE, TALL = 560, 390
 local AFTER = 0.9 -- seconds of the chord before anything counts
@@ -92,7 +93,7 @@ return function(parent: Frame): Card
 	-- your level
 	local rank = text(frame, Fonts.display(), 20, GOLD, 22, 258, 70, Enum.TextXAlignment.Left)
 	local track = box(96, 268, 442, 8)
-	track.BackgroundTransparency, track.BackgroundColor3 = 0.55, Color3.fromRGB(60, 78, 94)
+	track.BackgroundTransparency, track.BackgroundColor3 = 0.55, Look.OFF
 	local fill = box(0, 0, 0, 8, track)
 	fill.BackgroundTransparency, fill.BackgroundColor3 = 0, GOLD
 	local prize = text(frame, Fonts.body(), 18, PALE, 22, 288, WIDE - 44)

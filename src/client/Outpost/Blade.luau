@@ -26,10 +26,8 @@ local ViewArm = require(script.Parent:WaitForChild("ViewArm"))
 local Blade = {}
 local player = Players.LocalPlayer
 local V, FLAT = Vector3.new, Vector3.new(1, 0, 1)
-local BLEND, BACK = 0.045, 0.34 -- seconds into a cut from wherever the blade was, and back to rest after it
+local BACK = 0.34 -- seconds back to rest after a cut
 local CHEST = CFrame.new(0, 0.75, 0) -- from the root
-local EYES = CFrame.new(0.45, -1.75, -4.7) * CFrame.Angles(math.rad(26), 0, 0) -- what your own cuts turn round, from your eyes: tilted up, so the blade crosses the picture instead of pointing away from you
-local OVER = CFrame.new(0.45, -1.8, -4.7) * CFrame.Angles(math.rad(16), 0, 0) -- and the one from above
 local REST = CFrame.new(0.75, -0.05, -1.2) * CFrame.Angles(math.rad(98), 0, math.rad(-6)) -- the blade at rest, from the chest: upright, a little back
 local VIEW = CFrame.new(1.5, -1.75, -5) * CFrame.Angles(0, 0, math.rad(-30)) * CFrame.Angles(math.rad(70), 0, math.rad(-40)) -- and from your eyes: both fists on the hilt low in front of you, the blade leaning right (owner's example: Kubold's two-handed set)
 local RUN = CFrame.new(2.1, -2.3, -5.2) * CFrame.Angles(0, 0, math.rad(-42)) * CFrame.Angles(math.rad(72), 0, math.rad(-40)) -- on the run: the same hold, lower and more to the side
@@ -68,7 +66,7 @@ end
 
 local function since(s: Swing): number
 	local t = os.clock() - s.at
-	return if s.bite then Rules.bitten(t) else t
+	return if s.bite then Rules.bitten(s.cut, t) else t
 end
 
 -- What the body does for the cut (SwordRules.body), once a frame.
@@ -78,7 +76,7 @@ local function follow(who: Player): Held
 	h.moved = now
 	local t = if s then since(s) else math.huge
 	local turn, lean, foot, step = 0, 0, h.foot, 0
-	if s and t < Rules.LONG then
+	if s and t < Rules.CUTS[s.cut].long then
 		turn, lean, foot = Rules.body(s.cut, t)
 		step = 1
 	end
@@ -95,15 +93,17 @@ end
 local function draw(who: Player, base: CFrame, off: CFrame, rest: CFrame, parent: Instance, mine: boolean?): CFrame
 	local s, h, at = swings[who], heldBy(who), rest
 	if s then
-		local t = since(s)
-		at = off * Rules.hand(s.cut, t, mine)
-		if t < BLEND and s.from then
-			at = s.from:Lerp(at, t / BLEND * (2 - t / BLEND))
-		elseif t > Rules.LONG then
-			local u = math.clamp((t - Rules.LONG) / BACK, 0, 1)
+		local t, c = since(s), Rules.CUTS[s.cut]
+		at = off * Rules.pose(s.cut, Rules.swept(s.cut, t), mine)
+		if t < c.wind and s.from then -- from wherever the blade was
+			at = s.from:Lerp(at, t / c.wind * (2 - t / c.wind))
+		elseif t > c.long then
+			local u = math.clamp((t - c.long) / BACK, 0, 1)
 			at = at:Lerp(rest, u * u * (3 - 2 * u))
 		end
-		Arc.set(s.arc, base * off, s.cut, t, 1, mine)
+		Arc.set(s.arc, s.cut, t, 1, function(swept)
+			return base * off * Rules.pose(s.cut, swept, mine)
+		end)
 	end
 	h.last, h.drawn = at, os.clock();
 	(h.model.PrimaryPart :: BasePart).CFrame = base * at
@@ -132,8 +132,8 @@ local function start(who: Player, cut: number, look: Vector3, bite: boolean?)
 	swings[who] = s
 	s.cut, s.at, s.look, s.bite, s.from = cut, os.clock(), look, bite, if os.clock() - h.drawn < 0.2 then h.last else nil
 	local root = char:FindFirstChild("HumanoidRootPart")
-	SoundRecipes.play("Slash", if who == player then nil else root, if who == player then 1 else 1.5)
-	task.delay(Rules.HIT, function() -- what lies there is each client's own, so each cuts it: the server has only the enemy
+	SoundRecipes.play(if cut == #Rules.CUTS then "SlashHeavy" else "Slash", if who == player then nil else root, if who == player then 1 else 1.5)
+	task.delay(Rules.CUTS[cut].hit, function() -- what lies there is each client's own, so each cuts it: the server has only the enemy
 		if root and root:IsA("BasePart") and root.Parent then
 			Slicer.slash(root.Position, look, cut)
 		end
@@ -214,19 +214,19 @@ end
 RunService:BindToRenderStep("SwordView", Enum.RenderPriority.Camera.Value + 4, function(dt)
 	local now, camera = os.clock(), Workspace.CurrentCamera
 	for who, s in swings do
-		if since(s) > Rules.LONG + BACK or not s.char.Parent or who.Character ~= s.char or not armed(who) then
+		if since(s) > Rules.CUTS[s.cut].long + BACK or not s.char.Parent or who.Character ~= s.char or not armed(who) then
 			away(who)
 		end
 	end
 	if camera and mine and mine.Parent and armed(player) and not player:GetAttribute("Shoulder") then
-		local s, h = swings[player], follow(player)
+		local h = follow(player)
 		if not GuiService.ReducedMotionEnabled then -- your head goes with it: tilted and moved, never turned, so your aim stays (Jolt)
 			camera.CFrame *= CFrame.new(-0.35 * h.turn, -0.5 * math.max(0, h.lean), 0) * CFrame.Angles(0, 0, 0.07 * h.turn)
 		end
 		local running = player:GetAttribute("Pace") == "run"
 		carried += ((if running then 1 else 0) - carried) * (1 - math.exp(-(if running then 9 else 15) * dt)) -- like a gun (GunClient)
 		local shoulders = camera.CFrame * CFrame.Angles(0, -0.5 * h.turn, 0)
-		local blade = draw(player, camera.CFrame, if s and s.cut == 3 then OVER else EYES, sway * VIEW:Lerp(RUN, carried), camera, true)
+		local blade = draw(player, camera.CFrame, CFrame.identity, sway * VIEW:Lerp(RUN, carried), camera, true)
 		place(fist(shoulders * (SHOULDERS.Right + RUNNING.Right * carried), blade, 0))
 		placeLeft(if player:GetAttribute("Throwing") then nil else fist(shoulders * (SHOULDERS.Left + RUNNING.Left * carried), blade * LOWER, 0))
 	else
@@ -307,6 +307,8 @@ function Blade.slash(held: boolean?)
 	end
 	local flat = camera.CFrame.LookVector * FLAT
 	local look = if flat.Magnitude > 0.05 then flat.Unit else root.CFrame.LookVector
+	last = Rules.next(last, now - lastAt)
+	lastAt = now
 	local prey = Blade.near(root, look, Rules.LUNGE)
 	if prey then
 		local to = (prey.Position - root.Position) * FLAT
@@ -314,11 +316,9 @@ function Blade.slash(held: boolean?)
 			look = to.Unit
 		end
 		if to.Magnitude > Rules.CLOSE + 0.5 then
-			Blink.go(root, Blink.path(humanoid, root, look, to.Magnitude - Rules.CLOSE), Rules.HIT, look * 12)
+			Blink.go(root, Blink.path(humanoid, root, look, to.Magnitude - Rules.CLOSE), Rules.CUTS[last].hit, look * 12)
 		end
 	end
-	last = Rules.next(last, now - lastAt)
-	lastAt = now
 	start(player, last, look, prey ~= nil or Slicer.near(root.Position, look))
 	player:SetAttribute("Slashing", true)
 	Net.fire("Slash", look)

@@ -323,6 +323,7 @@ local function applyInputMode()
 	unlockButton.Visible = not aiming and (player:GetAttribute("Aboard") == false or player:GetAttribute("Dropping") == true)
 	crosshair.Visible = aiming
 	panel.frame.Visible = not player:GetAttribute("Dropping") and not player:GetAttribute("Placing") and not player:GetAttribute("Mortar")
+		and not (UserInputService.TouchEnabled and player:GetAttribute("Aboard") == true) -- your points have that corner of a phone on the ship
 	if fireButton then fireButton.Visible = armed end
 	if reloadButton then reloadButton.Visible = armed and not gun.melee end
 	if lowButton then lowButton.Visible = armed and up end

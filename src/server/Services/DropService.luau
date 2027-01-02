@@ -196,7 +196,7 @@ function DropService.doors(): { ProximityPrompt }
 			door.Name, door.Anchored, door.CanCollide, door.CanQuery, door.CanTouch, door.Transparency, door.Size = "DropPod", true, false, false, false, 1, Vector3.one
 			door.CFrame, door.Parent = bay * CFrame.new(at.X - side * 5.5, at.Y + 6, at.Z + 1.5), ship -- its hatch looks at the bridge between them
 			prompt.ActionText, prompt.ObjectText, prompt.HoldDuration = "Board and drop", `Drop pod 0{index}`, 0.3
-			prompt.MaxActivationDistance, prompt.RequiresLineOfSight, prompt.Parent = 15, false, door
+			prompt.MaxActivationDistance, prompt.RequiresLineOfSight, prompt.Parent = 7, false, door -- from the landing, not from the deck
 			door:SetAttribute("Index", index)
 			doors[index] = prompt
 		end
@@ -288,10 +288,6 @@ local function onCharacter(player: Player, char: Model)
 end
 
 function DropService:Start()
-	local ship = Workspace:FindFirstChild("LongWatch")
-	if ship and ship:IsA("Model") then
-		BayPlan.apply(ship)
-	end
 	local function added(player: Player)
 		aboard[player] = true -- everyone arrives on the Long Watch
 		player:SetAttribute("Aboard", true)

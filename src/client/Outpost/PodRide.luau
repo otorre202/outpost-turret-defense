@@ -117,7 +117,7 @@ local function PodRide(parent: Instance, index: number, low: boolean): Ride?
 	local sill = (pod0 * CFrame.new(0, 6.3, -4.6)).Position
 	local floor = O.Position.Y + 6.2 -- his root, standing on the platform
 	local foot = V(sill.X, floor, sill.Z) + out * V(1, 0, 1) * 2.6
-	local from = (O * CFrame.new(x * 0.2, 6.2, -7.4)).Position
+	local from = (O * CFrame.new(x * 0.2, 6.2, -12)).Position
 	local course = ((foot - from) * V(1, 0, 1)).Unit
 	local path: Cine.Track? = nil
 	local seat0 = Vector3.zero
@@ -160,6 +160,10 @@ local function PodRide(parent: Instance, index: number, low: boolean): Ride?
 		if ship:GetAttribute("JawTravel") ~= travel then
 			ship:SetAttribute("JawTravel", travel)
 		end
+		local back = Cine.smooth(T.seal - 0.3, T.seal + 0.15, s) -- out of the hatch's way, as soon as he is in
+		if ship:GetAttribute("BridgeIn") ~= back then
+			ship:SetAttribute("BridgeIn", back)
+		end
 		below.step((workspace.CurrentCamera :: Camera).CFrame.Position, s - T.start)
 		tail.step(s)
 		local locked = Cine.smooth(T.harness, T.harness + 0.08, s)
@@ -182,6 +186,7 @@ local function PodRide(parent: Instance, index: number, low: boolean): Ride?
 	self.destroy = function()
 		ship:SetAttribute("Launching", nil)
 		ship:SetAttribute("JawTravel", nil)
+		ship:SetAttribute("BridgeIn", nil)
 		if marking and marking:IsA("SurfaceGui") then marking.Enabled = true end
 		rig:Destroy()
 		below.destroy()

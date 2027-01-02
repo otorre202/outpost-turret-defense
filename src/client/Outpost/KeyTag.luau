@@ -11,12 +11,12 @@ local Holo = require(script.Parent:WaitForChild("Holo"))
 export type KeyTag = { frame: TextButton, say: (word: string, line: string, key: Enum.KeyCode, pad: Enum.KeyCode) -> (), fill: (share: number) -> () }
 
 local PALE, MUTED, DARK = Color3.fromRGB(239, 245, 249), Color3.fromRGB(172, 205, 220), Color3.fromRGB(6, 14, 24)
-local CAP, GAP, SIDE = 40, 12, 12
+local CAP, GAP, SIDE, TALL = 40, 12, 12, 58
 
 return function(parent: Instance, color: Color3): KeyTag
 	local frame = Instance.new("TextButton")
 	frame.Name, frame.Text, frame.AutoButtonColor, frame.BackgroundTransparency, frame.Selectable = "KeyTag", "", false, 1, false
-	frame.AnchorPoint, frame.Position, frame.Parent = Vector2.one / 2, UDim2.fromScale(0.5, 0.5), parent
+	frame.AnchorPoint, frame.Position, frame.Size, frame.Parent = Vector2.one / 2, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(200, TALL), parent
 	Holo.plate(frame, false, color)
 	local cap = HudIcons.new("plate", frame, color, 0)
 	cap.AnchorPoint, cap.Position, cap.Size = Vector2.new(0, 0.5), UDim2.new(0, SIDE, 0.5, 0), UDim2.fromOffset(CAP, CAP)
@@ -40,7 +40,8 @@ return function(parent: Instance, color: Color3): KeyTag
 
 	local function measure()
 		local wide = math.max(word.TextBounds.X, if line.Text == "" then 0 else line.TextBounds.X)
-		frame.Size = UDim2.fromOffset(SIDE + CAP + GAP + wide + SIDE + 6, 58)
+		local scale = math.max(0.4, frame.AbsoluteSize.Y / TALL) -- the words are measured on the screen, after any UIScale
+		frame.Size = UDim2.fromOffset(SIDE + CAP + GAP + wide / scale + SIDE + 6, TALL)
 	end
 	word:GetPropertyChangedSignal("TextBounds"):Connect(measure)
 	line:GetPropertyChangedSignal("TextBounds"):Connect(measure)

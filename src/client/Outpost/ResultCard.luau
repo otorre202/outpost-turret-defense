@@ -1,6 +1,7 @@
 --!strict
 -- What the mission paid, when you are back aboard: a chord, then the points count up with a ding for every step, the Xenite one by one,
 -- and those of the five big ones you got light up. One line about the run, and your level: the bar fills, and the suit that comes next. OutpostUI makes the dialog round it.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -17,7 +18,7 @@ local SoundRecipes = require(script.Parent:WaitForChild("SoundRecipes"))
 local UiSound = require(script.Parent:WaitForChild("UiSound"))
 
 local GOLD, PALE, MUTED = Color3.fromRGB(255, 190, 72), Color3.fromRGB(239, 245, 249), Color3.fromRGB(150, 178, 194)
-local BIG = { { "Core", "lightning-bolt", "CORE" }, { "Gunship", "rocket", "GUNSHIP" }, { "Armor", "rocket", "TANK" }, { "Boss", "crosshairs", "CRAWLER" }, { "Assault", "shield-check", "SURVIVED" } }
+local BIG = { { "Core", "lightning-bolt", "CORE" }, { "Gunship", "rocket", "GUNSHIP" }, { "Armor", "rocket", "TANK" }, { "Boss", "crosshairs", "CRAWLER" }, { "Assault", "shield-check", "ASSAULT" } }
 local WIDE, TALL = 560, 390
 local AFTER = 0.9 -- seconds of the chord before anything counts
 local COUNT = { 1, 2.6 } -- seconds: a handful of points, and a thousand or more
@@ -140,6 +141,16 @@ return function(parent: Frame): Card
 			end
 			prize.Text, prize.TextColor3 = soon, PALE
 			level(0)
+			local function rise(at: number) -- a level, each one a step higher than the last
+				UiSound.play("Level", 1 + math.min(2, at - before - 1) / 8)
+				prize.Text, prize.TextColor3 = `LEVEL {at}`, GOLD
+				fill.BackgroundColor3 = PALE
+				TweenService:Create(fill, TweenInfo.new(0.7), { BackgroundColor3 = GOLD }):Play()
+				if not GuiService.ReducedMotionEnabled then
+					rank.TextSize = 29
+					TweenService:Create(rank, TweenInfo.new(0.5, Enum.EasingStyle.Back), { TextSize = 20 }):Play()
+				end
+			end
 			local long = COUNT[1] + (COUNT[2] - COUNT[1]) * math.clamp(math.log10(math.max(1, r.points)) / 3, 0, 1)
 			task.delay(if home then AFTER else 0, function()
 				local at, start = before, os.clock()
@@ -148,12 +159,21 @@ return function(parent: Frame): Card
 					local now = level(1 - (1 - u) ^ 2)
 					if now > at and mine == turn then
 						at = now
-						UiSound.play("Tier")
+						rise(at)
 					end
 					RunService.PreRender:Wait()
 				until u >= 1 or mine ~= turn
-				if mine == turn and new then
+				if at > before then
+					task.wait(0.9) -- its notes first
+				end
+				if mine ~= turn then
+					return
+				elseif new then
 					prize.Text, prize.TextColor3 = `NEW: the {new} suit is ready for you`, GOLD
+					UiSound.play("Suit")
+					SoundRecipes.play("SuitWon")
+				else
+					prize.Text, prize.TextColor3 = soon, PALE
 				end
 			end)
 			points.Text, gems.Text = if home then "0" else ShopRules.number(r.points), if home then "0" else tostring(r.xenite)

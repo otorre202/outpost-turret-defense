@@ -1,6 +1,6 @@
 --!strict
 -- The Long Watch's surfaces and paint (owner's reference photos, 2026-12-22): worn neutral gunmetal, plated walls, grip-plate deck.
--- Run in Studio Edit after DropBayBuild, or to change the palette:
+-- Run in Studio Edit after LongWatchBuild, or to change the palette:
 --   require(game.ServerStorage.Tests.Tools.ShipSurfaces:Clone()).apply(workspace.LongWatch)
 -- Uses one shared MaterialVariant per surface. A SurfaceAppearance on each of 344 pieces asked Roblox for 344 texture packs, which
 -- it rate limits, and the ship turned white (BUG-047).

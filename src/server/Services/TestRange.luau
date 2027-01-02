@@ -214,8 +214,8 @@ function TestRange:Start()
 	local spots = CollectionService:GetTagged("ShipSpot")
 	local spot = spots[1]
 	if ship and spot and spot:IsA("BasePart") then
-		local at = V(-9, spot.Position.Y, spot.Position.Z + 5) -- by the sign of pod 04
-		terminal(ship, CFrame.lookAlong(at, -Vector3.zAxis), "Go to", "TEST MAP (only in Studio)", cyan).Triggered:Connect(function(player)
+		local at = (ship :: Model):GetPivot().Position + V(-25.5, 0.03, 35) -- by the port wall
+		terminal(ship, CFrame.lookAlong(at, Vector3.xAxis), "Go to", "TEST MAP (only in Studio)", cyan).Triggered:Connect(function(player)
 			pcall(player.RequestStreamAroundAsync, player, START.Position)
 			if PhaseService.practice(player, START) then
 				reset()

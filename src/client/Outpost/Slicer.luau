@@ -24,6 +24,8 @@ local AGAIN = 3 -- lumps one swing goes through; the others near it only get a k
 local SMALL = 0.8 -- studs: anything smaller is only knocked away
 local SMOKES = 4 -- of the faces of one cut, the biggest: each has its smoke and sparks
 local BUDGET = 0.004 -- seconds of cutting a frame
+local FULL = 2 -- seconds until it tries again when the device has no room for more cut plates
+local full = -math.huge
 
 -- ===== the shapes, read once and ahead of time: reading one takes a while
 type Shape = { mesh: EditableMesh, size: Vector3, ids: { number }, at: { Vector3 }, spot: { number }, faces: { number } } -- spot: the same number for corners in one place. faces: three of ids each
@@ -140,6 +142,9 @@ local function build(shape: Shape, at: { Vector3 }, from: Scrap.Plate, cap: bool
 		low, high = low:Min(v), high:Max(v)
 	end
 	local middle = (low + high) / 2
+	if os.clock() - full < FULL then
+		return nil
+	end
 	local ok, part = pcall(function()
 		local mesh = AssetService:CreateEditableMeshAsync(Content.fromObject(shape.mesh), { FixedSize = true })
 		for i, id in shape.ids do
@@ -153,6 +158,7 @@ local function build(shape: Shape, at: { Vector3 }, from: Scrap.Plate, cap: bool
 	end)
 	breathe()
 	if not ok then
+		full = os.clock()
 		return nil
 	end
 	part.Size = ((high - low) * from.scale):Max(V(0.02, 0.02, 0.02))

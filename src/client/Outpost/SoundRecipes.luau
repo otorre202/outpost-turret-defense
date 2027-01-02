@@ -301,6 +301,7 @@ local RECIPES: { [string]: { Layer } } = {
 	TrooperReel = { { id = 9114776906, volume = 0.7, pitch = 1.25 }, { id = 9119992534, volume = 0.35, pitch = 1.7 } }, -- a knock on the plates, and a spark
 	ObjectiveNew = { { id = 9117889191, volume = 0.9, pitch = 1.25 }, { id = 9114344096, volume = 0.8, pitch = 2, delay = 0.08 } },
 	ObjectiveDone = { { id = 9114344096, volume = 1.1, pitch = 1.6 }, { id = 9114344096, volume = 1, pitch = 2.4, delay = 0.16 } },
+	SuitWon = { { id = "Whomp", volume = 2.2, pitch = 0.6 }, { id = "Whomp", volume = 3, pitch = 0.5, delay = 0.78 } }, -- under the notes for a new suit (UiSound.Suit)
 	MissionLost = { { id = "Sub", volume = 0.6, pitch = 0.7 }, { id = 9117869522, volume = 1.2, pitch = 0.62, offset = 0.5, delay = 0.05 } }, -- Power Down 3, low: that was it
 	CoreFall = { { id = 9114428742, volume = 2, pitch = 0.8 }, { id = 9126233944, volume = 1.6, pitch = 0.75, delay = 1.55 } }, -- the way down (RunRules.CORE_FALL), and the ground
 	SamLock = { { id = 9117889191, volume = 0.8, pitch = 1.5 } }, -- the arms' lock, higher: it has something
@@ -339,9 +340,15 @@ local RECIPES: { [string]: { Layer } } = {
 	SwordOut = { { id = "Shing", volume = 0.24, pitch = 0.9 }, { id = 9118883081, volume = 0.5, pitch = 1.5, delay = 0.12 }, { id = 9114344096, volume = 0.45, pitch = 1.4, delay = 0.12 } }, -- drawn, and it lights up
 	Slash = {
 		{ id = "Arm", volume = 0.21, pitch = 1.15, length = 0.4, most = 4 }, -- both arms
-		{ id = "Swish", volume = 1.4, pitch = 0.82, delay = 0.045, most = 4 }, -- the blade, loudest when it is in front of you (SwordRules.HIT)
+		{ id = "Swish", volume = 1.4, pitch = 0.82, delay = 0.045, most = 4 }, -- the blade, loudest when it is in front of you (the hit of SwordRules.CUTS)
 		{ id = "Swish", volume = 0.56, pitch = 1.3, delay = 0.075, most = 4 }, -- its edge
 		{ id = "Flash", volume = 0.49, pitch = 1.8, delay = 0.05, most = 4 }, -- the light on it
+	},
+	SlashHeavy = { -- the one from above: later, lower and longer
+		{ id = "Arm", volume = 0.26, pitch = 0.9, length = 0.5, most = 4 },
+		{ id = "Swish", volume = 1.6, pitch = 0.64, delay = 0.085, most = 4 },
+		{ id = "Swish", volume = 0.6, pitch = 1.05, delay = 0.135, most = 4 },
+		{ id = "Flash", volume = 0.55, pitch = 1.35, delay = 0.11, most = 4 },
 	},
 	SlashCuts = { -- through the plates: hot metal, and a low hit under it
 		{ id = "Sever", volume = 0.71, pitch = 0.9, most = 4 },

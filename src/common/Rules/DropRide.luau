@@ -51,12 +51,12 @@ function DropRide.shot(s: number, side: Side): Shot
 	if s < T.seal then
 		-- BOARD: from the window side, so he crosses the frame and the room is behind him; it slides along with him
 		local u = smooth(T.start, T.seal, s)
-		local pos = Vector3.new(x * (-2.5 + 3 * u), 7.6 - 0.6 * u, -23.5 + 1.5 * u)
-		return { id = "board", cf = CFrame.lookAt(pos, Vector3.new(x * (3.2 + 4.6 * u), 6.9, -12.6 - 1.6 * u)), mm = 22 + 4 * u, hand = 0.12 }
+		local pos = Vector3.new(x * (-2.5 + 2.4 * u), 7.8 - 0.6 * u, -22.4 + 0.8 * u)
+		return { id = "board", cf = CFrame.lookAt(pos, Vector3.new(x * (3 + 4.8 * u), 6.9, -14 - 2.2 * u)), mm = 22 + 4 * u, hand = 0.12 }
 	elseif s < T.lock then
 		-- SEAL: close on the hatch, cut in while it is moving
 		local u = smooth(T.seal, T.lock + 0.4, s)
-		local pos = Vector3.new(x * (2.6 + 0.8 * u), 6.6, -11.6 - 0.4 * u)
+		local pos = Vector3.new(x * (1.4 + 0.8 * u), 6.9, -14.4 - 0.3 * u)
 		return { id = "seal", cf = CFrame.lookAt(pos, Vector3.new(x * 11, 7.6, -16.4)), mm = 26 + 3 * u, hand = 0.14 }
 	elseif s < T.drop then
 		-- LOCK: in the dark with him. Relative to the pod, whose own shiver shakes it: see DropRide.lockCam
@@ -64,7 +64,7 @@ function DropRide.shot(s: number, side: Side): Shot
 	elseif s < T.chase then
 		-- RELEASE: low at the rim of the pit; it drops out of the clamps and is gone
 		local tip = DropRide.frame(side, DropRide.travel(s))
-		local pos = Vector3.new(x * 5.4, 4.6, -5.2)
+		local pos = Vector3.new(x * 9.6, 2.9, -6.6)
 		local look = Vector3.new(x * 11.8, 7, -17):Lerp(tip.Position + tip.UpVector * 10, smooth(T.release + 0.2, T.chase, s))
 		return { id = "release", cf = CFrame.lookAt(pos, look), mm = 22, hand = 0.25 }
 	elseif s < T.mouth then

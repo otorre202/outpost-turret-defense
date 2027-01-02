@@ -134,12 +134,16 @@ function JetPose.pose(b: Body, dt: number)
 
 	local chest = root.CFrame * CFrame.new(0, (bob - MoveRules.DROP.crouch * b.down) * size, 0) * CFrame.Angles(b.tilt * (if now == "cut" then 0.4 else 1), 0, 0) * CFrame.new(CHEST.Position * size)
 	local goal: CFrame
+	local function at(swept: number): CFrame
+		local hand = SwordRules.pose(1, swept)
+		return chest * (hand.Rotation + hand.Position * size)
+	end
 	if now == "cut" then
-		goal = SwordRules.hand(1, b.since)
+		goal = SwordRules.pose(1, SwordRules.swept(1, b.since))
 		b.hand = goal
-		Arc.set(b.arc, chest, 1, b.since, size)
+		Arc.set(b.arc, 1, b.since, size, at)
 	else
-		Arc.set(b.arc, chest, 1, 9, size)
+		Arc.set(b.arc, 1, 9, size, at)
 		b.hand = b.hand:Lerp(if now == "wind" then HIGH elseif now == "dive" then BACK elseif now == "rest" then REST else READY, to(if now == "wind" then 14 else 10))
 		goal = b.hand
 	end

@@ -11,7 +11,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 require(ReplicatedStorage:WaitForChild("GameAudio")) -- it builds the mixer
-local HallPlan = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("HallPlan"))
+local BayPlan = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rules"):WaitForChild("BayPlan"))
 
 local Hearing = {}
 local player = Players.LocalPlayer
@@ -20,10 +20,13 @@ type Room = { wet: number, decay: number, early: number, late: number, high: num
 local ROOMS: { [string]: Room } = {
 	Ship = { wet = -15, decay = 1.2, early = 0.012, late = 0.022, high = 6000, echo = -80 },
 	Passage = { wet = -12, decay = 0.8, early = 0.006, late = 0.012, high = 5000, echo = -80 },
+	Armory = { wet = -18, decay = 0.6, early = 0.005, late = 0.01, high = 3800, echo = -80 }, -- boards and crates swallow it
+	Workshop = { wet = -13, decay = 1.5, early = 0.012, late = 0.025, high = 7000, echo = -80 }, -- bare metal
 	Hall = { wet = -8, decay = 4.2, early = 0.03, late = 0.06, high = 6500, echo = -80 },
 	Planet = { wet = -23, decay = 2, early = 0.08, late = 0.1, high = 3200, echo = -20 },
 	Film = { wet = -80, decay = 1.2, early = 0.012, late = 0.022, high = 6000, echo = -80 }, -- the cutscenes are mixed as they are
 }
+local PLACE = { deck = "Ship", armory = "Armory", workshop = "Workshop", passage = "Passage", hall = "Hall" } -- BayPlan.room
 local CLIFFS, BACK = 0.36, 0.3 -- seconds until the shot comes back, and how much of it does once more
 local CLEAR, FAR = 20000, 850 -- Hz: ears as they should be, and knocked down
 
@@ -71,12 +74,7 @@ if mixer then
 		ship = ship or Workspace:FindFirstChild("LongWatch") :: Model?
 		local camera = Workspace.CurrentCamera
 		if ship and camera then
-			local at = ship:GetPivot():PointToObjectSpace(camera.CFrame.Position)
-			if ((at - HallPlan.CENTER) * Vector3.new(1, 0, 1)).Magnitude < HallPlan.APOTHEM + 1 then
-				return "Hall"
-			elseif at.X > HallPlan.WAY.from and math.abs(at.Z - HallPlan.CENTER.Z) < HallPlan.WAY.wide / 2 then
-				return "Passage"
-			end
+			return PLACE[BayPlan.room(ship:GetPivot():PointToObjectSpace(camera.CFrame.Position))]
 		end
 		return "Ship"
 	end

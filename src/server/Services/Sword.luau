@@ -18,7 +18,7 @@ local Sword = {}
 type Row = { cut: number, at: number }
 local rows: { [Player]: Row } = {}
 local SLACK = 3 -- studs: what a slow connection may be off
-local EARLY = 0.06 -- seconds, the same
+local EARLY = 0.12 -- seconds one cut may come too soon; the next one counts from when it should have come, so a row is never faster
 
 local function strike(player: Player, root: BasePart, look: Vector3, cut: number)
 	local here = root.Position
@@ -65,9 +65,9 @@ function Sword.cut(player: Player, char: Model, look: Vector3)
 		return
 	end
 	local cut = Rules.next(if row then row.cut else 0, if row then now - row.at else math.huge)
-	rows[player] = { cut = cut, at = now }
+	rows[player] = { cut = cut, at = if row then math.max(now, row.at + Rules.rest(row.cut)) else now }
 	Net.fireAll("Cut", player, cut, flat.Unit)
-	task.delay(Rules.HIT, function()
+	task.delay(Rules.CUTS[cut].hit, function()
 		if root.Parent and player:GetAttribute("Downed") == nil then
 			strike(player, root, flat.Unit, cut)
 		end

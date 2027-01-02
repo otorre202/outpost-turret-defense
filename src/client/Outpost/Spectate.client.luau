@@ -1,7 +1,7 @@
 --!strict
--- The hologram screen behind drop pods 3 and 4 (owner, 2026-12-24): whoever fights on the planet, live, over their shoulder. It shows
+-- The planet feed, the wall behind drop pods 3 and 4 (owner, 2026-12-24): whoever fights on the planet, live, over their shoulder. It shows
 -- them one after another. E at the rail puts you right there: the real beach, the same view, from one to the next, and back.
--- With nobody down there it is a model of the beachhead.
+-- With nobody down there it is the planet itself, turning.
 -- The picture on the screen is LiveView's; both views are ChaseCam's. Local attributes: Watching keeps your own gun and HUD away,
 -- LiveSpot is where the screen looks, so that Troopers poses the enemies there.
 local GuiService = game:GetService("GuiService")
@@ -13,7 +13,6 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fonts = require(Shared:WaitForChild("Config"):WaitForChild("Fonts"))
-local HudIcons = require(Shared.Config:WaitForChild("HudIcons"))
 local Arsenal = require(Shared.Config:WaitForChild("Arsenal"))
 local ShopRules = require(Shared:WaitForChild("Rules"):WaitForChild("ShopRules"))
 local ArmorRules = require(Shared.Rules:WaitForChild("ArmorRules"))
@@ -30,9 +29,9 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local state = ReplicatedStorage:WaitForChild("GameState")
 local V = Vector3.new
-local CYAN, PALE, MUTED, RED, GREEN, DARK, GOLD = Color3.fromRGB(70, 225, 255), Color3.fromRGB(239, 245, 249), Color3.fromRGB(172, 195, 210), Color3.fromRGB(255, 72, 56), Color3.fromRGB(120, 230, 165), Color3.fromRGB(6, 14, 24), Color3.fromRGB(255, 190, 72)
-local WIDE, TALL = 19.5, 10.95 -- studs
-local PIXELS = 56 -- to a stud
+local CYAN, PALE, RED, GREEN, DARK, GOLD = Color3.fromRGB(70, 225, 255), Color3.fromRGB(239, 245, 249), Color3.fromRGB(255, 72, 56), Color3.fromRGB(120, 230, 165), Color3.fromRGB(6, 14, 24), Color3.fromRGB(255, 190, 72)
+local WIDE, TALL = 45.1, 14.6 -- studs
+local PIXELS = 32 -- to a stud
 local EACH = 14 -- seconds with one of them before it is the next one's turn
 local NEAR = 75 -- studs from the screen: further off, or looking away, the picture stands still
 
@@ -42,7 +41,7 @@ if not ship then
 	return
 end
 local home = CFrame.new(ship:GetPivot().Position) -- the deck, in the middle of the room; the after end is +Z
-local FACE = home * CFrame.new(0, 9.6, 45.5) -- the picture's middle, right on the after wall (its door starts at 46.6); its front looks into the room
+local FACE = home * CFrame.new(0, 15.3, 47.9) -- the picture's middle, on the three panels of the after wall; its front looks into the room
 
 -- ===== who there is to see
 type Target = { model: Model, who: Player? }
@@ -75,49 +74,18 @@ local function turn(by: number)
 	since = 0
 end
 
--- ===== the projector
+-- ===== the wall
 local room = Instance.new("Folder")
-room.Name, room.Parent = "HoloScreen", ship
-local kit = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("FieldKit")
-local function piece(name: string, at: CFrame, scale: number): { BasePart }
-	local parts = {}
-	for _, src in kit:GetChildren() do
-		if src:IsA("BasePart") and src.Name:find("^" .. name .. "_%a+$") then
-			local p, seat = src:Clone(), src.PivotOffset:Inverse()
-			p.Size *= scale
-			p.PivotOffset, p.CFrame, p.Parent = CFrame.identity, at * (seat.Rotation + seat.Position * scale), room
-			table.insert(parts, p)
-		end
-	end
-	return parts
-end
-local FOOT = home * CFrame.new(0, 0, 44.8)
-piece("Holo_Base", FOOT, 1.29)
-for _, side in { -1, 1 } do
-	piece("Holo_Post", FOOT * CFrame.new(side * 10.7, 0, 0), 1.35)
-end
+room.Name, room.Parent = "PlanetFeed", ship
 local function sheet(name: string, size: Vector3, at: CFrame): Part
 	local p = Instance.new("Part")
 	p.Name, p.Size, p.CFrame, p.Transparency, p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow, p.Parent = name, size, at, 1, true, false, false, false, false, room
 	return p
 end
 local screen = sheet("Screen", V(WIDE, TALL, 0.05), FACE)
-local glow = Instance.new("SurfaceLight")
-glow.Face, glow.Angle, glow.Range, glow.Color, glow.Brightness, glow.Shadows, glow.Parent = Enum.NormalId.Front, 130, 32, CYAN, 1.1, false, screen
--- the light it is made of: a fan from the projector up to the picture's lower edge
-local fan = {}
-for i = -3, 3 do
-	local low, high, beam = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("Beam")
-	low.Parent, high.Parent = screen, screen
-	low.WorldPosition, high.WorldPosition = (FOOT * CFrame.new(i * 2.58, 1.05, 0)).Position, (FACE * CFrame.new(i * WIDE / 7, -TALL / 2, 0)).Position
-	beam.Attachment0, beam.Attachment1, beam.Width0, beam.Width1, beam.FaceCamera, beam.LightEmission, beam.LightInfluence = low, high, 0.75, WIDE / 7, true, 1, 0
-	beam.Color, beam.Transparency, beam.Parent = ColorSequence.new(CYAN), NumberSequence.new(0.72, 0.95), screen
-	table.insert(fan, beam)
-end
-
 -- ===== the picture
 local gui = Instance.new("SurfaceGui")
-gui.Name, gui.Adornee, gui.Face, gui.SizingMode, gui.PixelsPerStud, gui.LightInfluence, gui.Brightness = "HoloScreenGui", screen, Enum.NormalId.Front, Enum.SurfaceGuiSizingMode.PixelsPerStud, PIXELS, 0, 1.25
+gui.Name, gui.Adornee, gui.Face, gui.SizingMode, gui.PixelsPerStud, gui.LightInfluence, gui.Brightness = "PlanetFeed", screen, Enum.NormalId.Front, Enum.SurfaceGuiSizingMode.PixelsPerStud, PIXELS, 0, 1.25
 gui.ClipsDescendants, gui.ResetOnSpawn, gui.Active, gui.MaxDistance, gui.Parent = true, false, false, 120, playerGui
 local function box(parent: Instance, name: string, at: UDim2, size: UDim2, color: Color3, clear: number): Frame
 	local f = Instance.new("Frame")
@@ -139,8 +107,8 @@ local low = ShipLight.lowQuality()
 local copyOf = LiveView.new(view, low)
 
 -- Name, class, health and armor of whoever it shows. On the screen, and larger on yours while you are there. fill(target).
-local function card(parent: Instance, k: number): (Target?) -> ()
-	local plate = box(parent, "Card", UDim2.new(0, 44 * k, 1, -44 * k), UDim2.fromOffset(430 * k, 112 * k), DARK, 0.35)
+local function card(parent: Instance, k: number, left: number): (Target?) -> () -- left: of the width
+	local plate = box(parent, "Card", UDim2.new(left, 44 * k, 1, -(if left > 0 then 72 else 44 * k)), UDim2.fromOffset(430 * k, 112 * k), DARK, 0.35)
 	plate.AnchorPoint = Vector2.new(0, 1)
 	local edge = box(plate, "Edge", UDim2.new(), UDim2.new(0, 5 * k, 1, 0), CYAN, 0)
 	local name = text(plate, "Name", Fonts.display(), 32 * k, PALE, UDim2.fromOffset(22 * k, 10 * k), Vector2.zero)
@@ -168,48 +136,50 @@ local function card(parent: Instance, k: number): (Target?) -> ()
 		bars[2].BackgroundColor3, edge.BackgroundColor3 = if health < 0.35 then RED else GREEN, if health < 0.35 then RED else CYAN
 	end
 end
-local fillWall = card(live, 1)
-local sign = box(live, "Sign", UDim2.fromOffset(44, 42), UDim2.fromOffset(124, 44), DARK, 0.35)
+local fillWall = card(live, 0.7, 0.34) -- what you read is between the pods
+local sign = box(live, "Sign", UDim2.new(0.355, 0, 0, 64), UDim2.fromOffset(124, 44), DARK, 0.35)
 local lamp = box(sign, "Lamp", UDim2.new(0, 14, 0.5, -8), UDim2.fromOffset(16, 16), RED, 0)
 local round = Instance.new("UICorner")
 round.CornerRadius, round.Parent = UDim.new(1, 0), lamp
 text(sign, "Word", Fonts.display(), 24, PALE, UDim2.new(0, 42, 0.5, 0), Vector2.new(0, 0.5)).Text = "LIVE"
-local mission = text(live, "Mission", Fonts.display(), 32, GOLD, UDim2.new(1, -46, 0, 48), Vector2.new(1, 0))
-local how = text(live, "How", Fonts.body(), 30, PALE, UDim2.new(1, -46, 1, -46), Vector2.new(1, 1))
+local mission = text(live, "Mission", Fonts.display(), 32, GOLD, UDim2.new(0.645, 0, 0, 70), Vector2.new(1, 0))
+local how = text(live, "How", Fonts.body(), 20, PALE, UDim2.new(0.645, 0, 1, -72), Vector2.new(1, 1))
 
 local idle = box(gui, "Idle", UDim2.new(), UDim2.fromScale(1, 1), DARK, 1)
-text(idle, "Title", Fonts.display(), 52, CYAN, UDim2.new(0.5, 0, 0, 34), Vector2.new(0.5, 0)).Text = "THE BEACHHEAD"
-text(idle, "Line", Fonts.body(), 36, PALE, UDim2.new(0.5, 0, 0, 100), Vector2.new(0.5, 0)).Text = "Nobody is down there. You can watch your squad here."
+local space = Instance.new("ViewportFrame")
+space.Name, space.Size, space.BackgroundColor3, space.Ambient, space.LightColor, space.LightDirection, space.Parent = "Space", UDim2.fromScale(1, 1), Color3.fromRGB(4, 7, 14), Color3.fromRGB(70, 80, 105), Color3.fromRGB(255, 240, 220), V(-0.9, -0.75, -0.25), idle
+text(idle, "Line", Fonts.body(), 26, PALE, UDim2.new(0.5, 0, 1, -72), Vector2.new(0.5, 1)).Text = "Nobody is down there. You can watch your squad here."
 -- over both: the grain of the light, and its corners
 local lines = box(gui, "Grain", UDim2.new(), UDim2.fromScale(1, 1), CYAN, 0.93)
 lines.ZIndex = 5
 local grain = Instance.new("UIGradient")
 grain.Rotation, grain.TileMode, grain.Scale, grain.Parent = 90, Enum.GradientTileMode.Repeat, 7 / (TALL * PIXELS), lines
 grain.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.45, 0), NumberSequenceKeypoint.new(0.55, 1), NumberSequenceKeypoint.new(1, 1) })
-local rim = HudIcons.new("rim", gui, CYAN, 0.1)
-rim.ScaleType, rim.SliceCenter, rim.SliceScale, rim.Size, rim.ZIndex = Enum.ScaleType.Slice, Rect.new(72, 72, 88, 88), 1.2, UDim2.fromScale(1, 1), 6
 
--- The model of the beach, for when there is nobody: its lines in light, turning slowly.
-local BIG = V(1.35, 2.3, 1.35)
-local relief: { { part: BasePart, seat: CFrame } } = {}
-for _, src in { kit:WaitForChild("Relief_Land"), kit:WaitForChild("Relief_Lines") } :: { BasePart } do
-	local p, seat = src:Clone(), src.PivotOffset:Inverse()
-	p.Size *= BIG
-	p.PivotOffset, p.Material = CFrame.identity, if src.Name == "Relief_Lines" then Enum.Material.Neon else Enum.Material.ForceField
-	p.Color, p.Transparency, p.Parent = CYAN, if src.Name == "Relief_Lines" then 0.35 else 0.4, room
-	table.insert(relief, { part = p, seat = seat.Rotation + seat.Position * BIG })
+-- The enemy's planet for when there is nobody: the same layers as in the window (PlanetLayers), its edge across the wall.
+local globe: { { part: BasePart, pace: number } } = {}
+for name, pace in { Ground = 1, Cloud = 1.25 } do
+	local src = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("PlanetLayers"):WaitForChild(name) :: BasePart
+	local p = src:Clone()
+	if name == "Cloud" then
+		p.Size *= 1.006
+	end
+	p.Parent = space
+	table.insert(globe, { part = p, pace = pace })
 end
+local far = Instance.new("Camera") -- the layers are half balls of 100 studs, their middle 50 below the part's: only the side toward +Y is there
+far.FieldOfView, far.CFrame, far.Parent, space.CurrentCamera = 34, CFrame.lookAt(V(0, 89, 80), V(0, -50, 0)) * CFrame.Angles(math.rad(32), 0, 0), space, far
 
 -- ===== E: down there with your eyes
-local rail = sheet("Watch", Vector3.one, home * CFrame.new(0, 6.6, 34))
+local rail = sheet("Watch", Vector3.one, home * CFrame.new(0, 6.6, 33.4))
 local prompt = Instance.new("ProximityPrompt")
-prompt.ActionText, prompt.ObjectText, prompt.HoldDuration, prompt.MaxActivationDistance, prompt.RequiresLineOfSight, prompt.Enabled, prompt.Parent = "Watch", "Live from the planet", 0, 11, false, false, rail
+prompt.ActionText, prompt.ObjectText, prompt.HoldDuration, prompt.MaxActivationDistance, prompt.RequiresLineOfSight, prompt.Enabled, prompt.Parent = "Watch", "Live from the planet", 0, 5, false, false, rail
 
 local hud = H.screen("SpectateHUD", 8, Enum.ScreenInsets.DeviceSafeInsets)
 hud.Enabled = false
 local float = Instance.new("Frame")
 float.Size, float.BackgroundTransparency, float.Parent = UDim2.fromScale(1, 1), 1, hud
-local fillOwn = card(float, 0.8)
+local fillOwn = card(float, 0.8, 0)
 local scale = Instance.new("UIScale")
 local plate = float:FindFirstChild("Card") :: Frame
 scale.Parent = plate
@@ -352,9 +322,6 @@ RunService.PreRender:Connect(function(dt)
 	if on ~= wasLive then
 		wasLive = on
 		live.Visible, idle.Visible = on, not on
-		for _, it in relief do
-			it.part.Parent = if on then nil else room
-		end
 		if not on then
 			copyOf.clear()
 		end
@@ -362,15 +329,13 @@ RunService.PreRender:Connect(function(dt)
 	local now = os.clock()
 	lamp.BackgroundTransparency = if now % 1.2 < 0.7 then 0 else 0.7
 	grain.Offset = Vector2.new(0, (now * 0.02) % 1)
-	for i, beam in fan do
-		beam.Width1 = WIDE / 7 * (1 + 0.12 * math.sin(now * 2.3 + i * 1.7))
-	end
-	glow.Brightness = 1.1 + 0.12 * math.noise(now * 3, 7)
 	if not on then
-		spin += dt * 0.25
-		local at = FACE * CFrame.new(0, -1.1, -2.4) * CFrame.Angles(math.rad(-55), 0, 0) * CFrame.Angles(0, spin, 0) -- tipped up like a map on the wall: it stays close to it
-		for _, it in relief do
-			it.part.CFrame = at * it.seat
+		spin += dt
+		if spin > 0.1 then -- ten times a second is plenty for a planet
+			spin = 0
+			for _, it in globe do
+				it.part.CFrame = CFrame.Angles(0, math.rad(now * it.pace), 0)
+			end
 		end
 		return
 	end

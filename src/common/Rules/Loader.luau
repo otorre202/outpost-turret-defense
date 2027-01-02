@@ -1,14 +1,14 @@
 --!strict
 -- The loader on the Long Watch: an endless round between the armory and the pile by its door. He brings a box out, sets it on
 -- the pile, takes the box that was there before, carries it in, sets it down there and comes back with the third. Pure: seconds in,
--- everything out. Places are studs in the ship's own space: spots 1 and 2 are the tops of the crates in DropBayLayout, 3 and 4 share
--- the crate in the middle of the armory (BayPlan).
+-- everything out. Places are studs in the ship's own space: spots 1 and 2 are the tops of the crates on the deck, 3 and 4 share the one
+-- in the armory (tests/Tools/LongWatchBuild).
 local Cine = require(script.Parent.Cine)
 local V = Vector3.new
 
 local Loader = {}
 Loader.KINDS = 3
-Loader.SPOTS = { V(-24.75, 1.95, 20.5), V(-24.45, 1.95, 25.2), V(-40, 1.95, 7), V(-40, 1.95, 9) }
+Loader.SPOTS = { V(-26.6, 1.95, 24.6), V(-26.6, 1.95, 29.4), V(-57, 1.95, 14.65), V(-57, 1.95, 16.55) }
 Loader.LOADED, Loader.EMPTY = 4.5, 5.6 -- studs a second
 Loader.DOWN, Loader.UP, Loader.REST = 2.5, 2.4, 1.2 -- seconds: set a box down, pick one up, catch his breath
 local REACH = 2.05 -- he stands this far from the middle of a box he sets down
@@ -64,9 +64,9 @@ local function routes(first: number): { Walk }
 	local a, b, c, d = stand(first), stand(3 - first), stand(first + 2), stand(5 - first)
 	local side, turn = math.sign(b.Z - a.Z), math.sign(d.Z - c.Z)
 	return {
-		walk({ c, c + V(0.7, 0, turn * 1.1), V(-35, 0, 8 + turn * 0.9), V(-31.5, 0, 8), V(-28.5, 0, 8), V(-23.6, 0, 8.6), V(-20.6, 0, 12), V(-20.4, 0, a.Z - 4), V(-21.2, 0, a.Z - 1.2), a }, Loader.LOADED, IN, IN),
+		walk({ c, c + V(1.6, 0, -0.9), V(-48, 0, 11.2), V(-38, 0, 8.8), V(-29.5, 0, 8), V(-22.5, 0, 9.4), V(-18.4, 0, 13.6), V(-18.2, 0, 19), V(-21.4, 0, a.Z - 1), a }, Loader.LOADED, IN, IN),
 		walk({ a, a + V(1.1, 0, side * 1.2), b + V(1.1, 0, -side * 1.2), b }, Loader.EMPTY * 0.7, IN, IN),
-		walk({ b, b + V(1.6, 0, -1.2), V(-20.4, 0, b.Z - 4), V(-20.6, 0, 12), V(-23.6, 0, 8.6), V(-28.5, 0, 8), V(-33, 0, 8), c }, Loader.LOADED, IN, IN),
+		walk({ b, b + V(2.4, 0, -1.6), V(-18.9, 0, 20.5), V(-18.3, 0, 14.4), V(-22, 0, 9.8), V(-29.5, 0, 8), V(-38, 0, 8.8), V(-48, 0, 11.6), c + V(1.8, 0, -0.5), c }, Loader.LOADED, IN, IN),
 		walk({ c, c + V(1.3, 0, turn * 0.3), d + V(1.3, 0, -turn * 0.3), d }, Loader.EMPTY * 0.4, IN, IN),
 	}
 end

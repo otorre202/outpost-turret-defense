@@ -38,6 +38,12 @@ local SOUNDS: { [string]: { Note } } = {
 	Ding = { { id = DING, volume = 1.5, pitch = 1 } },
 	Gem = { { id = DING, volume = 1.6, pitch = 1.5 }, { id = DING, volume = 0.8, pitch = 2.25, delay = 0.05 } },
 	Sum = { { id = DING, volume = 1.6, pitch = 1 }, { id = DING, volume = 1.4, pitch = 1.26, delay = 0.05 }, { id = DING, volume = 1.4, pitch = 1.5, delay = 0.1 }, { id = DING, volume = 1.7, pitch = 2, delay = 0.17 } },
+	-- our own four notes, for your level (ResultCard): sol re mi la. A new suit gets them fuller, and brought home to do
+	Level = { { id = DING, volume = 1.5, pitch = 0.75 }, { id = DING, volume = 1.5, pitch = 9 / 8, delay = 0.11 }, { id = DING, volume = 1.5, pitch = 5 / 4, delay = 0.22 }, { id = DING, volume = 1.9, pitch = 5 / 3, delay = 0.4 } },
+	Suit = {
+		{ id = DING, volume = 1.5, pitch = 0.5 }, { id = DING, volume = 1.5, pitch = 0.75 }, { id = DING, volume = 1.6, pitch = 9 / 8, delay = 0.14 }, { id = DING, volume = 1.6, pitch = 5 / 4, delay = 0.28 },
+		{ id = DING, volume = 1.8, pitch = 5 / 3, delay = 0.5 }, { id = DING, volume = 2, pitch = 2, delay = 0.78 }, { id = DING, volume = 1.2, pitch = 5 / 2, delay = 0.81 }, { id = DING, volume = 1.2, pitch = 3, delay = 0.84 }, { id = DING, volume = 1.5, pitch = 0.5, delay = 0.78 },
+	},
 	Deny = { { id = BEEP, volume = 0.5, pitch = 0.6 }, { id = BEEP, volume = 0.5, pitch = 0.5, delay = 0.12 } },
 }
 local SILENT = { TouchGui = true, GunnerHUD = true } -- the buttons you fight with have sounds of their own
